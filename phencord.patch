@@ -1,0 +1,591 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 6aa4721..1dfd427 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -4395,6 +4395,7 @@ dependencies = [
+  "serde",
+  "serde_json",
+  "ureq",
++ "windows 0.62.2",
+  "windows-sys 0.61.2",
+  "winreg",
+ ]
+diff --git a/crates/phencord-host/Cargo.toml b/crates/phencord-host/Cargo.toml
+index 1e7f25b..04287d7 100644
+--- a/crates/phencord-host/Cargo.toml
++++ b/crates/phencord-host/Cargo.toml
+@@ -30,6 +30,13 @@ libc.workspace = true
+ rustix = { version = "1.1", features = ["net", "fs", "event"] }
+ 
+ [target.'cfg(target_os = "windows")'.dependencies]
++windows = { version = "0.62", features = [
++    "Foundation",
++    "Foundation_Collections",
++    "Media",
++    "Media_Control",
++    "Storage_Streams",
++] }
+ windows-sys = { version = "0.61", features = [
+     "Win32_Foundation",
+     "Win32_Storage_FileSystem",
+diff --git a/crates/phencord-host/src/gpui/mod.rs b/crates/phencord-host/src/gpui/mod.rs
+index 45a2b0f..7926912 100644
+--- a/crates/phencord-host/src/gpui/mod.rs
++++ b/crates/phencord-host/src/gpui/mod.rs
+@@ -40,6 +40,7 @@ mod symbols;
+ #[cfg(test)] mod tests_snow;
+ #[cfg(test)] mod tests_wasm;
+ mod ui_kit;
++mod ui_panel;
+ 
+ use builder::Builder;
+ use builder_page::SECTION_GAP;
+diff --git a/crates/phencord-host/src/gpui/ui_kit.rs b/crates/phencord-host/src/gpui/ui_kit.rs
+index 5982d6d..eaea13b 100644
+--- a/crates/phencord-host/src/gpui/ui_kit.rs
++++ b/crates/phencord-host/src/gpui/ui_kit.rs
+@@ -34,6 +34,7 @@ use super::{
+       gpui_frac,
+    },
+    symbols::SYMBOLS,
++   ui_panel::GlyphButton,
+ };
+ use crate::{
+    plugins::api::{
+@@ -447,10 +448,37 @@ impl Builder {
+             }
+             d
+          },
++         Ui::Panel(panel) => self.ui_panel(panel, plugin),
++         Ui::File {
++            id,
++            path,
++            size,
++            radius,
++         } => self.ui_file_zoomed(id, path, *size, *radius)?,
++         Ui::GlyphButton {
++            glyph,
++            icon,
++            fallback,
++            tooltip,
++            size,
++            color,
++            action,
++         } => {
++            let button = GlyphButton {
++               glyph: *glyph,
++               icon,
++               fallback,
++               tooltip,
++               size: *size,
++               color: *color,
++               action: *action,
++            };
++            self.ui_glyph_button(&button, plugin)?
++         },
+       })
+    }
+ 
+-   fn ui_color(&self, color: UiColor) -> Hsla {
++   pub(super) fn ui_color(&self, color: UiColor) -> Hsla {
+       color_from(&self.pal, color)
+    }
+ 
+@@ -468,7 +496,7 @@ impl Builder {
+ 
+    /// Replaces the interned label `button_new` got with a string Discord owns.
+    /// Without a known label field the (empty) interned one stays.
+-   fn set_owned_label(&self, btn: &mut RawButton, label: &str) {
++   pub(super) fn set_owned_label(&self, btn: &mut RawButton, label: &str) {
+       let Some(off) = self.sym.button_label_off else {
+          return;
+       };
+@@ -480,7 +508,7 @@ impl Builder {
+ 
+    /// Points the button's `on_click` at a fresh `Rc` that reports `action` to
+    /// `plugin`.
+-   fn set_click(&self, btn: &mut RawButton, plugin: usize, action: UiAction) -> Option<()> {
++   pub(super) fn set_click(&self, btn: &mut RawButton, plugin: usize, action: UiAction) -> Option<()> {
+       let click = UiClick {
+          plugin: u32::try_from(plugin).ok()?,
+          key:    action.key,
+diff --git a/crates/phencord-host/src/gpui/ui_panel.rs b/crates/phencord-host/src/gpui/ui_panel.rs
+new file mode 100644
+index 0000000..31ca224
+--- /dev/null
++++ b/crates/phencord-host/src/gpui/ui_panel.rs
+@@ -0,0 +1,234 @@
++//! The parts of [`Ui`] with a look of their own: boxes, pictures from files of
++//! Phencord's and buttons with its drawings.
++
++use phencord_themes::{
++   ElementStyle,
++   FlexDir,
++   LengthVal,
++};
++
++use super::{
++   builder::Builder,
++   raw_div::{
++      RawDiv,
++      RawImg,
++   },
++   style::{
++      ALIGN_CENTER,
++      CURSOR_POINTER,
++      JUSTIFY_CENTER,
++      OVERFLOW_HIDDEN,
++      POSITION_ABSOLUTE,
++      POSITION_RELATIVE,
++      StyleMut,
++      encode_length,
++      gpui_px,
++   },
++   ui_kit::icon_id,
++};
++use crate::{
++   plugins::{
++      api::{
++         Glyph,
++         Panel,
++         Ui,
++         UiAction,
++         UiColor,
++      },
++      spotify_player::glyphs,
++   },
++   theme_hook::hsla_to_rgba_u32,
++};
++
++/// Discord zooms what is measured in these.
++const REM: f32 = 16.0;
++/// How much of a button its drawing takes, as with Discord's own icons.
++const GLYPH_SHARE: f32 = 0.5625;
++const NOT_SEEN: u32 = 0x0000_0000;
++
++/// What [`Ui::GlyphButton`] says.
++pub(super) struct GlyphButton<'a> {
++   pub(super) glyph:    Glyph,
++   pub(super) icon:     &'static str,
++   pub(super) fallback: &'static str,
++   pub(super) tooltip:  &'a str,
++   pub(super) size:     f32,
++   pub(super) color:    UiColor,
++   pub(super) action:   UiAction,
++}
++
++impl Builder {
++   pub(super) fn ui_panel(&self, panel: &Panel, plugin: usize) -> RawDiv {
++      let mut d = self.flex(self.raw_div());
++      if panel.look.flex_direction == Some(FlexDir::Column) {
++         d = self.flex_col(d);
++      }
++      let shade = |(color, opacity): (UiColor, f32)| {
++         let mut hsla = self.ui_color(color);
++         hsla[3] *= opacity.clamp(0.0, 1.0);
++         hsla
++      };
++      d = self.style_div(d, |s| {
++         s.apply_element_style(&panel.look);
++         if let Some(ground) = panel.ground {
++            s.bg(shade(ground));
++         }
++         if let Some(line) = panel.line {
++            s.border_color(shade(line));
++         }
++         if panel.press.is_some() {
++            s.cursor(CURSOR_POINTER);
++         }
++      });
++      for child in &panel.children {
++         // As in a row, one that cannot be built is left out.
++         if let Some(child) = self.ui_div(child, plugin) {
++            d = self.push_div(d, child);
++         }
++      }
++      if let Some((action, inter_of)) = panel.press.zip(self.sym.div_interactivity) {
++         // SAFETY: `d` is a finished `Div` that nobody has laid out yet.
++         let inter = unsafe { inter_of(&raw mut d) };
++         if !inter.is_null() {
++            // SAFETY: `inter` belongs to `d`.
++            unsafe { crate::ui_tap::attach_press(inter, plugin, action) };
++         }
++      }
++      d
++   }
++
++   /// A square picture from a file, `None` where Discord cannot show one.
++   pub(super) fn ui_file(
++      &self,
++      id: &'static str,
++      path: &str,
++      size: LengthVal,
++      radius: LengthVal,
++   ) -> Option<RawDiv> {
++      if !super::file_img::can_convert(path) {
++         return None;
++      }
++      let (Some(from_url), Some(into_elem), Some(child_img), Some(st), Some(kind)) = (
++         self.sym.img_from_url,
++         self.sym.img_into_element,
++         self.sym.div_child_img,
++         self.sym.style,
++         self.sym.img_file_kind,
++      ) else {
++         return None;
++      };
++      // SAFETY: `path` is alive for the call, the constructor copies it.
++      let handle = unsafe { from_url(path.as_ptr(), path.len()) };
++      // SAFETY: `handle` is new, nobody else has seen it.
++      if handle.is_null() || !unsafe { super::file_img::address_to_file(handle, path, kind) } {
++         return None;
++      }
++      let round = ElementStyle {
++         corner_radii: phencord_themes::CornerRadii {
++            top_left:     Some(radius),
++            top_right:    Some(radius),
++            bottom_right: Some(radius),
++            bottom_left:  Some(radius),
++         },
++         ..ElementStyle::default()
++      };
++      let mut raw_img = RawImg::zeroed();
++      let mut parent = self.style_div(self.raw_div(), |s| s.flex_shrink(0.0));
++      let mut out = RawDiv::zeroed();
++      // SAFETY: the same calls as in `Builder::file_img`, and `id` is static.
++      unsafe {
++         into_elem(&raw mut raw_img, handle, id.as_ptr(), id.len());
++         let mut style = StyleMut::new(raw_img.as_mut_ptr(), st);
++         style.size(encode_length(size), encode_length(size));
++         style.write_corner_radii(&round.corner_radii);
++         style.overflow(OVERFLOW_HIDDEN, OVERFLOW_HIDDEN);
++         child_img(&raw mut out, &raw mut parent, &raw mut raw_img);
++      }
++      Some(out)
++   }
++
++   pub(super) fn ui_file_zoomed(
++      &self,
++      id: &'static str,
++      path: &str,
++      size: f32,
++      radius: f32,
++   ) -> Option<RawDiv> {
++      self.ui_file(
++         id,
++         path,
++         LengthVal::Rem(size / REM),
++         LengthVal::Rem(radius / REM),
++      )
++   }
++
++   /// Discord's own button takes the click, the tooltip and the keyboard. Its
++   /// icon is not seen, the drawing lies behind it.
++   pub(super) fn ui_glyph_button(&self, button: &GlyphButton<'_>, plugin: usize) -> Option<RawDiv> {
++      let plain = || {
++         self.ui_div(
++            &Ui::IconButton {
++               icon:     button.icon,
++               fallback: button.fallback,
++               tooltip:  button.tooltip.to_owned(),
++               size:     button.size,
++               color:    Some(button.color),
++               action:   button.action,
++            },
++            plugin,
++         )
++      };
++      // Discord's icon would stay in sight without the first two.
++      let can_hide = self.sym.button_fg_off.is_some()
++         && self.sym.button_icon_only_off.is_some()
++         && icon_id(button.icon).is_some();
++      let glyph = can_hide
++         .then(|| hsla_to_rgba_u32(self.ui_color(button.color)))
++         .flatten()
++         .and_then(|rgba| glyphs::file(button.glyph, rgba))
++         .and_then(|path| {
++            let size = LengthVal::DevicePx(button.size * GLYPH_SHARE);
++            self.ui_file(glyphs::id(button.glyph), &path, size, LengthVal::DevicePx(0.0))
++         });
++      let Some(glyph) = glyph else {
++         return plain();
++      };
++      let behind = self.style_div(self.flex(self.raw_div()), |s| {
++         s.position(POSITION_ABSOLUTE);
++         s.inset(0.0, 0.0, 0.0, 0.0);
++         s.align_items(ALIGN_CENTER);
++         s.justify_content(JUSTIFY_CENTER);
++      });
++      let behind = self.push_div(behind, glyph);
++      let front = self.clickable_icon(button, plugin)?;
++      let around = self.style_div(self.flex(self.raw_div()), |s| {
++         s.position(POSITION_RELATIVE);
++         s.flex_shrink(0.0);
++         s.min_width(gpui_px(button.size));
++         s.min_height(gpui_px(button.size));
++      });
++      let around = self.push_div(around, behind);
++      Some(self.push_button(around, front))
++   }
++
++   fn clickable_icon(
++      &self,
++      button: &GlyphButton<'_>,
++      plugin: usize,
++   ) -> Option<super::raw_div::RawButton> {
++      let id = super::ui_kit::ui_button_element_id(plugin, button.action);
++      let mut btn = self.icon_button_styled(
++         &id,
++         icon_id(button.icon),
++         button.fallback,
++         "",
++         button.size,
++         None,
++         Some((NOT_SEEN, NOT_SEEN)),
++         super::actions::Action::Noop,
++      );
++      self.set_owned_label(&mut btn, button.tooltip);
++      self.set_click(&mut btn, plugin, button.action)?;
++      Some(btn)
++   }
++}
+diff --git a/crates/phencord-host/src/plugins/availability/rules.rs b/crates/phencord-host/src/plugins/availability/rules.rs
+index 1eed1a7..29209fe 100644
+--- a/crates/phencord-host/src/plugins/availability/rules.rs
++++ b/crates/phencord-host/src/plugins/availability/rules.rs
+@@ -177,6 +177,9 @@ pub(in crate::plugins) fn evaluate(
+       "spotifyControls" if !platform.has_desktop_os_hooks() => {
+          push_unique(&mut os_missing, "an OS Spotify media bridge");
+       },
++      "spotifyPlayer" if platform.os != TargetOs::Windows => {
++         push_unique(&mut os_missing, "a way to ask Spotify for the song");
++      },
+       "relationshipNotifier" if !platform.has_desktop_os_hooks() => {
+          push_unique(&mut os_missing, "an OS notification toast backend");
+       },
+diff --git a/crates/phencord-host/src/plugins/mod.rs b/crates/phencord-host/src/plugins/mod.rs
+index 7a0580e..3c0419a 100644
+--- a/crates/phencord-host/src/plugins/mod.rs
++++ b/crates/phencord-host/src/plugins/mod.rs
+@@ -1,8 +1,10 @@
+ //! Unified Host-Resident Plugin Registry & Strictly Lazy Lifecycle Manager.
+ //!
+-//! Host-resident `Native` plugin (1 total):
++//! Host-resident `Native` plugins (2 total):
+ //! - `plugins/fakenitro/mod.rs` — native FakeNitro (emoji/sticker/GoLive/client
+ //!   themes)
++//! - `plugins/spotify_player/mod.rs` — SpotifyPlayer (the player above the own
++//!   name)
+ //!
+ //! **Lazy loading guarantee:** disabled plugins NEVER invoke `on_enable()`,
+ //! NEVER attach native hooks, NEVER register CSS/theme tokens, and NEVER
+@@ -15,6 +17,10 @@ pub mod api;
+ #[path = "../../../../plugins/fakenitro/mod.rs"]
+ pub mod fakenitro;
+ 
++#[forbid(unsafe_code)]
++#[path = "../../../../plugins/spotify_player/mod.rs"]
++pub mod spotify_player;
++
+ #[forbid(unsafe_code)] mod availability;
+ #[forbid(unsafe_code)] mod dispatch;
+ #[forbid(unsafe_code)] mod host_helpers;
+diff --git a/crates/phencord-host/src/plugins/registry.rs b/crates/phencord-host/src/plugins/registry.rs
+index 6f35107..f7c766c 100644
+--- a/crates/phencord-host/src/plugins/registry.rs
++++ b/crates/phencord-host/src/plugins/registry.rs
+@@ -11,10 +11,13 @@ use std::{
+ 
+ use phencord_common::PhencordConfig;
+ 
+-use super::api::{
+-   HookCaps,
+-   NativePlugin,
+-   PluginSpec,
++use super::{
++   api::{
++      HookCaps,
++      NativePlugin,
++      PluginSpec,
++   },
++   spotify_player,
+ };
+ 
+ /// Returns `true` when the native `NoF1` plugin is currently enabled (always
+@@ -77,13 +80,16 @@ pub(super) struct Registry {
+    pub(super) by_id:   HashMap<&'static str, usize>,
+ }
+ 
+-/// Empty: `FakeNitro` has its own switch, and every other plugin is a WASM
+-/// component.
++/// Without `FakeNitro`, which has its own switch. Every plugin that is not here
++/// is a WASM component.
+ pub(super) static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
+-   Registry {
+-      plugins: Vec::new(),
+-      by_id:   HashMap::new(),
+-   }
++   let plugins: Vec<Box<dyn NativePlugin>> = vec![Box::new(spotify_player::SpotifyPlayer)];
++   let by_id = plugins
++      .iter()
++      .enumerate()
++      .map(|(at, p)| (p.spec().id, at))
++      .collect();
++   Registry { plugins, by_id }
+ });
+ 
+ /// Returns all registered native plugin specifications (excluding `FakeNitro`,
+diff --git a/crates/phencord-host/src/plugins/tests_inventory.rs b/crates/phencord-host/src/plugins/tests_inventory.rs
+index fe7aa6c..970333f 100644
+--- a/crates/phencord-host/src/plugins/tests_inventory.rs
++++ b/crates/phencord-host/src/plugins/tests_inventory.rs
+@@ -37,13 +37,13 @@ pub(crate) const REMOVED_IDS: &[&str] = &[
+ ];
+ 
+ #[test]
+-fn fakenitro_is_the_only_native_plugin_and_has_a_valid_schema() {
++fn the_native_plugins_have_a_valid_schema() {
+    let native = all_native_specs();
+    let all = all_specs_including_fakenitro();
+ 
+    let ids: Vec<&str> = all.iter().map(|spec| spec.id).collect();
+-   assert_eq!(ids, ["fakeNitro"]);
+-   assert!(native.is_empty());
++   assert_eq!(ids, ["fakeNitro", "spotifyPlayer"]);
++   assert_eq!(native.len(), 1);
+ 
+    let mut seen_ids = HashSet::with_capacity(all.len());
+    let mut duplicate_ids = Vec::new();
+diff --git a/crates/phencord-host/src/ui_tap/listen.rs b/crates/phencord-host/src/ui_tap/listen.rs
+index ef95952..f30ad3c 100644
+--- a/crates/phencord-host/src/ui_tap/listen.rs
++++ b/crates/phencord-host/src/ui_tap/listen.rs
+@@ -22,6 +22,7 @@ use super::{
+    raw,
+ };
+ use crate::plugins::api::{
++   DispatchPhase,
+    MOD_ALT,
+    MOD_CTRL,
+    MOD_PLATFORM,
+@@ -426,6 +427,21 @@ unsafe fn push_click_inner(
+    }
+ }
+ 
++/// Reports a press with the left mouse button on an element Phencord builds
++/// itself to `plugin`, and keeps it from what lies behind.
++///
++/// # Safety
++/// `inter` must be the live `Interactivity` of a `Div` not yet laid out.
++pub(crate) unsafe fn attach_press(inter: *mut u8, plugin: usize, action: UiAction) -> bool {
++   let Some(syms) = SYMS.get() else {
++      return false;
++   };
++   let mut press = UiMouseAction::new(MouseButton::Left, DispatchPhase::Bubble, action);
++   press.stop_propagation = syms.app_propagate_off.is_some();
++   // SAFETY: forwarded contract, `syms` belongs to the running Discord.
++   unsafe { push_mouse(inter, syms, plugin, press, false) }
++}
++
+ /// Attaches a raw mouse-down (`is_up == false`) or mouse-up (`is_up == true`)
+ /// `Box` listener onto `inter`. Works even on elements without an element id.
+ ///
+diff --git a/crates/phencord-host/src/ui_tap/mod.rs b/crates/phencord-host/src/ui_tap/mod.rs
+index 1da6998..1b41db2 100644
+--- a/crates/phencord-host/src/ui_tap/mod.rs
++++ b/crates/phencord-host/src/ui_tap/mod.rs
+@@ -23,6 +23,7 @@ mod listen;
+ pub(crate) use listen::{
+    after_plugin_click,
+    ask_for_settings,
++   attach_press,
+    attach_snow_listeners,
+    attach_snowman_listeners,
+    can_see_the_mouse,
+diff --git a/plugins/api.rs b/plugins/api.rs
+index caa27ad..d732ea4 100644
+--- a/plugins/api.rs
++++ b/plugins/api.rs
+@@ -59,11 +59,13 @@ pub use types::{
+ #[allow(unused_imports)]
+ pub use ui::{
+    DispatchPhase,
++   Glyph,
+    MOD_ALT,
+    MOD_CTRL,
+    MOD_PLATFORM,
+    MOD_SHIFT,
+    MouseButton,
++   Panel,
+    Ui,
+    UiAction,
+    UiColor,
+diff --git a/plugins/api/ui.rs b/plugins/api/ui.rs
+index 7c18c71..76471dd 100644
+--- a/plugins/api/ui.rs
++++ b/plugins/api/ui.rs
+@@ -12,6 +12,8 @@
+ //! plugin whose output changes for another reason than that or Discord's own
+ //! re-render calls `PluginContext::refresh_ui`.
+ 
++use phencord_themes::ElementStyle;
++
+ /// Picks Discord elements by what identifies them in Discord's element tree
+ /// (`lab tree` shows it).
+ // Plugin API: not every part has a consumer plugin yet.
+@@ -210,6 +212,55 @@ pub enum Ui {
+       padding:  f32,
+       children: Vec<Ui>,
+    },
++   /// A box with a look of its own. Its children stand side by side, or below
++   /// each other with a `flex_direction` of `Column`.
++   Panel(Box<Panel>),
++   /// A square picture from a file of Phencord's own.
++   File {
++      /// Tells the pictures of one element apart.
++      id:     &'static str,
++      path:   String,
++      /// Follows Discord's zoom, as does `radius`.
++      size:   f32,
++      radius: f32,
++   },
++   /// [`Ui::IconButton`] with a drawing of Phencord's own, for what Discord
++   /// has no icon for. Where Discord cannot show the drawing, its own `icon`
++   /// takes the place, and `fallback` without one.
++   GlyphButton {
++      glyph:    Glyph,
++      icon:     &'static str,
++      fallback: &'static str,
++      tooltip:  String,
++      size:     f32,
++      color:    UiColor,
++      action:   UiAction,
++   },
++}
++
++/// The box of [`Ui::Panel`].
++#[derive(Clone, Debug, Default, PartialEq)]
++pub struct Panel {
++   pub look:     ElementStyle,
++   /// Color and opacity of the ground.
++   pub ground:   Option<(UiColor, f32)>,
++   /// Color and opacity of the border.
++   pub line:     Option<(UiColor, f32)>,
++   /// A press with the left mouse button on it reports this.
++   pub press:    Option<UiAction>,
++   pub children: Vec<Ui>,
++}
++
++/// The drawings of [`Ui::GlyphButton`].
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
++pub enum Glyph {
++   Shuffle,
++   Previous,
++   Play,
++   Pause,
++   Next,
++   Repeat,
++   RepeatOne,
+ }
+ 
+ #[allow(dead_code)]
