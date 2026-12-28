@@ -106,9 +106,11 @@ fn clicks_show_up_right_away() {
    click(view::TOGGLE, 0);
    click(view::SHUFFLE, 0);
    click(view::SEEK, 0);
+   click(view::VOLUME, 20);
    let now = worker::current().expect("the song is still there");
    assert!(!now.song().is_playing);
    assert_eq!(now.song().shuffle, Some(true));
+   assert_eq!(now.song().volume, Some(20));
    assert_eq!(now.position(source::now_ms()), 0);
 
    // Clicking without a song does nothing.

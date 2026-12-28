@@ -10,6 +10,8 @@ use super::lyrics::Lyrics;
 
 /// After a click, ignore what Spotify says about the buttons for this long.
 const CLICK_WINS_MS: u64 = 1_500;
+/// For unmuting when we never saw it louder than 0.
+const DEFAULT_VOLUME: u8 = 50;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum Repeat {
@@ -53,6 +55,8 @@ pub(super) struct Song {
    pub(super) position:    Option<Position>,
    pub(super) shuffle:     Option<bool>,
    pub(super) repeat:      Option<Repeat>,
+   /// Spotify's own volume in percent.
+   pub(super) volume:      Option<u8>,
    pub(super) can_seek:    bool,
    /// Whether the buttons do anything.
    pub(super) can_control: bool,
@@ -68,16 +72,18 @@ impl Song {
          is_playing: self.is_playing,
          shuffle:    self.shuffle,
          repeat:     self.repeat,
+         volume:     self.volume,
       }
    }
 }
 
-/// Everything the buttons can toggle.
+/// Everything the buttons and the volume slider can change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Switches {
    is_playing: bool,
    shuffle:    Option<bool>,
    repeat:     Option<Repeat>,
+   volume:     Option<u8>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -125,6 +131,8 @@ pub(super) struct NowPlaying {
    clock:   Clock,
    /// What the user just clicked, and until when that wins over Spotify.
    clicked: Option<(Switches, u64)>,
+   /// Unmuting goes back to this volume.
+   audible: u8,
 }
 
 impl NowPlaying {
@@ -138,6 +146,7 @@ impl NowPlaying {
             song.is_playing = switches.is_playing;
             song.shuffle = switches.shuffle;
             song.repeat = switches.repeat;
+            song.volume = switches.volume;
          }
          is_waiting
       });
@@ -159,10 +168,16 @@ impl NowPlaying {
             }
          },
       };
+      let audible = song
+         .volume
+         // Not while the slider is dragged, or it would be 1% after dragging it to 0.
+         .filter(|&volume| volume > 0 && clicked.is_none())
+         .unwrap_or_else(|| before.map_or(DEFAULT_VOLUME, |b| b.audible));
       Self {
          song,
          clock,
          clicked,
+         audible,
       }
    }
 
@@ -218,6 +233,25 @@ impl NowPlaying {
       self.song.repeat = Some(next);
       self.remember_click(time);
       Some(next)
+   }
+
+   /// Returns the new volume, `None` if it can't be changed right now.
+   pub(super) fn set_volume(&mut self, percent: u8, time: u64) -> Option<u8> {
+      self.song.volume?;
+      self.song.volume = Some(percent);
+      self.remember_click(time);
+      Some(percent)
+   }
+
+   /// Returns the new volume, `None` if it can't be changed right now.
+   pub(super) fn toggle_mute(&mut self, time: u64) -> Option<u8> {
+      match self.song.volume? {
+         0 => self.set_volume(self.audible, time),
+         percent => {
+            self.audible = percent;
+            self.set_volume(0, time)
+         },
+      }
    }
 
    fn remember_click(&mut self, time: u64) {

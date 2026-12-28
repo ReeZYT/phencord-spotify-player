@@ -85,7 +85,7 @@ impl Builder {
          if let Some(line) = panel.line {
             s.border_color(shade(line));
          }
-         if panel.press.is_some() {
+         if panel.press.is_some() || panel.drag.is_some() {
             s.cursor(CURSOR_POINTER);
          }
       });
@@ -101,6 +101,17 @@ impl Builder {
          if !inter.is_null() {
             // SAFETY: `inter` belongs to `d`.
             unsafe { crate::ui_tap::attach_press(inter, plugin, action) };
+         }
+      }
+      if panel.drag.is_none() && panel.hover.is_none() {
+         return d;
+      }
+      if let Some(inter_of) = self.sym.div_interactivity {
+         // SAFETY: `d` is a complete `Div` and not laid out yet.
+         let inter = unsafe { inter_of(&raw mut d) };
+         if !inter.is_null() {
+            // SAFETY: `inter` belongs to `d`.
+            unsafe { crate::ui_tap::attach_mouse(inter, plugin, panel.drag, panel.hover) };
          }
       }
       d

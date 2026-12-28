@@ -4,6 +4,7 @@ mod plugin;
 mod state;
 mod text;
 mod view;
+mod volume;
 
 use std::sync::{
    Mutex,
@@ -40,6 +41,7 @@ fn song() -> Song {
       position:    Some(Position { ms: 86_000, at: T }),
       shuffle:     Some(false),
       repeat:      Some(Repeat::Off),
+      volume:      Some(66),
       can_seek:    true,
       can_control: true,
    }

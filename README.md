@@ -13,6 +13,7 @@ Phencord already has SpotifyControls, but that's only three buttons in the setti
 - Cover, title, artist, album and progress bar
 - Lyrics that run along with the song, the current word is green
 - Click the bar to jump to that part of the song
+- Volume of Spotify itself, the one in Windows stays as it is. Click the speaker to mute, put the mouse on it for the slider
 - Shuffle, previous, play/pause, next and repeat (green when on)
 - Fold it with the arrow, it stays folded after a restart
 - Click the cover to open Spotify
@@ -45,7 +46,9 @@ If Spotify is playing on your PC, the player reads the same media session Window
 
 For everything else it uses the Spotify account you linked in Discord (User Settings > Connections), like Vencord does. Discord hands out a token for it, the player keeps that in memory only and sends it to nobody but Spotify. Discord tells the player right away when the song on your phone changes. The buttons need Spotify Premium there, that's a limit of Spotify.
 
-You can turn this off with the **Other devices** setting.
+Windows only knows its own volume, not the one in Spotify. So the volume slider always goes through that account too, even for Spotify on your PC, and needs Premium as well. Some devices, like iPhones, don't let other apps change their volume. There's no slider then.
+
+You can turn all of this off with the **Other devices** setting, or just the slider with **Volume slider**.
 
 ## Where the lyrics come from
 
@@ -68,6 +71,7 @@ Not every song is in there. If there are no lyrics with times, the player looks 
 | Setting | Default | What it does |
 |---|---|---|
 | Other devices | on | shows what plays on your phone and so on |
+| Volume slider | on | changes the volume in Spotify, needs Premium and **Other devices** |
 | Lyrics | on | shows the line that is sung right now and the next ones |
 | Lines of lyrics | 3 | how many lines you see at once, a long one can take up two |
 | Show the album | on | third line below the artist |
@@ -90,8 +94,8 @@ Then run `install.cmd` in `dist/`.
 | `plugin/lyrics/` | finds the lyrics and knows which line comes when |
 | `plugin/worker.rs` | background thread, asks for the song about once a second |
 | `plugin/state.rs` | current song, keeps the time running in between |
-| `plugin/view/` | layout: cover and title, lyrics, progress bar, buttons |
-| `plugin/host/` | draws what Phencord has no elements for |
+| `plugin/view/` | layout: cover and title, lyrics, progress bar, buttons, volume |
+| `plugin/host/` | draws what Phencord has no elements for, and notices the mouse on the volume |
 | `hook.sh` | the few lines that change in Phencord itself |
 | `setup/` | installer and uninstaller |
 

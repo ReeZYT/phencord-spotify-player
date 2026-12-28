@@ -3,7 +3,8 @@
 //! - `windows` is the Spotify app on this PC. It's instant and works offline, so
 //!   it's used whenever something is playing there.
 //! - `connect` is every other device, like your phone. It asks Spotify's web API
-//!   with the account that is linked to Discord.
+//!   with the account that is linked to Discord. The volume always comes from
+//!   there, Windows only knows its own.
 //! - `presence` is the song in your Discord status. It says when to ask Spotify
 //!   again, and steps in if Discord doesn't give us access to the account.
 
@@ -15,9 +16,17 @@ mod presence;
 #[cfg_attr(not(target_os = "windows"), path = "stub.rs")]
 mod windows;
 
-use std::time::{
-   SystemTime,
-   UNIX_EPOCH,
+use std::{
+   sync::{
+      Arc,
+      Mutex,
+      MutexGuard,
+      PoisonError,
+   },
+   time::{
+      SystemTime,
+      UNIX_EPOCH,
+   },
 };
 
 use connect::Connect;
@@ -27,7 +36,10 @@ use windows::Windows;
 
 use super::{
    state::Song,
-   worker::Command,
+   worker::{
+      Command,
+      Wanted,
+   },
 };
 
 /// How long to wait if Windows doesn't let us see the media sessions at all.
@@ -56,7 +68,10 @@ enum Shown {
 pub(super) struct Source {
    windows:      Option<Windows>,
    reconnect_at: u64,
-   connect:      Connect,
+   /// Shared with the thread of [`Source::update_volume`].
+   connect:      Arc<Mutex<Connect>>,
+   /// Volume of Spotify on this PC.
+   volume:       Option<u8>,
    /// The last status we have seen, see `presence`.
    status:       u64,
    /// Clicks go to where the song came from.
@@ -68,37 +83,73 @@ impl Source {
       Self {
          windows:      None,
          reconnect_at: 0,
-         connect:      Connect::new(),
+         connect:      Arc::new(Mutex::new(Connect::new())),
+         volume:       None,
          status:       0,
          shown:        Shown::ThisPc,
       }
    }
 
-   /// What's playing right now. `other_devices` is the setting of the user.
-   pub(super) fn poll(&mut self, other_devices: bool) -> Option<Song> {
+   /// What's playing right now.
+   pub(super) fn poll(&mut self, wanted: Wanted) -> Option<Song> {
       let local = self.poll_windows();
-      if !other_devices || local.as_ref().is_some_and(|song| song.is_playing) {
+      if !wanted.other_devices {
          self.shown = Shown::ThisPc;
          return local;
       }
-      let remote = self.poll_remote(local.as_ref());
-      let (shown, song) = choose(local, remote);
+      let is_playing_here = local.as_ref().is_some_and(|song| song.is_playing);
+      let (shown, mut song) = if is_playing_here {
+         (Shown::ThisPc, local)
+      } else {
+         let remote = self.poll_remote(local.as_ref());
+         choose(local, remote)
+      };
       self.shown = shown;
+      if let Some(song) = &mut song {
+         if !wanted.volume {
+            song.volume = None;
+         } else if shown == Shown::ThisPc {
+            self.update_volume(song);
+            song.volume = self.volume;
+         }
+      }
       song
+   }
+
+   /// Asks Spotify for the volume on a thread of its own, because the lyrics
+   /// would stutter if they had to wait for the answer.
+   fn update_volume(&mut self, local: &Song) {
+      let time = now_ms();
+      // It's locked while the thread is still waiting, then the old volume stays.
+      let Ok(mut connect) = self.connect.try_lock() else {
+         return;
+      };
+      follow_status(&mut self.status, &mut connect, time);
+      self.volume = connect.volume_here(local);
+      let is_due = connect.is_due(time);
+      drop(connect);
+      if is_due {
+         let connect = Arc::clone(&self.connect);
+         let thread = std::thread::Builder::new()
+            .name("phencord-spotify-volume".to_owned())
+            .spawn(move || {
+               lock(&connect).poll(now_ms());
+            });
+         if let Err(e) = thread {
+            log::warn!("spotify player: could not start the volume thread: {e}");
+         }
+      }
    }
 
    fn poll_remote(&mut self, local: Option<&Song>) -> Option<RemoteSong> {
       let time = now_ms();
-      let status = presence::current();
-      if self.status != status.revision {
-         self.status = status.revision;
-         self.connect.poll_now(time);
-      }
-      let song = self.connect.poll(time);
-      if song.is_some() || self.connect.has_access() {
+      let mut connect = lock(&self.connect);
+      let status = follow_status(&mut self.status, &mut connect, time);
+      let song = connect.poll(time);
+      if song.is_some() || connect.has_access() {
          return song;
       }
-      let mut song = self.connect.with_cover(status.playback?, time);
+      let mut song = connect.with_cover(status.playback?, time);
       // The status doesn't say which device it is.
       song.is_this_pc = local.is_some_and(|local| local.title == song.song.title);
       Some(song)
@@ -122,16 +173,33 @@ impl Source {
    }
 
    pub(super) fn run(&mut self, command: Command) {
-      match (self.shown, &self.windows) {
-         (Shown::OtherDevice, _) => self.connect.run(command, now_ms()),
-         (Shown::ThisPc, Some(windows)) => {
+      match (self.shown, &self.windows, command) {
+         (Shown::OtherDevice, ..) | (_, _, Command::Volume(_)) => {
+            lock(&self.connect).run(command, now_ms());
+         },
+         (Shown::ThisPc, Some(windows), _) => {
             if let Err(e) = windows.run(command) {
                log::warn!("spotify player: {command:?} failed: {e}");
             }
          },
-         (Shown::ThisPc, None) => {},
+         (Shown::ThisPc, None, _) => {},
       }
    }
+}
+
+fn lock(connect: &Mutex<Connect>) -> MutexGuard<'_, Connect> {
+   connect.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Lets `connect` ask Spotify again if the Discord status has changed. `seen` is
+/// the last one we know.
+fn follow_status(seen: &mut u64, connect: &mut Connect, time: u64) -> presence::Status {
+   let status = presence::current();
+   if *seen != status.revision {
+      *seen = status.revision;
+      connect.poll_now(time);
+   }
+   status
 }
 
 /// Decides what to show when nothing is playing on this PC.

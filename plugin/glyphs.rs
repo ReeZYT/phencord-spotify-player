@@ -31,6 +31,8 @@ const fn mask_of(glyph: Glyph) -> &'static [u8] {
       Glyph::Next => include_bytes!("glyphs/next.png"),
       Glyph::Repeat => include_bytes!("glyphs/repeat.png"),
       Glyph::RepeatOne => include_bytes!("glyphs/repeat-one.png"),
+      Glyph::Volume => include_bytes!("glyphs/volume.png"),
+      Glyph::Muted => include_bytes!("glyphs/muted.png"),
    }
 }
 
@@ -43,6 +45,8 @@ pub(crate) const fn id(glyph: Glyph) -> &'static str {
       Glyph::Next => "phencord-glyph-next",
       Glyph::Repeat => "phencord-glyph-repeat",
       Glyph::RepeatOne => "phencord-glyph-repeat-one",
+      Glyph::Volume => "phencord-glyph-volume",
+      Glyph::Muted => "phencord-glyph-muted",
    }
 }
 
@@ -96,6 +100,8 @@ mod tests {
          Glyph::Next,
          Glyph::Repeat,
          Glyph::RepeatOne,
+         Glyph::Volume,
+         Glyph::Muted,
       ] {
          let picture = decode_picture_bytes(&paint(glyph, 0x1ED7_60FF).unwrap()).unwrap();
          assert_eq!((picture.width, picture.height), (36, 36));

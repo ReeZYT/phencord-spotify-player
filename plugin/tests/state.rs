@@ -87,6 +87,35 @@ fn clicks_win_until_spotify_had_time_to_react() {
 }
 
 #[test]
+fn unmuting_goes_back_to_the_old_volume() {
+   let mut now = playing(song());
+   assert_eq!(now.toggle_mute(T), Some(0));
+   let muted = Song {
+      volume: Some(0),
+      ..song()
+   };
+   let mut now = NowPlaying::update(Some(&now), muted.clone(), T + 5_000);
+   assert_eq!(now.toggle_mute(T + 5_000), Some(66));
+   assert_eq!(now.set_volume(20, T + 5_000), Some(20));
+   // Spotify still reports the old one.
+   let now = NowPlaying::update(Some(&now), muted.clone(), T + 5_300);
+   assert_eq!(now.song().volume, Some(20));
+
+   let mut dragged = playing(song());
+   for percent in [40, 3, 0] {
+      dragged.set_volume(percent, T);
+   }
+   assert_eq!(dragged.toggle_mute(T), Some(66), "from before the drag");
+
+   assert_eq!(playing(muted).toggle_mute(T), Some(50), "was already muted");
+   let mut fixed = playing(Song {
+      volume: None,
+      ..song()
+   });
+   assert_eq!((fixed.toggle_mute(T), fixed.set_volume(5, T)), (None, None));
+}
+
+#[test]
 fn only_a_new_position_needs_no_redraw() {
    let one = playing(song());
    let moved = Song {

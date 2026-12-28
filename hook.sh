@@ -82,10 +82,12 @@ mod spotify_rest_fix;
 EOF
 fi
 
-# clicks on the cover and the bar
+# clicks on the cover and the bar, dragging and hovering the volume
 cat >> $host/src/ui_tap/listen.rs <<EOF
 
 #[path = "$player/host/press.rs"]
 pub(crate) mod spotify_press;
+#[path = "$player/host/mouse.rs"]
+pub(crate) mod spotify_mouse;
 EOF
-echo 'pub(crate) use listen::spotify_press::attach_press;' >> $host/src/ui_tap/mod.rs
+echo 'pub(crate) use listen::{spotify_mouse::attach_mouse, spotify_press::attach_press};' >> $host/src/ui_tap/mod.rs

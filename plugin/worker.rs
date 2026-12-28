@@ -10,7 +10,6 @@ use std::{
       PoisonError,
       RwLock,
       atomic::{
-         AtomicBool,
          AtomicU64,
          Ordering,
       },
@@ -43,10 +42,13 @@ pub(super) enum Command {
    Shuffle(bool),
    Repeat(Repeat),
    Seek(u64),
+   /// In percent.
+   Volume(u8),
 }
 
 /// Spotify needs a moment until it reports the change.
 const AFTER_COMMAND: Duration = Duration::from_millis(300);
+const BETWEEN_VOLUMES: Duration = Duration::from_millis(250);
 const WHILE_PAUSED: Duration = Duration::from_secs(1);
 const WHILE_CLOSED: Duration = Duration::from_secs(3);
 /// If Discord hasn't drawn the panel for this long, our view id is probably
@@ -73,21 +75,26 @@ static NOW: RwLock<Option<NowPlaying>> = RwLock::new(None);
 /// Discord's view that contains the panel, 0 if we haven't seen it yet.
 static VIEW: AtomicU64 = AtomicU64::new(0);
 static LAST_DRAWN: AtomicU64 = AtomicU64::new(0);
-/// The setting for songs from other devices.
-static OTHER_DEVICES: AtomicBool = AtomicBool::new(true);
-/// The setting for lyrics.
-static LYRICS: AtomicBool = AtomicBool::new(true);
+static WANTED: RwLock<Wanted> = RwLock::new(Wanted {
+   other_devices: true,
+   volume:        true,
+   lyrics:        true,
+});
+
+/// What the user turned on in the settings.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Wanted {
+   pub(super) other_devices: bool,
+   pub(super) volume:        bool,
+   pub(super) lyrics:        bool,
+}
 
 fn queue() -> MutexGuard<'static, Queue> {
    QUEUE.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-pub(super) fn set_other_devices(on: bool) {
-   OTHER_DEVICES.store(on, Ordering::Relaxed);
-}
-
-pub(super) fn set_lyrics(on: bool) {
-   LYRICS.store(on, Ordering::Relaxed);
+pub(super) fn set_wanted(wanted: Wanted) {
+   *WANTED.write().unwrap_or_else(PoisonError::into_inner) = wanted;
 }
 
 pub(super) fn start() {
@@ -115,7 +122,12 @@ fn next_generation() -> u64 {
 
 pub(super) fn send(command: Command) {
    let mut queue = queue();
-   if queue.commands.len() < MAX_COMMANDS {
+   if let (Command::Volume(_), Some(last @ Command::Volume(_))) =
+      (command, queue.commands.back_mut())
+   {
+      // Only the last click counts.
+      *last = command;
+   } else if queue.commands.len() < MAX_COMMANDS {
       queue.commands.push_back(command);
       WAKE_UP.notify_all();
    }
@@ -213,14 +225,19 @@ fn run(generation: u64) {
       if !commands.is_empty() {
          for command in commands {
             source.run(command);
+            if matches!(command, Command::Volume(_)) {
+               // Dragging the slider would send way too many otherwise.
+               std::thread::sleep(BETWEEN_VOLUMES);
+            }
          }
          pause = AFTER_COMMAND;
          continue;
       }
 
-      let mut song = source.poll(OTHER_DEVICES.load(Ordering::Relaxed));
+      let wanted = *WANTED.read().unwrap_or_else(PoisonError::into_inner);
+      let mut song = source.poll(wanted);
       let time = now_ms();
-      if LYRICS.load(Ordering::Relaxed) {
+      if wanted.lyrics {
          if let Some(song) = &mut song {
             song.lyrics = finder.get(song, time);
          }

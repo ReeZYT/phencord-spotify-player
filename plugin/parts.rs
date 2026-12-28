@@ -41,7 +41,21 @@ pub(crate) struct Panel {
    pub(crate) line:     Option<(UiColor, f32)>,
    /// Sent to `on_ui_action` on a left click.
    pub(crate) press:    Option<UiAction>,
+   pub(crate) drag:     Option<Drag>,
+   /// Key of the action that is sent when the mouse comes (argument 1) and goes
+   /// (argument 0).
+   pub(crate) hover:    Option<u32>,
    pub(crate) children: Vec<Ui>,
+}
+
+/// Makes a box a slider.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Drag {
+   /// Key of the action that is sent on a click and while dragging. Its argument
+   /// is the position of the knob, from 0 (left) to 100 (right).
+   pub(crate) key:  u32,
+   /// Width of the knob, relative to the height of the box.
+   pub(crate) knob: f32,
 }
 
 /// Button with one of our own icons. If that can't be drawn it uses Discord's
@@ -66,4 +80,6 @@ pub(crate) enum Glyph {
    Next,
    Repeat,
    RepeatOne,
+   Volume,
+   Muted,
 }

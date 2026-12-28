@@ -60,6 +60,8 @@ pub(super) struct Connect {
    blocked:     u64,
    click_until: u64,
    failures:    u64,
+   /// Spotify said that it only takes commands from Premium accounts.
+   is_free:     bool,
    covers:      Covers,
 }
 
@@ -78,6 +80,7 @@ impl Connect {
          blocked: 0,
          click_until: 0,
          failures: 0,
+         is_free: false,
          covers: Covers::default(),
       }
    }
@@ -89,6 +92,19 @@ impl Connect {
          self.next_poll = time + pause;
       }
       self.current.clone()
+   }
+
+   /// Whether [`Self::poll`] would ask Spotify or Discord now.
+   pub(super) const fn is_due(&self, time: u64) -> bool {
+      time >= self.next_poll && self.login.is_ready(time)
+   }
+
+   /// Volume of Spotify on this PC, `None` if we don't know it or can't change it.
+   pub(super) fn volume_here(&self, local: &Song) -> Option<u8> {
+      let current = self.current.as_ref()?;
+      // The names can differ, but then it's at least the same song.
+      let is_here = current.is_this_pc || current.song.title == local.title;
+      current.song.volume.filter(|_| is_here)
    }
 
    /// Something changed, so ask right away and once more a moment later.
@@ -113,7 +129,10 @@ impl Connect {
          self.failures = 0;
       }
       match answer {
-         Answer::Playback(playback) => {
+         Answer::Playback(mut playback) => {
+            if self.is_free {
+               playback.song.volume = None;
+            }
             let pause = if time < self.click_until {
                AFTER_CLICK_MS
             } else {
@@ -197,6 +216,11 @@ impl Connect {
          Err(ureq::Error::Status(403, answer)) => {
             let why = refusal(answer);
             log::info!("spotify player: Spotify refused {command:?}: {why}");
+            if why == "PREMIUM_REQUIRED" {
+               // A slider that always jumps back is worse than none.
+               self.is_free = true;
+               current.song.volume = None;
+            }
          },
          Err(e) => log::info!("spotify player: {command:?} failed: {e}"),
       }
@@ -254,6 +278,7 @@ fn request_for(command: Command, is_playing: bool) -> (&'static str, String) {
          ("PUT", format!("/repeat?state={state}"))
       },
       Command::Seek(ms) => ("PUT", format!("/seek?position_ms={ms}")),
+      Command::Volume(percent) => ("PUT", format!("/volume?volume_percent={percent}")),
    }
 }
 
@@ -263,6 +288,7 @@ const fn apply(command: Command, song: &mut Song) {
       Command::Toggle => song.is_playing = !song.is_playing,
       Command::Shuffle(on) => song.shuffle = Some(on),
       Command::Repeat(repeat) => song.repeat = Some(repeat),
+      Command::Volume(percent) => song.volume = Some(percent),
       Command::Previous | Command::Next | Command::Seek(_) => {},
    }
 }

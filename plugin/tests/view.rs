@@ -29,15 +29,17 @@ use crate::plugins::api::{
    UiColor,
 };
 
-const OPEN: Looks = Looks {
+pub(super) const OPEN: Looks = Looks {
    album:       true,
    folded:      false,
    lyrics_rows: 3,
+   volume_open: false,
 };
 const FOLDED: Looks = Looks {
    album:       true,
    folded:      true,
    lyrics_rows: 3,
+   volume_open: false,
 };
 
 fn part(ui: &Ui) -> Option<&Part> {
@@ -75,7 +77,7 @@ pub(super) fn click_keys(ui: &Ui) -> Vec<u32> {
       .filter_map(|ui| {
          match (part(ui), ui) {
             (Some(Part::GlyphButton(button)), _) => Some(button.action.key),
-            (Some(Part::Panel(panel)), _) => panel.press.map(|press| press.key),
+            (Some(Part::Panel(panel)), _) => panel.press.map(|press| press.key).or(panel.drag.map(|drag| drag.key)),
             (_, Ui::IconButton { action, .. }) => Some(action.key),
             _ => None,
          }
@@ -85,7 +87,7 @@ pub(super) fn click_keys(ui: &Ui) -> Vec<u32> {
    keys
 }
 
-fn icons(now: &NowPlaying) -> Vec<(Glyph, UiColor)> {
+pub(super) fn icons(now: &NowPlaying) -> Vec<(Glyph, UiColor)> {
    all(&view::player(now, T, OPEN))
       .into_iter()
       .filter_map(|ui| {
@@ -116,7 +118,8 @@ fn shows_the_song_and_all_buttons() {
       view::PREVIOUS,
       view::TOGGLE,
       view::NEXT,
-      view::REPEAT
+      view::REPEAT,
+      view::MUTE
    ]);
    assert!(texts(&view::player(&now, T + 3_400, OPEN)).contains(&"1:29"));
 }
@@ -211,6 +214,7 @@ fn hides_what_spotify_does_not_support() {
    let limited = Song {
       shuffle: None,
       repeat: None,
+      volume: None,
       can_seek: false,
       album: String::new(),
       cover: None,
@@ -237,6 +241,7 @@ fn hides_buttons_that_would_do_nothing() {
    let song = Song {
       can_control: false,
       can_seek: false,
+      volume: None,
       ..song()
    };
    let now = playing(song);

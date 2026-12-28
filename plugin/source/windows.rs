@@ -127,6 +127,8 @@ impl Windows {
                _ => Repeat::Off,
             }
          }),
+         // Windows doesn't know it, see `Source::update_volume`.
+         volume: None,
          can_seek: can.IsPlaybackPositionEnabled()?,
          can_control: true,
       }))
@@ -174,6 +176,8 @@ impl Windows {
             let ticks = i64::try_from(ms).unwrap_or(0) * TICKS_PER_MS;
             session.TryChangePlaybackPositionAsync(ticks)?
          },
+         // Windows can't change it, `Source::run` sends it to the web API.
+         Command::Volume(_) => return Ok(()),
       };
       if !done.join()? {
          log::info!("spotify player: Spotify ignored {command:?}");

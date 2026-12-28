@@ -26,7 +26,10 @@ use serde_json::{
    Value,
    json,
 };
-use worker::Command;
+use worker::{
+   Command,
+   Wanted,
+};
 
 use super::api::{
    HookCaps,
@@ -48,6 +51,7 @@ const SHOW_ALBUM: &str = "showAlbum";
 const HIDE_WHEN_PAUSED: &str = "hideWhenPaused";
 const OTHER_DEVICES: &str = "otherDevices";
 const LYRICS: &str = "lyrics";
+const VOLUME: &str = "volume";
 const LYRICS_ROWS: &str = "lyricsRows";
 const FOLDED: &str = "folded";
 
@@ -68,6 +72,13 @@ pub const SPEC: PluginSpec = PluginSpec {
          key:              OTHER_DEVICES,
          label:            "Other devices",
          description:      "Also show what plays on your phone and so on. Uses the Spotify account that is linked to Discord",
+         kind:             SettingKind::Bool { default: true },
+         requires_restart: false,
+      },
+      SettingDef {
+         key:              VOLUME,
+         label:            "Volume slider",
+         description:      "Changes the volume in Spotify, not the one in Windows. Needs Spotify Premium and the setting \"Other devices\"",
          kind:             SettingKind::Bool { default: true },
          requires_restart: false,
       },
@@ -109,6 +120,7 @@ pub const SPEC: PluginSpec = PluginSpec {
 };
 
 static IS_FOLDED: AtomicBool = AtomicBool::new(false);
+static IS_VOLUME_OPEN: AtomicBool = AtomicBool::new(false);
 
 pub struct SpotifyPlayer;
 
@@ -120,8 +132,7 @@ impl NativePlugin for SpotifyPlayer {
    fn on_enable(&self, ctx: &PluginContext<'_>) {
       let folded = ctx.load_store()[FOLDED].as_bool().unwrap_or(false);
       IS_FOLDED.store(folded, Ordering::Relaxed);
-      worker::set_other_devices(ctx.bool(OTHER_DEVICES));
-      worker::set_lyrics(ctx.bool(LYRICS));
+      worker::set_wanted(wanted(ctx));
       #[cfg(not(test))]
       worker::start();
    }
@@ -131,8 +142,7 @@ impl NativePlugin for SpotifyPlayer {
    }
 
    fn on_settings_changed(&self, ctx: &PluginContext<'_>) {
-      worker::set_other_devices(ctx.bool(OTHER_DEVICES));
-      worker::set_lyrics(ctx.bool(LYRICS));
+      worker::set_wanted(wanted(ctx));
       worker::hurry();
    }
 
@@ -160,6 +170,7 @@ impl NativePlugin for SpotifyPlayer {
          album:       ctx.bool(SHOW_ALBUM),
          folded:      IS_FOLDED.load(Ordering::Relaxed),
          lyrics_rows: ctx.usize(LYRICS_ROWS),
+         volume_open: IS_VOLUME_OPEN.load(Ordering::Relaxed),
       };
       if node.insert(0, &view::spacer(&now, looks)) {
          node.push(&view::pinned(&now, source::now_ms(), looks));
@@ -174,6 +185,10 @@ impl NativePlugin for SpotifyPlayer {
             ctx.save_store_async(json!({ FOLDED: folded }));
             worker::redraw(true);
          },
+         view::VOLUME_HOVER => {
+            IS_VOLUME_OPEN.store(action.arg != 0, Ordering::Relaxed);
+            worker::redraw(false);
+         },
          _ => {
             let Some(command) = command_for(action) else {
                return;
@@ -183,6 +198,14 @@ impl NativePlugin for SpotifyPlayer {
             worker::redraw(command == Command::Toggle && ctx.bool(HIDE_WHEN_PAUSED));
          },
       }
+   }
+}
+
+fn wanted(ctx: &PluginContext<'_>) -> Wanted {
+   Wanted {
+      other_devices: ctx.bool(OTHER_DEVICES),
+      volume:        ctx.bool(VOLUME),
+      lyrics:        ctx.bool(LYRICS),
    }
 }
 
@@ -207,6 +230,11 @@ fn command_for(action: UiAction) -> Option<Command> {
             Some(Command::Seek(ms))
          })
       },
+      view::VOLUME => {
+         let percent = action.arg.min(100) as u8;
+         worker::change(|now| now.set_volume(percent, time)).map(Command::Volume)
+      },
+      view::MUTE => worker::change(|now| now.toggle_mute(time)).map(Command::Volume),
       _ => None,
    }
 }

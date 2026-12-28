@@ -113,6 +113,45 @@ fn a_refused_click_changes_nothing() {
 }
 
 #[test]
+fn changes_the_volume() {
+   let (mut connect, requests) = server(vec![ok(), empty("204 No Content")]);
+   connect.poll(T);
+   connect.run(Command::Volume(40), T);
+   assert_eq!(connect.poll(T).unwrap().song.volume, Some(40));
+   assert_eq!(requests.join().unwrap()[1], "PUT /player/volume?volume_percent=40 abc");
+}
+
+#[test]
+fn no_slider_without_premium() {
+   let refused = r#"{"error":{"status":403,"reason":"PREMIUM_REQUIRED"}}"#;
+   let (mut connect, requests) = server(vec![ok(), ("403 Forbidden", refused.to_owned()), ok()]);
+   connect.poll(T);
+   connect.run(Command::Volume(40), T);
+   assert_eq!(connect.poll(T).unwrap().song.volume, None);
+   assert_eq!(connect.poll(T + 1_000).unwrap().song.volume, None);
+   requests.join().unwrap();
+}
+
+#[test]
+fn only_uses_the_volume_of_this_pc() {
+   let (mut connect, requests) = server(vec![ok()]);
+   let local = |title: &str| {
+      Song {
+         title: title.to_owned(),
+         ..Song::default()
+      }
+   };
+   assert_eq!(connect.volume_here(&local("Late Train Home")), None, "not asked yet");
+   connect.poll(T);
+   assert_eq!(connect.volume_here(&local("Late Train Home")), Some(65));
+   // Something else plays on the phone.
+   assert_eq!(connect.volume_here(&local("Other")), None);
+   connect.current.as_mut().unwrap().is_this_pc = true;
+   assert_eq!(connect.volume_here(&local("Other")), Some(65));
+   requests.join().unwrap();
+}
+
+#[test]
 fn an_old_token_is_thrown_away() {
    let (mut connect, requests) = server(vec![empty("401 Unauthorized")]);
    assert!(connect.poll(T).is_none());

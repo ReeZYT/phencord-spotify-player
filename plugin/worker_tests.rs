@@ -45,6 +45,15 @@ fn commands_stay_in_order_until_the_plugin_is_off() {
       Some(vec![Command::Next, Command::Seek(7)])
    );
 
+   // Clicking around on the slider, only where it ends up matters.
+   for command in [Command::Volume(10), Command::Volume(30), Command::Next, Command::Volume(40)] {
+      send(command);
+   }
+   assert_eq!(
+      wait(generation, Duration::ZERO),
+      Some(vec![Command::Volume(30), Command::Next, Command::Volume(40)])
+   );
+
    for _ in 0..40 {
       send(Command::Toggle);
    }

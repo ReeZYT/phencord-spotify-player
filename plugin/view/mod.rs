@@ -5,7 +5,7 @@
 //! lyrics   the current line and the next ones
 //! bar      ------o---------------------
 //! times    1:26                    3:42
-//! buttons     shuffle  <<  ||  >>  repeat
+//! buttons     shuffle  <<  ||  >>  repeat   volume
 //! ```
 //!
 //! Folded it's only the head, with a play button in it.
@@ -15,6 +15,7 @@ mod buttons;
 mod head;
 mod lyrics;
 mod style;
+mod volume;
 
 use bar::{
    bar,
@@ -57,6 +58,11 @@ pub(super) const FOLD: u32 = 6;
 pub(super) const OPEN: u32 = 7;
 /// Its argument is the part of the bar, see [`position_of`].
 pub(super) const SEEK: u32 = 8;
+/// Its argument is the volume in percent.
+pub(super) const VOLUME: u32 = 9;
+pub(super) const MUTE: u32 = 10;
+/// Its argument is 1 while the mouse is on the volume and 0 afterwards.
+pub(super) const VOLUME_HOVER: u32 = 11;
 
 const PADDING: f32 = 12.0;
 /// Thin line between the player and the name below it.
@@ -68,6 +74,8 @@ pub(super) struct Looks {
    pub(super) folded:      bool,
    /// At least 1.
    pub(super) lyrics_rows: usize,
+   /// Whether the volume slider is there, otherwise it's only the speaker.
+   pub(super) volume_open: bool,
 }
 
 /// `time` is now in ms since 1970, it decides how far the bar is.
@@ -80,7 +88,7 @@ pub(super) fn player(now: &NowPlaying, time: u64, looks: Looks) -> Ui {
          parts.push(times(now, time));
       }
       if now.song().can_control {
-         parts.push(buttons::buttons(now));
+         parts.push(buttons::buttons(now, looks));
       }
    }
    let look = ElementStyle {

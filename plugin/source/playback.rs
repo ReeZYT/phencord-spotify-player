@@ -36,6 +36,7 @@ pub(super) fn parse(answer: &Value, at: u64) -> Option<Playback> {
 
    // Things that aren't possible right now are listed as `true` here.
    let is_allowed = |action: &str| answer["actions"]["disallows"][action] != true;
+   let device = &answer["device"];
    let song = Song {
       title,
       artist,
@@ -50,10 +51,10 @@ pub(super) fn parse(answer: &Value, at: u64) -> Option<Playback> {
          .filter(|_| is_allowed("toggling_shuffle")),
       repeat: repeat(&answer["repeat_state"])
          .filter(|_| is_allowed("toggling_repeat_context") && is_allowed("toggling_repeat_track")),
+      volume: volume(device),
       can_seek: is_allowed("seeking"),
       can_control: true,
    };
-   let device = &answer["device"];
    Some(Playback {
       song,
       cover_url: cover_url(images),
@@ -84,6 +85,12 @@ fn repeat(state: &Value) -> Option<Repeat> {
    }
 }
 
+/// `None` for devices whose volume can't be changed, iPhones for example.
+fn volume(device: &Value) -> Option<u8> {
+   let percent = device["volume_percent"].as_u64()?.min(100);
+   (device["supports_volume"] != false).then_some(percent as u8)
+}
+
 /// The smallest image that's still sharp.
 fn cover_url(images: &Value) -> Option<String> {
    let images = images.as_array()?;
@@ -106,7 +113,7 @@ pub(super) mod tests {
    /// Shortened answer for a song that plays on a phone.
    pub(in super::super) fn answer() -> Value {
       json!({
-         "device": { "name": "iPhone", "type": "Smartphone", "is_active": true },
+         "device": { "name": "iPhone", "type": "Smartphone", "is_active": true, "volume_percent": 65 },
          "shuffle_state": true,
          "repeat_state": "context",
          "progress_ms": 86_000,
@@ -137,6 +144,7 @@ pub(super) mod tests {
          position:    Some(Position { ms: 86_000, at: 5 }),
          shuffle:     Some(true),
          repeat:      Some(Repeat::All),
+         volume:      Some(65),
          can_seek:    true,
          can_control: true,
       });
@@ -177,6 +185,17 @@ pub(super) mod tests {
       });
       let song = parse(&answer, 0).unwrap().song;
       assert_eq!((song.shuffle, song.repeat, song.can_seek), (None, None, false));
+   }
+
+   #[test]
+   fn some_devices_have_a_fixed_volume() {
+      let mut answer = answer();
+      answer["device"]["supports_volume"] = json!(true);
+      assert_eq!(parse(&answer, 0).unwrap().song.volume, Some(65));
+      answer["device"]["supports_volume"] = json!(false);
+      assert_eq!(parse(&answer, 0).unwrap().song.volume, None);
+      answer["device"] = json!({ "name": "TV", "volume_percent": null });
+      assert_eq!(parse(&answer, 0).unwrap().song.volume, None);
    }
 
    #[test]

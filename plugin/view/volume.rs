@@ -1,0 +1,132 @@
+//! Spotify's own volume, right of the other buttons. It works like on YouTube:
+//! a speaker that mutes, and a slider that is only there while the mouse is on
+//! it.
+
+use phencord_themes::{
+   AlignVal,
+   ElementStyle,
+   LengthVal,
+};
+
+use super::{
+   super::{
+      parts::{
+         Drag,
+         Glyph,
+         Panel,
+      },
+      state::NowPlaying,
+   },
+   MUTE,
+   VOLUME,
+   VOLUME_HOVER,
+   buttons::button,
+   style::{
+      FULL,
+      ZERO,
+      boxed,
+      edges,
+      panel,
+      px,
+      round,
+   },
+};
+use crate::plugins::api::{
+   Ui,
+   UiColor,
+};
+
+const BUTTON: f32 = 28.0;
+/// It uses the space up to the edge of the player, but not more than this.
+const MAX_WIDTH: f32 = 96.0;
+/// Height you can grab, the visible line is thinner.
+const SLIDER: f32 = 20.0;
+const LINE: f32 = 3.0;
+const KNOB: f32 = 10.0;
+
+/// `None` if the volume of this device can't be changed.
+pub(super) fn volume(now: &NowPlaying, is_open: bool) -> Option<Ui> {
+   let percent = now.song().volume?;
+   let speaker = if percent == 0 {
+      button(MUTE, Glyph::Muted, "Unmute", false, BUTTON)
+   } else {
+      button(
+         MUTE,
+         Glyph::Volume,
+         &format!("Mute ({percent}%)"),
+         false,
+         BUTTON,
+      )
+   };
+   let mut parts = vec![speaker];
+   if is_open {
+      parts.push(slider(f32::from(percent) / 100.0));
+   }
+   let look = ElementStyle {
+      align_items: Some(AlignVal::Center),
+      width: if is_open {
+         FULL
+      } else {
+         Some(LengthVal::DevicePx(BUTTON))
+      },
+      max_width: px(MAX_WIDTH),
+      height: Some(LengthVal::DevicePx(BUTTON)),
+      corner_radii: round(BUTTON / 2.0),
+      ..ElementStyle::default()
+   };
+   Some(boxed(Panel {
+      ground: Some((UiColor::Muted, 0.18)),
+      hover: Some(VOLUME_HOVER),
+      ..panel(look, parts)
+   }))
+}
+
+/// A line on both sides of the knob, `volume` is from 0 to 1.
+fn slider(volume: f32) -> Ui {
+   let knob = ElementStyle {
+      width: px(KNOB),
+      height: px(KNOB),
+      flex_shrink: Some(0.0),
+      corner_radii: round(KNOB / 2.0),
+      ..ElementStyle::default()
+   };
+   let knob = boxed(Panel {
+      ground: Some((UiColor::Strong, 1.0)),
+      ..panel(knob, Vec::new())
+   });
+   let look = ElementStyle {
+      align_items: Some(AlignVal::Center),
+      flex_grow: Some(1.0),
+      width: ZERO,
+      min_width: ZERO,
+      height: px(SLIDER),
+      margin: edges(0.0, 8.0, 0.0, 0.0),
+      ..ElementStyle::default()
+   };
+   boxed(Panel {
+      drag: Some(Drag {
+         key:  VOLUME,
+         knob: KNOB / SLIDER,
+      }),
+      ..panel(look, vec![
+         line(volume, UiColor::Strong, 1.0),
+         knob,
+         line(1.0 - volume, UiColor::Muted, 0.35),
+      ])
+   })
+}
+
+/// Takes this share of the space next to the knob.
+fn line(share: f32, color: UiColor, opacity: f32) -> Ui {
+   let look = ElementStyle {
+      flex_grow: Some(share),
+      width: ZERO,
+      height: px(LINE),
+      corner_radii: round(LINE / 2.0),
+      ..ElementStyle::default()
+   };
+   boxed(Panel {
+      ground: Some((color, opacity)),
+      ..panel(look, Vec::new())
+   })
+}
