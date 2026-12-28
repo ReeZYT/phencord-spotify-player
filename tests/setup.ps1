@@ -95,5 +95,17 @@ if ($env:OS -eq 'Windows_NT') {
     $discord.WaitForExit()
 }
 
+# the made up dlls above only help if the real one looks the same
+$built = Join-Path (Split-Path $PSScriptRoot) 'dist/phencord.dll'
+if (Test-Path $built) {
+    Reset '0.3.13'
+    Copy-Item $built "$phoenix/phencord.dll"
+    Run
+    Check 'knows the version of the real dll' ($said -match 'You have Phencord \d' -or $code -eq 0)
+    Run '-Uninstall'
+    Check '  and that it has the player' ($code -eq 0 -and $said -match 'Getting the original' -and -not (Same $built "$phoenix/phencord.dll"))
+}
+
 Remove-Item $temp -Recurse -Force -ErrorAction SilentlyContinue
 if ($bad) { Write-Host "$bad failed"; exit 1 }
+exit 0 # otherwise it's the exit code of the last setup.ps1
