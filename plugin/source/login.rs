@@ -18,8 +18,10 @@ use crate::plugins::api::actions::{
 };
 
 const DISCORD_TIMEOUT: Duration = Duration::from_secs(8);
-/// Discord may not be logged in yet right after the start.
-const RETRY_MS: u64 = 15_000;
+/// Discord may not be logged in yet right after the start, so the first tries
+/// are quick. The pause doubles every time.
+const FIRST_RETRY_MS: u64 = 1_000;
+const MAX_RETRY_MS: u64 = 15_000;
 const RETRY_NOT_LINKED_MS: u64 = 5 * 60_000;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -42,6 +44,8 @@ pub(super) struct Login {
    token:    Option<String>,
    /// Don't bother Discord again before this.
    retry_at: u64,
+   /// How often Discord gave no answer in a row.
+   failures: u32,
 }
 
 impl Login {
@@ -52,6 +56,7 @@ impl Login {
             Ok(token) => {
                log::info!("spotify player: got access to Spotify from Discord");
                self.token = Some(token);
+               self.failures = 0;
             },
             Err(Problem::NotLinked) => {
                log::info!("spotify player: no Spotify account is linked to Discord");
@@ -59,7 +64,8 @@ impl Login {
             },
             Err(Problem::NoAnswer(why)) => {
                log::info!("spotify player: Discord gave no access to Spotify: {why}");
-               self.retry_at = time + RETRY_MS;
+               self.retry_at = time + pause_after(self.failures);
+               self.failures += 1;
             },
          }
       }
@@ -73,6 +79,11 @@ impl Login {
       self.retry_at = time + 1_000;
    }
 
+   /// Whether there is a token or it's time to ask for one.
+   pub(super) const fn is_ready(&self, time: u64) -> bool {
+      self.token.is_some() || time >= self.retry_at
+   }
+
    pub(super) const fn has_token(&self) -> bool {
       self.token.is_some()
    }
@@ -82,8 +93,13 @@ impl Login {
       Self {
          token:    Some(token.to_owned()),
          retry_at: u64::MAX,
+         failures: 0,
       }
    }
+}
+
+fn pause_after(failures: u32) -> u64 {
+   (FIRST_RETRY_MS << failures.min(10)).min(MAX_RETRY_MS)
 }
 
 fn ask_discord() -> Result<String, Problem> {
@@ -165,6 +181,13 @@ mod tests {
       assert_eq!(spotify_account(&connections), Some("lukas"));
       assert_eq!(spotify_account(&json!([{ "type": "steam", "id": "1" }])), None);
       assert_eq!(spotify_account(&json!({ "message": "401" })), None);
+   }
+
+   #[test]
+   fn first_tries_are_quick() {
+      let pauses: Vec<_> = (0..6).map(pause_after).collect();
+      assert_eq!(pauses, [1_000, 2_000, 4_000, 8_000, 15_000, 15_000]);
+      assert_eq!(pause_after(u32::MAX), 15_000);
    }
 
    #[test]
