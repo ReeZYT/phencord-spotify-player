@@ -10,6 +10,7 @@ use std::{
       PoisonError,
       RwLock,
       atomic::{
+         AtomicBool,
          AtomicU64,
          Ordering,
       },
@@ -22,8 +23,8 @@ use std::{
 
 use super::{
    cover,
-   session::{
-      Spotify,
+   source::{
+      Source,
       now_ms,
    },
    state::{
@@ -46,7 +47,6 @@ pub(super) enum Command {
 const AFTER_COMMAND: Duration = Duration::from_millis(300);
 const WHILE_PAUSED: Duration = Duration::from_secs(1);
 const WHILE_CLOSED: Duration = Duration::from_secs(3);
-const NO_MEDIA_SESSIONS: Duration = Duration::from_secs(30);
 /// If Discord hasn't drawn the panel for this long, our view id is probably
 /// outdated and only a full redraw helps.
 const VIEW_OUTDATED_MS: u64 = 10_000;
@@ -68,9 +68,15 @@ static NOW: RwLock<Option<NowPlaying>> = RwLock::new(None);
 /// Discord's view that contains the panel, 0 if we haven't seen it yet.
 static VIEW: AtomicU64 = AtomicU64::new(0);
 static LAST_DRAWN: AtomicU64 = AtomicU64::new(0);
+/// The setting for songs from other devices.
+static OTHER_DEVICES: AtomicBool = AtomicBool::new(true);
 
 fn queue() -> MutexGuard<'static, Queue> {
    QUEUE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub(super) fn set_other_devices(on: bool) {
+   OTHER_DEVICES.store(on, Ordering::Relaxed);
 }
 
 pub(super) fn start() {
@@ -159,36 +165,19 @@ fn run(generation: u64) {
    if let Some(dir) = cover::dir() {
       cover::remove_old(&dir);
    }
-   let mut connection = None;
+   let mut source = Source::new();
    let mut pause = Duration::ZERO;
    let mut last_full_redraw = 0;
    while let Some(commands) = wait(generation, pause) {
-      if connection.is_none() {
-         connection = Spotify::connect()
-            .inspect_err(|e| log::warn!("spotify player: no access to the media sessions: {e}"))
-            .ok();
-      }
-      let Some(spotify) = &mut connection else {
-         pause = NO_MEDIA_SESSIONS;
-         continue;
-      };
-
       if !commands.is_empty() {
          for command in commands {
-            if let Err(e) = spotify.run(command) {
-               log::warn!("spotify player: {command:?} failed: {e}");
-            }
+            source.run(command);
          }
          pause = AFTER_COMMAND;
          continue;
       }
 
-      let song = spotify.poll().unwrap_or_else(|e| {
-         // Happens when Spotify was just closed, so connect again next time.
-         log::info!("spotify player: no answer: {e}");
-         connection = None;
-         None
-      });
+      let song = source.poll(OTHER_DEVICES.load(Ordering::Relaxed));
       let time = now_ms();
       let before = current();
       let now = song.map(|song| NowPlaying::update(before.as_ref(), song, time));

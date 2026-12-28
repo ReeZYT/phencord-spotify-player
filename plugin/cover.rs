@@ -52,15 +52,23 @@ pub(super) fn remove_old(dir: &Path) {
    }
 }
 
+/// What's around the actual cover.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Frame {
+   None,
+   /// The bars and the logo that Spotify adds for Windows.
+   Spotify,
+}
+
 /// Saves the cover in `dir` and returns its path. The name is a hash of the
 /// image, so every cover is only saved once.
-pub(super) fn save(dir: &Path, bytes: &[u8]) -> Result<String> {
+pub(super) fn save(dir: &Path, bytes: &[u8], frame: Frame) -> Result<String> {
    let mut hash = DefaultHasher::new();
    bytes.hash(&mut hash);
    let path = dir.join(format!("{PREFIX}{:016x}.png", hash.finish()));
    if !path.is_file() {
       let picture = decode_picture_bytes(bytes)?;
-      let small = shrink(&picture, cover_area(&picture));
+      let small = shrink(&picture, cover_area(&picture, frame));
       write(&path, &png_of(&small, [SIDE, SIDE])?)?;
    }
    Ok(path.to_str().context("path is not UTF-8")?.to_owned())
@@ -78,9 +86,9 @@ pub(super) fn write(path: &Path, bytes: &[u8]) -> Result<()> {
 }
 
 /// Left, top and size of the square with the actual cover.
-fn cover_area(picture: &DecodedImage) -> [u32; 3] {
+fn cover_area(picture: &DecodedImage, frame: Frame) -> [u32; 3] {
    let (w, h) = (picture.width, picture.height);
-   if (w, h) == (FRAMED_SIDE, FRAMED_SIDE) {
+   if frame == Frame::Spotify && (w, h) == (FRAMED_SIDE, FRAMED_SIDE) {
       let first = pixel(picture, 0, 0);
       let is_bar = |x: u32| (0..h).all(|y| is_similar(pixel(picture, x, y), first));
       let left = (0..w).take_while(|&x| is_bar(x)).count() as u32;
@@ -156,13 +164,14 @@ mod tests {
             [0, 0, 0, 0]
          }
       };
-      assert_eq!(cover_area(&picture(300, framed)), [33, 0, 234]);
+      assert_eq!(cover_area(&picture(300, framed), Frame::Spotify), [33, 0, 234]);
       let plain = picture(300, |x, y| [x as u8, y as u8, 9, 255]);
-      assert_eq!(cover_area(&plain), [0, 0, 300]);
+      assert_eq!(cover_area(&plain, Frame::Spotify), [0, 0, 300]);
       let white = picture(300, |_, _| [255; 4]);
-      assert_eq!(cover_area(&white), [0, 0, 300]);
+      assert_eq!(cover_area(&white, Frame::Spotify), [0, 0, 300]);
       let small = picture(64, framed);
-      assert_eq!(cover_area(&small), [0, 0, 64]);
+      assert_eq!(cover_area(&small, Frame::Spotify), [0, 0, 64]);
+      assert_eq!(cover_area(&picture(300, framed), Frame::None), [0, 0, 300]);
    }
 
    #[test]
@@ -172,7 +181,7 @@ mod tests {
          height: 20,
          rgba:   vec![7; 40 * 20 * 4],
       };
-      assert_eq!(cover_area(&wide), [10, 0, 20]);
+      assert_eq!(cover_area(&wide, Frame::None), [10, 0, 20]);
       assert_eq!(shrink(&wide, [10, 0, 20]), vec![7; (SIDE * SIDE * 4) as usize]);
    }
 
@@ -182,8 +191,8 @@ mod tests {
       let _ = fs::remove_dir_all(&dir);
       let half = picture(200, |x, _| if x < 100 { [255, 0, 0, 255] } else { [0, 0, 255, 255] });
       let png = png_of(&half.rgba, [200, 200]).unwrap();
-      let path = save(&dir, &png).unwrap();
-      assert_eq!(save(&dir, &png).unwrap(), path);
+      let path = save(&dir, &png, Frame::None).unwrap();
+      assert_eq!(save(&dir, &png, Frame::None).unwrap(), path);
       let small = decode_picture_bytes(&fs::read(&path).unwrap()).unwrap();
       assert_eq!((small.width, small.height), (SIDE, SIDE));
       assert_eq!(pixel(&small, 3, 40), [255, 0, 0, 255]);
@@ -195,7 +204,7 @@ mod tests {
          .map(|f| f.unwrap().file_name())
          .collect();
       assert_eq!(left, ["glyph-play.png"]);
-      assert!(save(&dir, b"no picture").is_err());
+      assert!(save(&dir, b"no picture", Frame::None).is_err());
       let _ = fs::remove_dir_all(&dir);
    }
 }

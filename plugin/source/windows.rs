@@ -1,10 +1,5 @@
-//! Reads and controls Spotify through Windows' media sessions, the same thing the
-//! volume flyout uses. That's why it needs no login and no token.
-
-use std::time::{
-   SystemTime,
-   UNIX_EPOCH,
-};
+//! Spotify on this PC, through Windows' media sessions. That's the same thing the
+//! volume flyout uses, so it needs no login and no internet.
 
 use windows::{
    Media::{
@@ -20,8 +15,11 @@ use windows::{
    core::Result,
 };
 
-use super::{
-   cover,
+use super::super::{
+   cover::{
+      self,
+      Frame,
+   },
    state::{
       Position,
       Repeat,
@@ -37,18 +35,12 @@ const MAX_COVER_BYTES: u64 = 8 * 1024 * 1024;
 /// The cover often comes a bit later than the title, so try a few times.
 const COVER_TRIES: u8 = 5;
 
-pub(super) struct Spotify {
+pub(super) struct Windows {
    manager:          Manager,
    /// Title, artist and album that `cover` belongs to.
    cover_of:         [String; 3],
    cover:            Option<String>,
    cover_tries_left: u8,
-}
-
-pub(super) fn now_ms() -> u64 {
-   SystemTime::now()
-      .duration_since(UNIX_EPOCH)
-      .map_or(0, |d| d.as_millis() as u64)
 }
 
 /// Matches the normal app and the one from the Microsoft Store.
@@ -66,7 +58,7 @@ fn ms_of(ticks: i64) -> u64 {
    u64::try_from(ticks / TICKS_PER_MS).unwrap_or(0)
 }
 
-impl Spotify {
+impl Windows {
    pub(super) fn connect() -> Result<Self> {
       Ok(Self {
          manager:          Manager::RequestAsync()?.join()?,
@@ -154,7 +146,7 @@ impl Spotify {
       let Some(dir) = cover::dir() else {
          return;
       };
-      match cover::save(&dir, &bytes) {
+      match cover::save(&dir, &bytes, Frame::Spotify) {
          Ok(path) => self.cover = Some(path),
          Err(e) => log::warn!("spotify player: could not save the cover: {e:#}"),
       }
@@ -198,7 +190,7 @@ fn download_cover(properties: &Properties) -> Result<Vec<u8>> {
 }
 
 /// Opens Spotify's window like a `spotify:` link would.
-pub(super) fn open_spotify() {
+pub(in super::super) fn open_spotify() {
    if let Err(e) = std::process::Command::new("explorer.exe")
       .arg("spotify:")
       .spawn()

@@ -1,6 +1,6 @@
 //! SpotifyPlayer: shows the current song above your own name.
 //!
-//! - `session` reads and controls Spotify through Windows
+//! - `source` gets the song from Spotify, on this PC or on another device
 //! - `worker` does that on its own thread, about once a second
 //! - `state` holds the current song and keeps the time running in between
 //! - `view` is the layout, `parts` and `host` draw what Phencord can't
@@ -8,9 +8,7 @@
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))] mod cover;
 pub(crate) mod glyphs;
 pub(crate) mod parts;
-#[cfg_attr(test, allow(dead_code))]
-#[cfg_attr(not(target_os = "windows"), path = "session_stub.rs")]
-mod session;
+#[cfg_attr(test, allow(dead_code))] mod source;
 mod state;
 #[cfg(test)] mod tests;
 mod text;
@@ -43,6 +41,7 @@ const USER_PANEL: &str = "user-panels";
 // Keys in Phencord's config.
 const SHOW_ALBUM: &str = "showAlbum";
 const HIDE_WHEN_PAUSED: &str = "hideWhenPaused";
+const OTHER_DEVICES: &str = "otherDevices";
 const FOLDED: &str = "folded";
 
 pub const SPEC: PluginSpec = PluginSpec {
@@ -58,6 +57,13 @@ pub const SPEC: PluginSpec = PluginSpec {
    dependencies:     &[],
    capabilities:     HookCaps(HookCaps::UI.0 | HookCaps::LOCAL_STORE.0),
    settings:         &[
+      SettingDef {
+         key:              OTHER_DEVICES,
+         label:            "Other devices",
+         description:      "Also show what plays on your phone and so on. Uses the Spotify account that is linked to Discord",
+         kind:             SettingKind::Bool { default: true },
+         requires_restart: false,
+      },
       SettingDef {
          key:              SHOW_ALBUM,
          label:            "Show the album",
@@ -87,6 +93,7 @@ impl NativePlugin for SpotifyPlayer {
    fn on_enable(&self, ctx: &PluginContext<'_>) {
       let folded = ctx.load_store()[FOLDED].as_bool().unwrap_or(false);
       IS_FOLDED.store(folded, Ordering::Relaxed);
+      worker::set_other_devices(ctx.bool(OTHER_DEVICES));
       #[cfg(not(test))]
       worker::start();
    }
@@ -95,7 +102,9 @@ impl NativePlugin for SpotifyPlayer {
       worker::stop();
    }
 
-   fn on_settings_changed(&self, _ctx: &PluginContext<'_>) {}
+   fn on_settings_changed(&self, ctx: &PluginContext<'_>) {
+      worker::set_other_devices(ctx.bool(OTHER_DEVICES));
+   }
 
    fn ui_targets(&self) -> &'static [UiTarget] {
       &[UiTarget::Id(USER_PANEL)]
@@ -115,13 +124,13 @@ impl NativePlugin for SpotifyPlayer {
          folded: IS_FOLDED.load(Ordering::Relaxed),
       };
       if node.insert(0, &view::spacer(&now, looks)) {
-         node.push(&view::pinned(&now, session::now_ms(), looks));
+         node.push(&view::pinned(&now, source::now_ms(), looks));
       }
    }
 
    fn on_ui_action(&self, action: UiAction, ctx: &PluginContext<'_>) {
       match action.key {
-         view::OPEN => session::open_spotify(),
+         view::OPEN => source::open_spotify(),
          view::FOLD => {
             let folded = !IS_FOLDED.fetch_xor(true, Ordering::Relaxed);
             ctx.save_store_async(json!({ FOLDED: folded }));
@@ -141,7 +150,7 @@ impl NativePlugin for SpotifyPlayer {
 
 /// What to tell Spotify. The player itself already shows the change after this.
 fn command_for(action: UiAction) -> Option<Command> {
-   let time = session::now_ms();
+   let time = source::now_ms();
    match action.key {
       view::PREVIOUS => Some(Command::Previous),
       view::NEXT => Some(Command::Next),

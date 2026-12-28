@@ -9,7 +9,7 @@ use super::{
       SPEC,
       SpotifyPlayer,
       USER_PANEL,
-      session,
+      source,
       state::NowPlaying,
       view,
       worker,
@@ -102,14 +102,14 @@ fn clicks_show_up_right_away() {
    let ctx = PluginContext::new(&SPEC, &config);
    let click = |key, arg| SpotifyPlayer.on_ui_action(UiAction::new(key, arg), &ctx);
 
-   worker::set(Some(NowPlaying::update(None, song(), session::now_ms())));
+   worker::set(Some(NowPlaying::update(None, song(), source::now_ms())));
    click(view::TOGGLE, 0);
    click(view::SHUFFLE, 0);
    click(view::SEEK, 0);
    let now = worker::current().expect("the song is still there");
    assert!(!now.song().is_playing);
    assert_eq!(now.song().shuffle, Some(true));
-   assert_eq!(now.position(session::now_ms()), 0);
+   assert_eq!(now.position(source::now_ms()), 0);
 
    // Clicking without a song does nothing.
    worker::set(None);

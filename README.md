@@ -16,11 +16,12 @@ Phencord already has SpotifyControls, but that's only three buttons in the setti
 - Fold it with the arrow, it stays folded after a restart
 - Click the cover to open Spotify
 - Follows your Discord theme colors
-- No login and no token. It reads the same media session Windows uses for its volume flyout.
+- Also works when Spotify runs on your phone or any other device
+- No extra login
 
 ## Installation
 
-You need Windows x64, the Spotify desktop app and the newest [Phencord](https://phencord.com/install/).
+You need Windows x64 and the newest [Phencord](https://phencord.com/install/).
 
 1. Download `SpotifyPlayer-Phencord.zip` from the [latest release](https://github.com/ReeZYT/phencord-spotify-player/releases/latest) and unzip it
 2. Quit Discord Phoenix completely, tray icon included
@@ -37,6 +38,14 @@ Normally a Phencord update would throw it out. So `install.cmd` changes one valu
 
 If Phencord changes something the player needs, the build fails and you just stay on your version until it's fixed. You can see that under [Issues](https://github.com/ReeZYT/phencord-spotify-player/issues). If you don't want to wait, `uninstall.cmd` gets you the original Phencord and its updates back.
 
+## Where the song comes from
+
+If Spotify is playing on your PC, the player reads the same media session Windows uses for its volume flyout. That's instant and never leaves your PC.
+
+For everything else it uses the Spotify account you linked in Discord (User Settings > Connections), like Vencord does. Discord hands out a token for it, the player keeps that in memory only and sends it to nobody but Spotify. It asks every 5 to 20 seconds, so it can take a moment until a song from your phone shows up. The buttons need Spotify Premium there, that's a limit of Spotify.
+
+You can turn this off with the **Other devices** setting.
+
 ## Good to know
 
 - Normal Phencord plugins are `.wasm` files and can't draw covers or bars, so this one is built into `phencord.dll`.
@@ -47,6 +56,7 @@ If Phencord changes something the player needs, the build fails and you just sta
 
 | Setting | Default | What it does |
 |---|---|---|
+| Other devices | on | shows what plays on your phone and so on |
 | Show the album | on | third line below the artist |
 | Hide while paused | off | player disappears until the music plays again |
 
@@ -63,7 +73,7 @@ Then run `install.cmd` in `dist/`.
 
 | Path | What's in it |
 |---|---|
-| `plugin/session.rs` | talks to Windows' media session |
+| `plugin/source/` | gets the song: `windows.rs` from this PC, `connect.rs` from other devices |
 | `plugin/worker.rs` | background thread, asks for the song about once a second |
 | `plugin/state.rs` | current song, keeps the time running in between |
 | `plugin/view/` | layout: cover and title, progress bar, buttons |
