@@ -1,6 +1,7 @@
 use super::super::text::{
    fit,
    time,
+   wrap,
 };
 
 #[test]
@@ -22,4 +23,19 @@ fn shortens_long_titles() {
 
    // Japanese characters are much wider.
    assert!(fit("夜に駆ける夜に駆ける夜に駆ける夜に駆ける", 16.0, 232.0).ends_with('…'));
+}
+
+#[test]
+fn wraps_long_lines_between_words() {
+   let line = "I still remember the night we missed the very last train home together";
+   let rows = wrap(line, 14.0, 312.0, 2);
+   assert_eq!(rows.len(), 2);
+   assert_eq!(rows.join(" "), line);
+   assert_eq!(wrap("Short", 14.0, 312.0, 2), ["Short"]);
+   assert!(wrap("", 14.0, 312.0, 2).is_empty());
+
+   // Too long even for two rows, or no room to break it.
+   assert!(wrap(&line.repeat(3), 14.0, 312.0, 2)[1].ends_with('…'));
+   assert_eq!(wrap(line, 14.0, 312.0, 1).len(), 1);
+   assert!(wrap(&"a".repeat(99), 14.0, 312.0, 2)[0].ends_with('…'));
 }

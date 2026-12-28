@@ -3,10 +3,12 @@
 //! - `source` gets the song from Spotify, on this PC or on another device
 //! - `worker` does that on its own thread, about once a second
 //! - `state` holds the current song and keeps the time running in between
+//! - `lyrics` finds the lyrics and knows which line is sung when
 //! - `view` is the layout, `parts` and `host` draw what Phencord can't
 
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))] mod cover;
 pub(crate) mod glyphs;
+#[cfg_attr(test, allow(dead_code))] mod lyrics;
 pub(crate) mod parts;
 #[cfg_attr(test, allow(dead_code))] mod source;
 mod state;
@@ -45,6 +47,7 @@ const USER_PANEL: &str = "user-panels";
 const SHOW_ALBUM: &str = "showAlbum";
 const HIDE_WHEN_PAUSED: &str = "hideWhenPaused";
 const OTHER_DEVICES: &str = "otherDevices";
+const LYRICS: &str = "lyrics";
 const FOLDED: &str = "folded";
 
 pub const SPEC: PluginSpec = PluginSpec {
@@ -64,6 +67,13 @@ pub const SPEC: PluginSpec = PluginSpec {
          key:              OTHER_DEVICES,
          label:            "Other devices",
          description:      "Also show what plays on your phone and so on. Uses the Spotify account that is linked to Discord",
+         kind:             SettingKind::Bool { default: true },
+         requires_restart: false,
+      },
+      SettingDef {
+         key:              LYRICS,
+         label:            "Lyrics",
+         description:      "Shows the line that is sung right now. Sends title, artist and length of the song to lrclib.net",
          kind:             SettingKind::Bool { default: true },
          requires_restart: false,
       },
@@ -97,6 +107,7 @@ impl NativePlugin for SpotifyPlayer {
       let folded = ctx.load_store()[FOLDED].as_bool().unwrap_or(false);
       IS_FOLDED.store(folded, Ordering::Relaxed);
       worker::set_other_devices(ctx.bool(OTHER_DEVICES));
+      worker::set_lyrics(ctx.bool(LYRICS));
       #[cfg(not(test))]
       worker::start();
    }
@@ -107,6 +118,8 @@ impl NativePlugin for SpotifyPlayer {
 
    fn on_settings_changed(&self, ctx: &PluginContext<'_>) {
       worker::set_other_devices(ctx.bool(OTHER_DEVICES));
+      worker::set_lyrics(ctx.bool(LYRICS));
+      worker::hurry();
    }
 
    /// Everything that happens in Discord, also when your own status changes.

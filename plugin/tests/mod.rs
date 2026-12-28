@@ -34,6 +34,7 @@ fn song() -> Song {
       artist:      "The Paper Lanterns".to_owned(),
       album:       "Maps of Nowhere".to_owned(),
       cover:       Some("/home/me/phencord/cache/cover-1.png".to_owned()),
+      lyrics:      None,
       is_playing:  true,
       duration_ms: 222_000,
       position:    Some(Position { ms: 86_000, at: T }),

@@ -4,6 +4,10 @@
 //! clock running in between. Clicks show up right away, even though Spotify
 //! takes a moment to react.
 
+use std::sync::Arc;
+
+use super::lyrics::Lyrics;
+
 /// After a click, ignore what Spotify says about the buttons for this long.
 const CLICK_WINS_MS: u64 = 1_500;
 
@@ -42,6 +46,8 @@ pub(super) struct Song {
    pub(super) album:       String,
    /// Path of the cover image.
    pub(super) cover:       Option<String>,
+   /// `None` if there are none, or if they are turned off.
+   pub(super) lyrics:      Option<Arc<Lyrics>>,
    pub(super) is_playing:  bool,
    pub(super) duration_ms: u64,
    pub(super) position:    Option<Position>,

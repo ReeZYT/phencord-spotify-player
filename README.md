@@ -11,6 +11,7 @@ Phencord already has SpotifyControls, but that's only three buttons in the setti
 ## Features
 
 - Cover, title, artist, album and progress bar
+- Lyrics that run along with the song
 - Click the bar to jump to that part of the song
 - Shuffle, previous, play/pause, next and repeat (green when on)
 - Fold it with the arrow, it stays folded after a restart
@@ -40,11 +41,17 @@ If Phencord changes something the player needs, the build fails and you just sta
 
 ## Where the song comes from
 
-If Spotify is playing on your PC, the player reads the same media session Windows uses for its volume flyout. That's instant and never leaves your PC.
+If Spotify is playing on your PC, the player reads the same media session Windows uses for its volume flyout. That's instant and needs no internet.
 
 For everything else it uses the Spotify account you linked in Discord (User Settings > Connections), like Vencord does. Discord hands out a token for it, the player keeps that in memory only and sends it to nobody but Spotify. Discord tells the player right away when the song on your phone changes. The buttons need Spotify Premium there, that's a limit of Spotify.
 
 You can turn this off with the **Other devices** setting.
+
+## Where the lyrics come from
+
+From [LRCLIB](https://lrclib.net), a free database that needs no account. Spotify doesn't let other apps use its own lyrics. The player sends LRCLIB the title, artist and length of the song and nothing else. If you don't want that, turn off the **Lyrics** setting.
+
+Not every song is in there. If there are no lyrics with times, the player looks like it always did. You can add missing ones to LRCLIB yourself.
 
 ## Good to know
 
@@ -57,6 +64,7 @@ You can turn this off with the **Other devices** setting.
 | Setting | Default | What it does |
 |---|---|---|
 | Other devices | on | shows what plays on your phone and so on |
+| Lyrics | on | shows the line that is sung right now and the next one |
 | Show the album | on | third line below the artist |
 | Hide while paused | off | player disappears until the music plays again |
 
@@ -74,9 +82,10 @@ Then run `install.cmd` in `dist/`.
 | Path | What's in it |
 |---|---|
 | `plugin/source/` | gets the song: `windows.rs` from this PC, `connect.rs` from other devices |
+| `plugin/lyrics/` | finds the lyrics and knows which line comes when |
 | `plugin/worker.rs` | background thread, asks for the song about once a second |
 | `plugin/state.rs` | current song, keeps the time running in between |
-| `plugin/view/` | layout: cover and title, progress bar, buttons |
+| `plugin/view/` | layout: cover and title, lyrics, progress bar, buttons |
 | `plugin/host/` | draws what Phencord has no elements for |
 | `hook.sh` | the few lines that change in Phencord itself |
 | `setup/` | installer and uninstaller |

@@ -23,6 +23,7 @@ use std::{
 
 use super::{
    cover,
+   lyrics::Finder,
    source::{
       Source,
       now_ms,
@@ -73,6 +74,8 @@ static VIEW: AtomicU64 = AtomicU64::new(0);
 static LAST_DRAWN: AtomicU64 = AtomicU64::new(0);
 /// The setting for songs from other devices.
 static OTHER_DEVICES: AtomicBool = AtomicBool::new(true);
+/// The setting for lyrics.
+static LYRICS: AtomicBool = AtomicBool::new(true);
 
 fn queue() -> MutexGuard<'static, Queue> {
    QUEUE.lock().unwrap_or_else(PoisonError::into_inner)
@@ -80,6 +83,10 @@ fn queue() -> MutexGuard<'static, Queue> {
 
 pub(super) fn set_other_devices(on: bool) {
    OTHER_DEVICES.store(on, Ordering::Relaxed);
+}
+
+pub(super) fn set_lyrics(on: bool) {
+   LYRICS.store(on, Ordering::Relaxed);
 }
 
 pub(super) fn start() {
@@ -176,6 +183,7 @@ fn run(generation: u64) {
       cover::remove_old(&dir);
    }
    let mut source = Source::new();
+   let mut finder = Finder::new();
    let mut pause = Duration::ZERO;
    let mut last_full_redraw = 0;
    while let Some(commands) = wait(generation, pause) {
@@ -187,8 +195,13 @@ fn run(generation: u64) {
          continue;
       }
 
-      let song = source.poll(OTHER_DEVICES.load(Ordering::Relaxed));
+      let mut song = source.poll(OTHER_DEVICES.load(Ordering::Relaxed));
       let time = now_ms();
+      if LYRICS.load(Ordering::Relaxed) {
+         if let Some(song) = &mut song {
+            song.lyrics = finder.get(song, time);
+         }
+      }
       let before = current();
       let now = song.map(|song| NowPlaying::update(before.as_ref(), song, time));
       pause = pause_after(now.as_ref(), time);
@@ -218,7 +231,9 @@ fn redraw_if_needed(
    let not_drawn_for = time.saturating_sub(LAST_DRAWN.load(Ordering::Relaxed));
    let is_outdated =
       not_drawn_for > VIEW_OUTDATED_MS && time - *last_full_redraw > VIEW_OUTDATED_MS;
-   let full = appeared_or_gone || is_outdated;
+   let has_lyrics = |now: Option<&NowPlaying>| now.is_some_and(|now| now.song().lyrics.is_some());
+   let new_height = appeared_or_gone || has_lyrics(before) != has_lyrics(now);
+   let full = new_height || is_outdated;
    if full {
       *last_full_redraw = time;
    }
@@ -227,10 +242,24 @@ fn redraw_if_needed(
 
 fn pause_after(now: Option<&NowPlaying>, time: u64) -> Duration {
    match now {
-      Some(now) if now.song().is_playing => until_next_second(now.position(time)),
+      Some(now) if now.song().is_playing => until_next_change(now, time),
       Some(_) => WHILE_PAUSED,
       None => WHILE_CLOSED,
    }
+}
+
+/// The next second or the next line of the lyrics, whatever comes first.
+fn until_next_change(now: &NowPlaying, time: u64) -> Duration {
+   let position = now.position(time);
+   let second = until_next_second(position);
+   let line = now
+      .song()
+      .lyrics
+      .as_ref()
+      .and_then(|lyrics| lyrics.next_change(position));
+   line.map_or(second, |at| {
+      second.min(Duration::from_millis(at - position + 20))
+   })
 }
 
 /// A bit later than the full second, otherwise the same time could show twice.
@@ -239,36 +268,5 @@ fn until_next_second(position: u64) -> Duration {
 }
 
 #[cfg(test)]
-mod tests {
-   use super::*;
-
-   #[test]
-   fn updates_right_after_every_second() {
-      assert_eq!(until_next_second(4_000), Duration::from_millis(1_020));
-      assert_eq!(until_next_second(4_400), Duration::from_millis(620));
-      assert_eq!(until_next_second(4_990), Duration::from_millis(200));
-   }
-
-   #[test]
-   fn commands_stay_in_order_until_the_plugin_is_off() {
-      let _lock = super::super::tests::lock();
-      let generation = next_generation();
-      assert_eq!(wait(generation, Duration::ZERO), Some(vec![]));
-
-      send(Command::Next);
-      send(Command::Seek(7));
-      assert_eq!(
-         wait(generation, Duration::from_secs(60)),
-         Some(vec![Command::Next, Command::Seek(7)])
-      );
-
-      for _ in 0..40 {
-         send(Command::Toggle);
-      }
-      assert_eq!(wait(generation, Duration::ZERO).map(|c| c.len()), Some(MAX_COMMANDS));
-
-      send(Command::Next);
-      stop();
-      assert_eq!(wait(generation, Duration::from_secs(60)), None);
-   }
-}
+#[path = "worker_tests.rs"]
+mod tests;

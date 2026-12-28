@@ -40,3 +40,26 @@ pub(super) fn fit(text: &str, font_size: f32, width: f32) -> String {
    }
    text.to_owned()
 }
+
+/// Splits `text` between words into rows of at most `width` pixels. What
+/// doesn't fit into `max_rows` is cut off.
+pub(super) fn wrap(text: &str, font_size: f32, width: f32, max_rows: usize) -> Vec<String> {
+   let fits = |row: &str| row.chars().map(width_of).sum::<f32>() * font_size <= width;
+   let mut rows = Vec::new();
+   let mut rest = text.trim();
+   while !rest.is_empty() && rows.len() < max_rows {
+      let is_last = rows.len() + 1 == max_rows;
+      let end_of_row = rest
+         .match_indices(' ')
+         .map(|(at, _)| at)
+         .take_while(|&at| fits(&rest[..at]))
+         .last();
+      let (row, left) = match end_of_row {
+         Some(at) if !is_last && !fits(rest) => rest.split_at(at),
+         _ => (rest, ""),
+      };
+      rows.push(fit(row, font_size, width));
+      rest = left.trim_start();
+   }
+   rows
+}

@@ -1,5 +1,8 @@
+use std::sync::Arc;
+
 use super::{
    super::{
+      lyrics::Lyrics,
       parts::{
          Glyph,
          Part,
@@ -111,6 +114,29 @@ fn shows_the_song_and_all_buttons() {
       view::REPEAT
    ]);
    assert!(texts(&view::player(&now, T + 3_400, OPEN)).contains(&"1:29"));
+}
+
+#[test]
+fn shows_the_lyrics_only_when_unfolded() {
+   let with = |lyrics| {
+      playing(Song {
+         lyrics: Some(Arc::new(lyrics)),
+         ..song()
+      })
+   };
+   let now = with(Lyrics::parse("[01:20.00]One\n[01:28.00]Two\n[01:30.00]").unwrap());
+   assert_eq!(texts(&view::player(&now, T, OPEN))[3..5], ["One", "Two"]);
+   assert_eq!(texts(&view::player(&now, T + 2_000, OPEN))[3..5], [
+      "Two", "1:28"
+   ]);
+   assert_eq!(texts(&view::player(&now, T + 4_000, OPEN))[3..5], [
+      "♪", "1:30"
+   ]);
+   assert!(!texts(&view::player(&now, T, FOLDED)).contains(&"One"));
+
+   // Still looking for them.
+   let searching = with(Lyrics::default());
+   assert_eq!(texts(&view::player(&searching, T, OPEN))[3], "♪");
 }
 
 #[test]

@@ -112,6 +112,7 @@ impl Windows {
          artist,
          album,
          cover: self.cover.clone(),
+         lyrics: None,
          is_playing: status == Status::Playing,
          duration_ms: ms_of(timeline.EndTime()?.Duration - start),
          position,

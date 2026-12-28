@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! head     cover | title, artist, album | fold arrow
+//! lyrics   the current line and the next one
 //! bar      ------o---------------------
 //! times    1:26                    3:42
 //! buttons     shuffle  <<  ||  >>  repeat
@@ -12,6 +13,7 @@
 mod bar;
 mod buttons;
 mod head;
+mod lyrics;
 mod style;
 
 use bar::{
@@ -70,6 +72,7 @@ pub(super) struct Looks {
 pub(super) fn player(now: &NowPlaying, time: u64, looks: Looks) -> Ui {
    let mut parts = vec![head::head(now, looks)];
    if !looks.folded {
+      parts.extend(lyrics::lyrics(now, time));
       if now.song().duration_ms > 0 {
          parts.push(bar(now, time));
          parts.push(times(now, time));
@@ -106,13 +109,14 @@ pub(super) fn spacer(now: &NowPlaying, looks: Looks) -> Ui {
       (head::SMALL_COVER, 0.0)
    } else {
       let song = now.song();
+      let lyrics = if song.lyrics.is_some() { lyrics::HEIGHT } else { 0.0 };
       let bar = if song.duration_ms > 0 { bar::HEIGHT } else { 0.0 };
       let (margin, buttons) = if song.can_control {
          (buttons::MARGIN_TOP, buttons::BUTTON)
       } else {
          (0.0, 0.0)
       };
-      (head::COVER + bar + margin, buttons)
+      (head::COVER + lyrics + bar + margin, buttons)
    };
    let part = |height| {
       let look = ElementStyle {
