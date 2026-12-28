@@ -15,8 +15,10 @@ use phencord_backdrop::picture::{
    png_of,
 };
 
-use super::cover;
-use crate::plugins::api::Glyph;
+use super::{
+   cover,
+   parts::Glyph,
+};
 
 /// How opaque every pixel is, as a gray picture.
 const fn shape(glyph: Glyph) -> &'static [u8] {

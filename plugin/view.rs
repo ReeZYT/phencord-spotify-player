@@ -13,6 +13,12 @@ use phencord_themes::{
 };
 
 use super::{
+   parts::{
+      Glyph,
+      GlyphButton,
+      Panel,
+      Part,
+   },
    state::{
       Now,
       Repeat,
@@ -20,8 +26,6 @@ use super::{
    text,
 };
 use crate::plugins::api::{
-   Glyph,
-   Panel,
    Ui,
    UiAction,
    UiColor,
@@ -99,7 +103,7 @@ fn panel(look: ElementStyle, children: Vec<Ui>) -> Panel {
 }
 
 fn boxed(panel: Panel) -> Ui {
-   Ui::Panel(Box::new(panel))
+   Part::Panel(panel).into()
 }
 
 /// One line, whatever it says. Discord would go on in the next one, which is
@@ -119,8 +123,14 @@ fn line(text: String, size: f32, height: f32, weight: f32, color: UiColor) -> Ui
    boxed(panel(look, vec![Ui::text(text).color(color)]))
 }
 
-fn button(key: u32, glyph: Glyph, icon: &'static str, fallback: &'static str, tip: &str) -> Ui {
-   Ui::GlyphButton {
+fn button(
+   key: u32,
+   glyph: Glyph,
+   icon: &'static str,
+   fallback: &'static str,
+   tip: &str,
+) -> GlyphButton {
+   GlyphButton {
       glyph,
       icon,
       fallback,
@@ -131,29 +141,30 @@ fn button(key: u32, glyph: Glyph, icon: &'static str, fallback: &'static str, ti
    }
 }
 
-fn in_color(mut ui: Ui, new: UiColor) -> Ui {
-   if let Ui::GlyphButton { color, .. } = &mut ui {
-      *color = new;
-   }
-   ui
+/// Green while it is on.
+fn switch(button: GlyphButton, on: bool) -> Ui {
+   let color = if on { GREEN } else { button.color };
+   Part::GlyphButton(GlyphButton { color, ..button }).into()
 }
 
 fn toggle(now: &Now) -> Ui {
-   if now.song().is_playing {
+   let button = if now.song().is_playing {
       button(TOGGLE, Glyph::Pause, "Pause", "❚❚", "Pause")
    } else {
       button(TOGGLE, Glyph::Play, "Play", "▶", "Play")
-   }
+   };
+   switch(button, false)
 }
 
 fn cover(now: &Now, side: f32) -> Ui {
    let picture = now.song().cover.as_ref().map(|path| {
-      Ui::File {
+      Part::File {
          id:     "phencord-player-cover",
          path:   path.clone(),
          size:   side,
          radius: 4.0,
       }
+      .into()
    });
    let look = ElementStyle {
       width: px(side),
@@ -323,11 +334,13 @@ fn buttons(now: &Now) -> Ui {
    if let Some(on) = song.shuffle {
       let tip = if on { "Shuffle is on" } else { "Shuffle is off" };
       let shuffle = button(SHUFFLE, Glyph::Shuffle, "ArrowsLeftRight", "⇄", tip);
-      row.push(if on { in_color(shuffle, GREEN) } else { shuffle });
+      row.push(switch(shuffle, on));
    }
-   row.push(button(PREVIOUS, Glyph::Previous, "SkipBackward", "⏮", "Previous"));
+   let previous = button(PREVIOUS, Glyph::Previous, "SkipBackward", "⏮", "Previous");
+   row.push(switch(previous, false));
    row.push(toggle(now));
-   row.push(button(NEXT, Glyph::Next, "SkipForward", "⏭", "Next"));
+   let next = button(NEXT, Glyph::Next, "SkipForward", "⏭", "Next");
+   row.push(switch(next, false));
    if let Some(repeat) = song.repeat {
       let (glyph, tip) = match repeat {
          Repeat::Off => (Glyph::Repeat, "Repeat is off"),
@@ -335,7 +348,7 @@ fn buttons(now: &Now) -> Ui {
          Repeat::One => (Glyph::RepeatOne, "Repeats this song"),
       };
       let button = button(REPEAT, glyph, "Refresh", "↻", tip);
-      row.push(if repeat == Repeat::Off { button } else { in_color(button, GREEN) });
+      row.push(switch(button, repeat != Repeat::Off));
    }
    let look = ElementStyle {
       justify_content: Some(JustifyVal::Center),

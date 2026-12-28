@@ -20,20 +20,27 @@ Phencord already has SpotifyControls, but that's only three buttons in the setti
 
 ## Installation
 
-You need Windows x64, the Spotify desktop app and **Phencord v0.3.12**.
+You need Windows x64, the Spotify desktop app and the newest [Phencord](https://phencord.com/install/).
 
 1. Download `SpotifyPlayer-Phencord.zip` from the [latest release](https://github.com/ReeZYT/phencord-spotify-player/releases/latest) and unzip it
 2. Quit Discord Phoenix completely, tray icon included
 3. Run `install.cmd`
 4. Start Discord and turn on **SpotifyPlayer** under User Settings > Phencord Settings > Plugins
 
-To get rid of it, run `uninstall.cmd`. It puts the original `phencord.dll` back.
+You only do this once. To get rid of it, run `uninstall.cmd`.
+
+## Updates
+
+Just click update in Phencord like you always do, the player stays.
+
+Normally a Phencord update would throw it out. So `install.cmd` changes one value in Phencord's `config.json` (`updates.github_repo`) and Phencord gets its updates from this repo instead. A [workflow](.github/workflows/build.yml) here checks every hour if there's a new Phencord, builds it with the player and puts it up as a release with the same version number. Everything else in there is the original package.
+
+If Phencord changes something the player needs, the build fails and you just stay on your version until it's fixed. You can see that under [Issues](https://github.com/ReeZYT/phencord-spotify-player/issues). If you don't want to wait, `uninstall.cmd` gets you the original Phencord and its updates back.
 
 ## Good to know
 
-- Normal Phencord plugins are `.wasm` files and can't draw covers or bars, so this one replaces `phencord.dll` with a build that has the player in it. The installer backs up the original first.
-- A Phencord update overwrites the DLL and the player is gone until there's a build for that version. The installer refuses to run on any other version, so it won't break your setup.
-- The DLL isn't signed, so Windows or your antivirus might complain. If you don't trust it, build it yourself (see below).
+- Normal Phencord plugins are `.wasm` files and can't draw covers or bars, so this one is built into `phencord.dll`.
+- The DLL isn't signed, so Windows or your antivirus might complain. If you don't trust it, look at the workflow that built it or build it yourself.
 - Client mods are against Discord's Terms of Service. Use at your own risk.
 
 ## Settings
@@ -48,10 +55,11 @@ To get rid of it, run `uninstall.cmd`. It puts the original `phencord.dll` back.
 You need Rust and git. In Git Bash:
 
 ```sh
-./build.sh
+./build.sh            # newest Phencord
+./build.sh v0.3.13    # or a certain one
 ```
 
-It clones Phencord v0.3.12, applies `phencord.patch`, copies `plugin/` into it and builds `phencord.dll` into `dist/`. Then run `install.cmd` from there.
+Then run `install.cmd` in `dist/`.
 
 | Path | What's in it |
 |---|---|
@@ -59,7 +67,9 @@ It clones Phencord v0.3.12, applies `phencord.patch`, copies `plugin/` into it a
 | `plugin/worker.rs` | background thread, asks for the song about once a second |
 | `plugin/state.rs` | keeps the time running between two updates |
 | `plugin/view.rs` | layout of the player |
-| `phencord.patch` | the changes in Phencord itself: panels, images from files, registering the plugin |
+| `plugin/host/` | draws it with Discord's own UI |
+| `hook.sh` | the few lines that change in Phencord itself |
+| `setup/` | installer and uninstaller |
 
 ## License
 

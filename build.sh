@@ -1,24 +1,37 @@
 #!/usr/bin/env bash
 # builds phencord.dll with the player in it, result ends up in dist/
+#
+#   ./build.sh            newest phencord release
+#   ./build.sh v0.3.13    exactly that one
 set -euo pipefail
 cd "$(dirname "$0")"
 
-tag=v0.3.12
+repo=https://github.com/aerosstube/phencord
 src=.phencord
 
-if [ ! -d "$src" ]; then
-  git -c core.autocrlf=false clone --depth 1 -b "$tag" https://github.com/aerosstube/phencord "$src"
+tag=${1:-$(git ls-remote --tags --refs "$repo" 'v*' | sed 's|.*/||' |
+  grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)}
+
+if [ ! -d "$src/.git" ]; then
+  git init -q "$src"
   git -C "$src" config core.autocrlf false
+  git -C "$src" remote add origin "$repo"
 fi
-
-# back to the plain release, otherwise the patch only applies once
-git -C "$src" checkout -q -f "$tag"
+git -C "$src" fetch -q --depth 1 origin "refs/tags/$tag"
+git -C "$src" checkout -q -f FETCH_HEAD
 git -C "$src" clean -fdq -e target
-git -C "$src" apply "$PWD/phencord.patch"
-cp -r plugin "$src/plugins/spotify_player"
+./hook.sh "$src"
 
+# phencord shows these two and compares them when it looks for updates
+export PHENCORD_BUILD_CHANNEL=beta
+PHENCORD_BUILD_COMMIT=$(git -C "$src" rev-parse --short=7 HEAD)
+export PHENCORD_BUILD_COMMIT
+
+if [ -n "${RUN_TESTS:-}" ]; then
+  (cd "$src" && cargo test -p phencord-host --lib spotify_player)
+fi
 (cd "$src" && cargo build --release -p phencord-loader)
 
 mkdir -p dist
-cp "$src/target/release/phencord.dll" install.cmd uninstall.cmd dist/
-echo "done, now run dist/install.cmd"
+cp "$src/target/release/phencord.dll" setup/* LICENSE dist/
+echo "done, $tag is in dist/. now run dist/install.cmd"

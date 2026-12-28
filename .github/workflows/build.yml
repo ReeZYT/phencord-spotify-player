@@ -1,0 +1,142 @@
+name: build
+
+# looks for a new phencord every hour. if there is one, it gets the player and
+# goes out as a release, which is where phencord then updates itself from
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [plugin/**, setup/**, hook.sh, build.sh, package.sh, .github/workflows/build.yml]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.event_name == 'pull_request' && github.ref || 'release' }}
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - id: check
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          # not before the files are there, they come a bit after the release
+          tag=$(gh api repos/aerosstube/phencord/releases/latest --jq '
+            [.assets[].name] as $files
+            | select($files | contains(["phencord-windows-x86_64.zip", "checksums.sha256"]))
+            | .tag_name')
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "nothing to build: '$tag'"
+            exit 0
+          fi
+
+          # phencord always takes the highest version, one of my own would block every update
+          mine=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' | grep -E '^v?[0-9]+(\.[0-9]+)*' || true)
+          newest=$(printf '%s\n' "$tag" $mine | sort -V | tail -n 1)
+          if [ "$newest" != "$tag" ] && [ "$EVENT" != pull_request ]; then
+            echo "::error::release $newest is higher than phencord $tag, delete it"
+            [ "$EVENT" = schedule ] && exit 0 || exit 1
+          fi
+
+          if [ "$EVENT" = schedule ]; then
+            if grep -qxF "$tag" <<< "$mine"; then
+              echo "$tag is already out"
+              exit 0
+            fi
+            if gh issue list --state open --json title --jq '.[].title' | grep -qF "Phencord $tag"; then
+              echo "$tag doesn't work yet, there's an open issue"
+              exit 0
+            fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.tag
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup update stable --no-self-update && rustup default stable
+      - name: Build
+        shell: bash
+        env:
+          TAG: ${{ needs.check.outputs.tag }}
+          RUN_TESTS: 1
+        run: ./build.sh "$TAG"
+      - name: Does the dll load
+        shell: pwsh
+        run: |
+          $dll = [Runtime.InteropServices.NativeLibrary]::Load("$PWD\dist\phencord.dll")
+          [Runtime.InteropServices.NativeLibrary]::GetExport($dll, 'phencord_entry')
+      - name: Does the installer work
+        shell: powershell
+        run: ./tests/setup.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist
+          retention-days: 5
+
+  release:
+    needs: [check, build]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - env:
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          ./package.sh "$TAG"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" release/* --clobber
+            exit 0
+          fi
+          # phencord reads the "Discord Phoenix" line before it updates discord along with itself
+          phoenix=$(gh api "repos/aerosstube/phencord/releases/tags/$TAG" --jq .body |
+            tr -d '\r' | grep -oE '^- Discord Phoenix: `[0-9.]+`' | head -n 1 || true)
+          cat > notes.md <<EOF
+          Phencord ${TAG#v} with the player in it.
+
+          - Already have the player? Phencord offers you this update by itself
+          - New here? Download \`SpotifyPlayer-Phencord.zip\`, unzip it and run \`install.cmd\`
+          - [What's new in Phencord](https://github.com/aerosstube/phencord/releases/tag/$TAG)
+          $phoenix
+          EOF
+          gh release create "$TAG" release/* --title "Phencord ${TAG#v} + SpotifyPlayer" --notes-file notes.md --target "$GITHUB_SHA" --latest
+
+  # one issue per version, so you don't get a mail every hour
+  report:
+    needs: [check, build, release]
+    if: failure() && github.event_name == 'schedule' && needs.check.outputs.tag
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - env:
+          TAG: ${{ needs.check.outputs.tag }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue create --title "Player doesn't work with Phencord $TAG yet" --body "The build failed: $RUN
+
+          Phencord changed something the player needs. Until that's fixed everyone stays on the last version that works. Close this issue to try again."

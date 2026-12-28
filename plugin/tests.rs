@@ -7,6 +7,11 @@ use std::sync::{
 use phencord_common::PhencordConfig;
 
 use super::{
+   parts::{
+      Glyph,
+      GlyphButton,
+      Part,
+   },
    state::{
       Now,
       Place,
@@ -16,10 +21,7 @@ use super::{
    *,
 };
 use crate::{
-   plugins::api::{
-      Glyph,
-      Ui,
-   },
+   plugins::api::Ui,
    ui_tap::{
       TestNodeSpec,
       TestPathEntry,
@@ -50,9 +52,16 @@ pub(super) fn song() -> Report {
    }
 }
 
+fn part(ui: &Ui) -> Option<&Part> {
+   match ui {
+      Ui::SpotifyPart(part) => Some(part),
+      _ => None,
+   }
+}
+
 fn walk<'a>(ui: &'a Ui, found: &mut Vec<&'a Ui>) {
    found.push(ui);
-   if let Ui::Panel(panel) = ui {
+   if let Some(Part::Panel(panel)) = part(ui) {
       panel.children.iter().for_each(|child| walk(child, found));
    }
 }
@@ -76,9 +85,10 @@ fn keys(ui: &Ui) -> Vec<u32> {
    let mut keys: Vec<u32> = all
       .iter()
       .filter_map(|ui| {
-         match ui {
-            Ui::GlyphButton { action, .. } | Ui::IconButton { action, .. } => Some(action.key),
-            Ui::Panel(panel) => panel.press.map(|press| press.key),
+         match (part(ui), ui) {
+            (Some(Part::GlyphButton(button)), _) => Some(button.action.key),
+            (Some(Part::Panel(panel)), _) => panel.press.map(|press| press.key),
+            (_, Ui::IconButton { action, .. }) => Some(action.key),
             _ => None,
          }
       })
@@ -168,8 +178,8 @@ fn the_buttons_say_what_is_on() {
       walk(&ui, &mut all);
       all.iter()
          .filter_map(|ui| {
-            match ui {
-               Ui::GlyphButton { glyph, color, .. } => Some((*glyph, *color)),
+            match part(ui) {
+               Some(Part::GlyphButton(GlyphButton { glyph, color, .. })) => Some((*glyph, *color)),
                _ => None,
             }
          })

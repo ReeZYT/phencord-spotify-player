@@ -6,6 +6,7 @@
 
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))] mod cover;
 pub(crate) mod glyphs;
+pub(crate) mod parts;
 // Tests never start the thread that asks Spotify.
 #[cfg_attr(test, allow(dead_code))]
 #[cfg_attr(not(target_os = "windows"), path = "session_none.rs")]
