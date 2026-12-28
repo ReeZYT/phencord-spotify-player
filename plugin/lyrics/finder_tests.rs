@@ -1,7 +1,11 @@
 use std::time::Duration;
 
 use super::{
-   super::lrclib::Failed,
+   super::{
+      lrc,
+      lrclib::Failed,
+      tests::text,
+   },
    *,
 };
 
@@ -20,7 +24,7 @@ fn song(title: &str) -> Song {
 fn finished() -> Finder {
    let mut finder = Finder::new();
    finder.get(&song("one"), T);
-   finder.finish(Ok(Lyrics::parse("[00:01.00]Hello")), T);
+   finder.finish(Ok(lrc::parse("[00:01.00]Hello")), T);
    finder
 }
 
@@ -37,7 +41,7 @@ fn waits_until_the_song_stays_the_same() {
 fn searches_in_the_background() {
    let mut finder = Finder::new();
    finder.get(&song("one"), T);
-   finder.go_on(T + SETTLE_MS, |_| Ok(Lyrics::parse("[00:01.00]Hello")));
+   finder.go_on(T + SETTLE_MS, |_| Ok(lrc::parse("[00:01.00]Hello")));
    for _ in 0..500 {
       finder.go_on(T + SETTLE_MS, |_| panic!("only one search per song"));
       if finder.shown.is_some() {
@@ -45,14 +49,14 @@ fn searches_in_the_background() {
       }
       std::thread::sleep(Duration::from_millis(10));
    }
-   assert_eq!(finder.shown.expect("lyrics").at(1_000).0, "Hello");
+   assert_eq!(text(finder.shown.expect("lyrics").at(1_000).0), "Hello");
 }
 
 #[test]
 fn keeps_the_space_while_it_searches() {
    let mut finder = finished();
    assert_eq!(
-      finder.get(&song("one"), T + 9_000).unwrap().at(1_000).0,
+      text(finder.get(&song("one"), T + 9_000).unwrap().at(1_000).0),
       "Hello"
    );
    // Nothing of the old song is left, but the player stays as high as it was.

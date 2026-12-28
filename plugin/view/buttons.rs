@@ -26,6 +26,7 @@ use super::{
    TOGGLE,
    style::{
       FULL,
+      GREEN,
       boxed,
       edges,
       panel,
@@ -38,7 +39,6 @@ use crate::plugins::api::{
    UiColor,
 };
 
-const GREEN: UiColor = UiColor::Rgb(0x001E_D760);
 pub(super) const BUTTON: f32 = 32.0;
 pub(super) const MARGIN_TOP: f32 = 4.0;
 

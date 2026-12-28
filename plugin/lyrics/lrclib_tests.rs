@@ -11,7 +11,10 @@ use std::{
 
 use serde_json::json;
 
-use super::*;
+use super::{
+   super::tests::text,
+   *,
+};
 
 /// Gives these answers one after the other, returns the result and the paths
 /// that were asked for.
@@ -55,7 +58,7 @@ fn entry(duration: f64, words: &str) -> Value {
 }
 
 fn first_line(answer: Answer) -> String {
-   answer.unwrap().expect("lyrics").at(1_000).0.to_owned()
+   text(answer.unwrap().expect("lyrics").at(1_000).0)
 }
 
 #[test]

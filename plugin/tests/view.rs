@@ -2,7 +2,10 @@ use std::sync::Arc;
 
 use super::{
    super::{
-      lyrics::Lyrics,
+      lyrics::{
+         Lyrics,
+         tests::from_lrc,
+      },
       parts::{
          Glyph,
          Part,
@@ -124,7 +127,7 @@ fn shows_the_lyrics_only_when_unfolded() {
          ..song()
       })
    };
-   let now = with(Lyrics::parse("[01:20.00]One\n[01:28.00]Two\n[01:30.00]").unwrap());
+   let now = with(from_lrc("[01:20.00]One\n[01:28.00]Two\n[01:30.00]"));
    assert_eq!(texts(&view::player(&now, T, OPEN))[3..5], ["One", "Two"]);
    assert_eq!(texts(&view::player(&now, T + 2_000, OPEN))[3..5], [
       "Two", "1:28"
@@ -137,6 +140,33 @@ fn shows_the_lyrics_only_when_unfolded() {
    // Still looking for them.
    let searching = with(Lyrics::default());
    assert_eq!(texts(&view::player(&searching, T, OPEN))[3], "♪");
+}
+
+#[test]
+fn the_current_word_is_green() {
+   let now = playing(Song {
+      // Half a second for each word, the next line is too far away to matter.
+      lyrics: Some(Arc::new(from_lrc("[01:26.00]aa bb cc"))),
+      ..song()
+   });
+   let colors = |time| {
+      let ui = view::player(&now, time, OPEN);
+      let color_of = |ui: &&Ui| {
+         match ui {
+            Ui::Text { text, color, .. } if ["aa", "bb", "cc"].contains(&text.as_str()) => *color,
+            _ => None,
+         }
+      };
+      all(&ui).iter().filter_map(color_of).collect::<Vec<_>>()
+   };
+   let green = icons(&playing(Song {
+      shuffle: Some(true),
+      ..song()
+   }))[0]
+      .1;
+   assert_eq!(colors(T), [green, UiColor::Muted, UiColor::Muted]);
+   assert_eq!(colors(T + 600), [UiColor::Strong, green, UiColor::Muted]);
+   assert_eq!(colors(T + 1_100), [UiColor::Strong, UiColor::Strong, green]);
 }
 
 #[test]

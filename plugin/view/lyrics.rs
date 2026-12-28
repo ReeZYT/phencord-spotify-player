@@ -1,17 +1,21 @@
-//! The line that is sung right now and the one after it.
+//! The line that is sung right now and the one after it. The current word is
+//! green.
 
 use phencord_themes::{
    ElementStyle,
    FlexDir,
+   OverflowVal,
 };
 
 use super::{
    super::{
+      lyrics::Word,
       state::NowPlaying,
       text,
    },
    style::{
       FULL,
+      GREEN,
       boxed,
       edges,
       line,
@@ -37,22 +41,26 @@ const MARGIN_TOP: f32 = 8.0;
 /// Everything in this file together.
 pub(super) const HEIGHT: f32 = MARGIN_TOP + ROWS as f32 * ROW;
 
+/// About as wide as a space in Discord's font.
+const SPACE: f32 = 3.5;
+
 /// Stands for the parts without singing.
 const MUSIC: &str = "♪";
 
 /// `None` if there are no lyrics for this song.
 pub(super) fn lyrics(now: &NowPlaying, time: u64) -> Option<Ui> {
-   let (current, next) = now.song().lyrics.as_ref()?.at(now.position(time));
-   let current = if current.is_empty() { MUSIC } else { current };
-   let mut rows: Vec<Ui> = text::wrap(current, FONT, WIDTH, MAX_ROWS_PER_LINE)
-      .into_iter()
-      .map(|row| line(row, FONT, ROW, 600.0, UiColor::Strong))
-      .collect();
+   let position = now.position(time);
+   let (current, next) = now.song().lyrics.as_ref()?.at(position);
+   let mut rows = if current.is_empty() {
+      vec![line(MUSIC.to_owned(), FONT, ROW, 600.0, UiColor::Strong)]
+   } else {
+      current_line(current, position)
+   };
    let left = (ROWS - rows.len()).min(MAX_ROWS_PER_LINE);
    rows.extend(
-      text::wrap(next, FONT, WIDTH, left)
+      wrap(next, left)
          .into_iter()
-         .map(|row| line(row, FONT, ROW, 400.0, UiColor::Muted)),
+         .map(|row| line(row.concat(), FONT, ROW, 400.0, UiColor::Muted)),
    );
    let look = ElementStyle {
       flex_direction: Some(FlexDir::Column),
@@ -63,4 +71,63 @@ pub(super) fn lyrics(now: &NowPlaying, time: u64) -> Option<Ui> {
       ..ElementStyle::default()
    };
    Some(boxed(panel(look, rows)))
+}
+
+fn wrap(words: &[Word], max_rows: usize) -> Vec<Vec<String>> {
+   let words = words.iter().map(|word| word.text.as_str());
+   text::wrap(words, FONT, WIDTH, max_rows)
+}
+
+/// Every word is an element of its own, so nothing moves when the colors
+/// change.
+fn current_line(words: &[Word], position: u64) -> Vec<Ui> {
+   let started = words.iter().filter(|word| word.at <= position).count();
+   let color_of = |index: usize| {
+      if index >= started {
+         UiColor::Muted
+      } else if index + 1 == started {
+         GREEN
+      } else {
+         UiColor::Strong
+      }
+   };
+   let mut index = 0;
+   let mut row_of = |row: Vec<String>| {
+      let words = row
+         .into_iter()
+         .map(|text| {
+            index += 1;
+            word(&text, color_of(index - 1))
+         })
+         .collect();
+      let look = ElementStyle {
+         width: FULL,
+         height: px(ROW),
+         flex_shrink: Some(0.0),
+         overflow_x: Some(OverflowVal::Hidden),
+         overflow_y: Some(OverflowVal::Hidden),
+         ..ElementStyle::default()
+      };
+      boxed(panel(look, words))
+   };
+   wrap(words, MAX_ROWS_PER_LINE)
+      .into_iter()
+      .map(&mut row_of)
+      .collect()
+}
+
+fn word(text: &str, color: UiColor) -> Ui {
+   let trimmed = text.trim_end();
+   let space = if trimmed.len() < text.len() {
+      SPACE
+   } else {
+      0.0
+   };
+   let look = ElementStyle {
+      margin: edges(0.0, space, 0.0, 0.0),
+      flex_shrink: Some(0.0),
+      ..ElementStyle::default()
+   };
+   let text = line(trimmed.to_owned(), FONT, ROW, 600.0, color);
+   boxed(panel(look, vec![text]))
 }

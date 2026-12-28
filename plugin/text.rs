@@ -41,25 +41,48 @@ pub(super) fn fit(text: &str, font_size: f32, width: f32) -> String {
    text.to_owned()
 }
 
-/// Splits `text` between words into rows of at most `width` pixels. What
-/// doesn't fit into `max_rows` is cut off.
-pub(super) fn wrap(text: &str, font_size: f32, width: f32, max_rows: usize) -> Vec<String> {
-   let fits = |row: &str| row.chars().map(width_of).sum::<f32>() * font_size <= width;
-   let mut rows = Vec::new();
-   let mut rest = text.trim();
-   while !rest.is_empty() && rows.len() < max_rows {
-      let is_last = rows.len() + 1 == max_rows;
-      let end_of_row = rest
-         .match_indices(' ')
-         .map(|(at, _)| at)
-         .take_while(|&at| fits(&rest[..at]))
-         .last();
-      let (row, left) = match end_of_row {
-         Some(at) if !is_last && !fits(rest) => rest.split_at(at),
-         _ => (rest, ""),
-      };
-      rows.push(fit(row, font_size, width));
-      rest = left.trim_start();
+/// Puts words into rows of at most `width` pixels. What doesn't fit into
+/// `max_rows` is cut off.
+pub(super) fn wrap<'a>(
+   words: impl IntoIterator<Item = &'a str>,
+   font_size: f32,
+   width: f32,
+   max_rows: usize,
+) -> Vec<Vec<String>> {
+   let room = width / font_size;
+   let mut rows: Vec<Vec<String>> = Vec::new();
+   let mut used = 0.0;
+   for word in words {
+      let fits = !rows.is_empty() && used + width_of_text(word.trim_end()) <= room;
+      if !fits {
+         if rows.len() == max_rows {
+            if let Some(last) = rows.last_mut() {
+               shorten(last, room);
+            }
+            break;
+         }
+         rows.push(Vec::new());
+         used = 0.0;
+      }
+      if let Some(row) = rows.last_mut() {
+         row.push(fit(word, font_size, width));
+         used += width_of_text(word);
+      }
    }
    rows
+}
+
+/// Ends the row with an ellipsis, and removes words until there's room for it.
+fn shorten(row: &mut Vec<String>, room: f32) {
+   while row.len() > 1 && width_of_text(row.concat().trim_end()) + width_of('…') > room {
+      row.pop();
+   }
+   if let Some(last) = row.last_mut().filter(|last| !last.ends_with('…')) {
+      last.truncate(last.trim_end().len());
+      last.push('…');
+   }
+}
+
+fn width_of_text(text: &str) -> f32 {
+   text.chars().map(width_of).sum()
 }

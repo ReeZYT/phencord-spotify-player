@@ -22,6 +22,7 @@ use std::{
 };
 
 use super::{
+   IS_FOLDED,
    cover,
    lyrics::Finder,
    source::{
@@ -178,6 +179,28 @@ fn wait(generation: u64, pause: Duration) -> Option<Vec<Command>> {
    }
 }
 
+/// Like [`wait`], but redraws the panel for every word of the lyrics until then.
+fn wait_with_lyrics(generation: u64, pause: Duration) -> Option<Vec<Command>> {
+   let until = Instant::now() + pause;
+   loop {
+      let left = until.saturating_duration_since(Instant::now());
+      let next_word = current()
+         .filter(|_| !IS_FOLDED.load(Ordering::Relaxed))
+         .and_then(|now| until_next_word(&now, now_ms()))
+         .filter(|&word| word < left);
+      let Some(next_word) = next_word else {
+         return wait(generation, left);
+      };
+      let word_at = Instant::now() + next_word;
+      let commands = wait(generation, next_word)?;
+      if !commands.is_empty() || Instant::now() < word_at {
+         return Some(commands);
+      }
+      // No full redraw if this fails, that's too much work for a single word.
+      crate::actions::notify_view(VIEW.load(Ordering::Relaxed));
+   }
+}
+
 fn run(generation: u64) {
    if let Some(dir) = cover::dir() {
       cover::remove_old(&dir);
@@ -186,7 +209,7 @@ fn run(generation: u64) {
    let mut finder = Finder::new();
    let mut pause = Duration::ZERO;
    let mut last_full_redraw = 0;
-   while let Some(commands) = wait(generation, pause) {
+   while let Some(commands) = wait_with_lyrics(generation, pause) {
       if !commands.is_empty() {
          for command in commands {
             source.run(command);
@@ -242,24 +265,22 @@ fn redraw_if_needed(
 
 fn pause_after(now: Option<&NowPlaying>, time: u64) -> Duration {
    match now {
-      Some(now) if now.song().is_playing => until_next_change(now, time),
+      Some(now) if now.song().is_playing => until_next_second(now.position(time)),
       Some(_) => WHILE_PAUSED,
       None => WHILE_CLOSED,
    }
 }
 
-/// The next second or the next line of the lyrics, whatever comes first.
-fn until_next_change(now: &NowPlaying, time: u64) -> Duration {
+/// `None` if there's nothing to highlight.
+fn until_next_word(now: &NowPlaying, time: u64) -> Option<Duration> {
    let position = now.position(time);
-   let second = until_next_second(position);
-   let line = now
+   let lyrics = now
       .song()
       .lyrics
       .as_ref()
-      .and_then(|lyrics| lyrics.next_change(position));
-   line.map_or(second, |at| {
-      second.min(Duration::from_millis(at - position + 20))
-   })
+      .filter(|_| now.song().is_playing)?;
+   let next = lyrics.next_change(position)?;
+   Some(Duration::from_millis(next - position + 5))
 }
 
 /// A bit later than the full second, otherwise the same time could show twice.

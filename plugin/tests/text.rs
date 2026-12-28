@@ -27,15 +27,20 @@ fn shortens_long_titles() {
 
 #[test]
 fn wraps_long_lines_between_words() {
+   let rows_of = |line: &str, max_rows| -> Vec<String> {
+      let rows = wrap(line.split_inclusive(' '), 14.0, 312.0, max_rows);
+      rows.into_iter().map(|row| row.concat()).collect()
+   };
    let line = "I still remember the night we missed the very last train home together";
-   let rows = wrap(line, 14.0, 312.0, 2);
+   let rows = rows_of(line, 2);
    assert_eq!(rows.len(), 2);
-   assert_eq!(rows.join(" "), line);
-   assert_eq!(wrap("Short", 14.0, 312.0, 2), ["Short"]);
-   assert!(wrap("", 14.0, 312.0, 2).is_empty());
+   assert_eq!(rows.concat(), line);
+   assert_eq!(rows_of("Short", 2), ["Short"]);
+   assert!(rows_of("", 2).is_empty());
 
    // Too long even for two rows, or no room to break it.
-   assert!(wrap(&line.repeat(3), 14.0, 312.0, 2)[1].ends_with('…'));
-   assert_eq!(wrap(line, 14.0, 312.0, 1).len(), 1);
-   assert!(wrap(&"a".repeat(99), 14.0, 312.0, 2)[0].ends_with('…'));
+   let rows = rows_of(&format!("{line} {line}"), 2);
+   assert!(rows.len() == 2 && rows[1].ends_with('…'), "{rows:?}");
+   assert_eq!(rows_of(line, 1).len(), 1);
+   assert!(rows_of(&"a".repeat(99), 2)[0].ends_with('…'));
 }

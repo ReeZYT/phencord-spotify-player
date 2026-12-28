@@ -11,7 +11,11 @@ use std::{
 
 use serde_json::Value;
 
-use super::Lyrics;
+use super::{
+   Lyrics,
+   lrc,
+   lyricsfile,
+};
 
 const API: &str = "https://lrclib.net/api";
 const USER_AGENT: &str = "spotify-lyrics-plugin/1.0";
@@ -52,21 +56,33 @@ fn find_at(api: &str, track: &Track) -> Answer {
       .query("track_name", &track.title)
       .query("artist_name", &track.artist)
       .query("duration", &track.seconds.to_string());
-   if let Some(entry) = send(exact)? {
-      if entry["instrumental"] == true {
-         return Ok(None);
-      }
-      if let Some(lyrics) = lyrics_of(&entry) {
-         return Ok(Some(lyrics));
-      }
+   let exact = send(exact)?.unwrap_or_default();
+   if exact["instrumental"] == true {
+      return Ok(None);
+   }
+   if let Some(lyrics) = with_words(&exact) {
+      return Ok(Some(lyrics));
    }
 
-   // Often it's only there under a slightly different name.
+   // Someone else may have added a version with a time for every word, or it's
+   // only there under a slightly different name.
    let similar = agent
       .get(&format!("{api}/search"))
       .query("track_name", plain_title(&track.title))
       .query("artist_name", first_artist(&track.artist));
-   Ok(send(similar)?.and_then(|entries| best_match(&entries, track.seconds)))
+   let lyrics = with_lines(&exact);
+   match send(similar) {
+      Ok(entries) => {
+         let entries = same_length(&entries.unwrap_or_default(), track.seconds);
+         Ok(entries
+            .iter()
+            .find_map(with_words)
+            .or(lyrics)
+            .or_else(|| entries.iter().find_map(with_lines)))
+      },
+      Err(_) if lyrics.is_some() => Ok(lyrics),
+      Err(failed) => Err(failed),
+   }
 }
 
 /// `None` if LRCLIB doesn't know the song.
@@ -88,20 +104,29 @@ fn send(request: ureq::Request) -> Result<Option<Value>, Failed> {
    }
 }
 
-fn lyrics_of(entry: &Value) -> Option<Lyrics> {
-   Lyrics::parse(entry["syncedLyrics"].as_str()?)
+/// Lyrics with a time for every word, only a few songs have them.
+fn with_words(entry: &Value) -> Option<Lyrics> {
+   let file = entry["lyricsfile"]
+      .as_str()
+      .filter(|_| entry["hasWordSync"] == true)?;
+   lyricsfile::parse(file)
 }
 
-/// The entry whose length is the closest to ours.
-fn best_match(entries: &Value, seconds: u64) -> Option<Lyrics> {
-   let difference = |entry: &Value| Some((entry["duration"].as_f64()? - seconds as f64).abs());
+/// Lyrics with a time for every line.
+fn with_lines(entry: &Value) -> Option<Lyrics> {
+   lrc::parse(entry["syncedLyrics"].as_str()?)
+}
+
+/// The entries that are as long as our song, the closest one first.
+fn same_length(entries: &Value, seconds: u64) -> Vec<Value> {
+   let difference = |entry: &Value| {
+      let duration = entry["duration"].as_f64().unwrap_or(f64::INFINITY);
+      (duration - seconds as f64).abs()
+   };
+   let mut entries = entries.as_array().cloned().unwrap_or_default();
+   entries.retain(|entry| difference(entry) <= MAX_DIFFERENCE_SECONDS);
+   entries.sort_by(|a, b| difference(a).total_cmp(&difference(b)));
    entries
-      .as_array()?
-      .iter()
-      .filter_map(|entry| Some((difference(entry)?, lyrics_of(entry)?)))
-      .filter(|(difference, _)| *difference <= MAX_DIFFERENCE_SECONDS)
-      .min_by(|(a, _), (b, _)| a.total_cmp(b))
-      .map(|(_, lyrics)| lyrics)
 }
 
 /// Without additions like `(feat. Somebody)` or ` - Remastered 2011`.

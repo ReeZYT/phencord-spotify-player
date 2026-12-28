@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use super::{
    super::{
-      lyrics::Lyrics,
+      lyrics::tests::from_lrc,
       state::{
          Position,
          Song,
@@ -19,17 +19,17 @@ fn updates_right_after_every_second() {
 }
 
 #[test]
-fn updates_when_the_next_line_starts() {
+fn updates_when_the_next_word_starts() {
    let song = Song {
       is_playing: true,
       duration_ms: 60_000,
       position: Some(Position { ms: 4_100, at: 1 }),
-      lyrics: Lyrics::parse("[00:04.30]One").map(Arc::new),
+      lyrics: Some(Arc::new(from_lrc("[00:04.30]One"))),
       ..Song::default()
    };
    let now = NowPlaying::update(None, song, 1);
-   assert_eq!(until_next_change(&now, 1), Duration::from_millis(220));
-   assert_eq!(until_next_change(&now, 301), Duration::from_millis(620));
+   assert_eq!(until_next_word(&now, 1), Some(Duration::from_millis(205)));
+   assert_eq!(until_next_word(&now, 301), None);
 }
 
 #[test]

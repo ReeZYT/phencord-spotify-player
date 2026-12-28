@@ -11,7 +11,7 @@ Phencord already has SpotifyControls, but that's only three buttons in the setti
 ## Features
 
 - Cover, title, artist, album and progress bar
-- Lyrics that run along with the song
+- Lyrics that run along with the song, the current word is green
 - Click the bar to jump to that part of the song
 - Shuffle, previous, play/pause, next and repeat (green when on)
 - Fold it with the arrow, it stays folded after a restart
@@ -50,6 +50,8 @@ You can turn this off with the **Other devices** setting.
 ## Where the lyrics come from
 
 From [LRCLIB](https://lrclib.net), a free database that needs no account. Spotify doesn't let other apps use its own lyrics. The player sends LRCLIB the title, artist and length of the song and nothing else. If you don't want that, turn off the **Lyrics** setting.
+
+Most lyrics there only have a time for each line. For those the player guesses when each word is sung, so the green word can be a bit off. If someone added a time for every word, it uses that.
 
 Not every song is in there. If there are no lyrics with times, the player looks like it always did. You can add missing ones to LRCLIB yourself.
 

@@ -41,6 +41,9 @@ cp -r "$here/plugin" plugins/spotify_player
 after $host/Cargo.toml "[target.'cfg(target_os = \"windows\")'.dependencies]" \
   'windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Media", "Media_Control", "Storage_Streams"] }'
 
+# lyrics with a time for every word are yaml
+after $host/Cargo.toml 'serde_json.workspace = true' 'serde_yaml = "0.9"'
+
 # the plugin itself
 cat >> $host/src/plugins/mod.rs <<EOF
 
