@@ -1,4 +1,5 @@
-//! Asks Spotify in the background, so that Discord never waits for it.
+//! Background thread that talks to Spotify, so Discord never has to wait for
+//! it.
 
 use std::{
    collections::VecDeque,
@@ -26,7 +27,7 @@ use super::{
       now_ms,
    },
    state::{
-      Now,
+      NowPlaying,
       Repeat,
    },
 };
@@ -41,183 +42,200 @@ pub(super) enum Command {
    Seek(u64),
 }
 
-/// Spotify needs a moment before it tells about what it was asked to do.
-const AFTER_A_COMMAND: Duration = Duration::from_millis(300);
+/// Spotify needs a moment until it reports the change.
+const AFTER_COMMAND: Duration = Duration::from_millis(300);
 const WHILE_PAUSED: Duration = Duration::from_secs(1);
 const WHILE_CLOSED: Duration = Duration::from_secs(3);
-/// When the panel was not laid out for so long, the view may be another one.
-const VIEW_IS_LOST_MS: u64 = 10_000;
-/// More clicks than this at once are not meant.
-const MAX_WAITING: usize = 16;
+const NO_MEDIA_SESSIONS: Duration = Duration::from_secs(30);
+/// If Discord hasn't drawn the panel for this long, our view id is probably
+/// outdated and only a full redraw helps.
+const VIEW_OUTDATED_MS: u64 = 10_000;
+const MAX_COMMANDS: usize = 16;
 
-struct Mailbox {
-   /// Changes when the plugin goes on or off, the thread before ends then.
-   turn:     u64,
-   commands: VecDeque<Command>,
+struct Queue {
+   /// Goes up when the plugin is turned on or off, that's how an old thread
+   /// notices that it has to end.
+   generation: u64,
+   commands:   VecDeque<Command>,
 }
 
-static MAILBOX: Mutex<Mailbox> = Mutex::new(Mailbox {
-   turn:     0,
-   commands: VecDeque::new(),
+static QUEUE: Mutex<Queue> = Mutex::new(Queue {
+   generation: 0,
+   commands:   VecDeque::new(),
 });
-static BELL: Condvar = Condvar::new();
-static NOW: RwLock<Option<Now>> = RwLock::new(None);
-/// Discord's view with the panel in it, 0 until it was seen.
+static WAKE_UP: Condvar = Condvar::new();
+static NOW: RwLock<Option<NowPlaying>> = RwLock::new(None);
+/// Discord's view that contains the panel, 0 if we haven't seen it yet.
 static VIEW: AtomicU64 = AtomicU64::new(0);
-static LAID_OUT_AT: AtomicU64 = AtomicU64::new(0);
+static LAST_DRAWN: AtomicU64 = AtomicU64::new(0);
 
-fn mailbox() -> MutexGuard<'static, Mailbox> {
-   MAILBOX.lock().unwrap_or_else(PoisonError::into_inner)
+fn queue() -> MutexGuard<'static, Queue> {
+   QUEUE.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 pub(super) fn start() {
-   let turn = next_turn();
+   let generation = next_generation();
    let thread = std::thread::Builder::new()
       .name("phencord-spotify".to_owned())
-      .spawn(move || run(turn));
+      .spawn(move || run(generation));
    if let Err(e) = thread {
-      log::warn!("spotify player: no thread for it: {e}");
+      log::warn!("spotify player: could not start the thread: {e}");
    }
 }
 
 pub(super) fn stop() {
-   next_turn();
+   next_generation();
    set(None);
 }
 
-fn next_turn() -> u64 {
-   let mut mailbox = mailbox();
-   mailbox.turn += 1;
-   mailbox.commands.clear();
-   BELL.notify_all();
-   mailbox.turn
+fn next_generation() -> u64 {
+   let mut queue = queue();
+   queue.generation += 1;
+   queue.commands.clear();
+   WAKE_UP.notify_all();
+   queue.generation
 }
 
 pub(super) fn send(command: Command) {
-   let mut mailbox = mailbox();
-   if mailbox.commands.len() < MAX_WAITING {
-      mailbox.commands.push_back(command);
-      BELL.notify_all();
+   let mut queue = queue();
+   if queue.commands.len() < MAX_COMMANDS {
+      queue.commands.push_back(command);
+      WAKE_UP.notify_all();
    }
 }
 
-pub(super) fn current() -> Option<Now> {
+pub(super) fn current() -> Option<NowPlaying> {
    NOW.read().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
-pub(super) fn set(now: Option<Now>) {
+pub(super) fn set(now: Option<NowPlaying>) {
    *NOW.write().unwrap_or_else(PoisonError::into_inner) = now;
 }
 
-/// Changes what shows at once, before Spotify answers.
-pub(super) fn change<T>(how: impl FnOnce(&mut Now) -> Option<T>) -> Option<T> {
-   how(NOW
-      .write()
-      .unwrap_or_else(PoisonError::into_inner)
-      .as_mut()?)
+/// Changes what the player shows right away, without waiting for Spotify.
+pub(super) fn change<T>(change: impl FnOnce(&mut NowPlaying) -> Option<T>) -> Option<T> {
+   change(
+      NOW.write()
+         .unwrap_or_else(PoisonError::into_inner)
+         .as_mut()?,
+   )
 }
 
-pub(super) fn laid_out(view: Option<u64>) {
+/// Discord is drawing the panel right now, in this view.
+pub(super) fn panel_drawn(view: Option<u64>) {
    VIEW.store(view.unwrap_or(0), Ordering::Relaxed);
-   LAID_OUT_AT.store(now_ms(), Ordering::Relaxed);
+   LAST_DRAWN.store(now_ms(), Ordering::Relaxed);
 }
 
-/// Draws the panel again. Its lists around it end elsewhere when the player
-/// comes or goes, that takes the `whole` window.
-pub(super) fn redraw(whole: bool) {
+/// Redraws only the panel, or everything if its height changes (`full`).
+pub(super) fn redraw(full: bool) {
    let view = VIEW.load(Ordering::Relaxed);
-   if whole || view == 0 || !crate::actions::notify_view(view) {
+   if full || view == 0 || !crate::actions::notify_view(view) {
       crate::ui_tap::request_refresh();
    }
 }
 
-/// What was asked for in the meantime, nothing after `pause`. `None` once the
-/// plugin is off.
-fn wait(turn: u64, pause: Duration) -> Option<Vec<Command>> {
+/// Sleeps for `pause` or until there are commands. `None` means the plugin was
+/// turned off.
+fn wait(generation: u64, pause: Duration) -> Option<Vec<Command>> {
    let until = Instant::now() + pause;
-   let mut mailbox = mailbox();
+   let mut queue = queue();
    loop {
-      if mailbox.turn != turn {
+      if queue.generation != generation {
          return None;
       }
       let left = until.saturating_duration_since(Instant::now());
-      if !mailbox.commands.is_empty() || left.is_zero() {
-         return Some(mailbox.commands.drain(..).collect());
+      if !queue.commands.is_empty() || left.is_zero() {
+         return Some(queue.commands.drain(..).collect());
       }
-      mailbox = BELL
-         .wait_timeout(mailbox, left)
+      queue = WAKE_UP
+         .wait_timeout(queue, left)
          .unwrap_or_else(PoisonError::into_inner)
          .0;
    }
 }
 
-fn run(turn: u64) {
+fn run(generation: u64) {
    if let Some(dir) = cover::dir() {
-      cover::sweep(&dir);
+      cover::remove_old(&dir);
    }
-   let mut spotify = None;
+   let mut connection = None;
    let mut pause = Duration::ZERO;
-   let mut last_whole = 0;
-   while let Some(commands) = wait(turn, pause) {
-      if spotify.is_none() {
-         spotify = Spotify::open()
-            .inspect_err(|e| log::warn!("spotify player: Windows tells nothing: {e}"))
+   let mut last_full_redraw = 0;
+   while let Some(commands) = wait(generation, pause) {
+      if connection.is_none() {
+         connection = Spotify::connect()
+            .inspect_err(|e| log::warn!("spotify player: no access to the media sessions: {e}"))
             .ok();
       }
-      let Some(open) = &mut spotify else {
-         pause = WHILE_CLOSED * 10;
+      let Some(spotify) = &mut connection else {
+         pause = NO_MEDIA_SESSIONS;
          continue;
       };
+
       if !commands.is_empty() {
          for command in commands {
-            if let Err(e) = open.obey(command) {
+            if let Err(e) = spotify.run(command) {
                log::warn!("spotify player: {command:?} failed: {e}");
             }
          }
-         pause = AFTER_A_COMMAND;
+         pause = AFTER_COMMAND;
          continue;
       }
-      let report = match open.look() {
-         Ok(report) => report,
-         Err(e) => {
-            // Spotify may just have closed. The next look starts afresh.
-            log::info!("spotify player: no answer: {e}");
-            spotify = None;
-            None
-         },
-      };
+
+      let song = spotify.poll().unwrap_or_else(|e| {
+         // Happens when Spotify was just closed, so connect again next time.
+         log::info!("spotify player: no answer: {e}");
+         connection = None;
+         None
+      });
       let time = now_ms();
       let before = current();
-      let now = report.map(|song| Now::follow(before.as_ref(), song, time));
-      let came_or_went = now.is_some() != before.is_some();
-      let is_new = match (&now, &before) {
-         (Some(now), Some(before)) => !now.looks_like(before),
-         _ => came_or_went,
-      };
-      let runs = now.as_ref().is_some_and(|now| now.song().is_playing);
-      pause = match &now {
-         Some(now) if runs => until_next_second(now.position(time)),
-         Some(_) => WHILE_PAUSED,
-         None => WHILE_CLOSED,
-      };
-      // Off in the meantime.
-      if mailbox().turn != turn {
+      let now = song.map(|song| NowPlaying::update(before.as_ref(), song, time));
+      pause = pause_after(now.as_ref(), time);
+      if queue().generation != generation {
          return;
       }
-      set(now);
-      if is_new || runs {
-         let unseen = time.saturating_sub(LAID_OUT_AT.load(Ordering::Relaxed));
-         let is_lost = unseen > VIEW_IS_LOST_MS && time - last_whole > VIEW_IS_LOST_MS;
-         if came_or_went || is_lost {
-            last_whole = time;
-         }
-         redraw(came_or_went || is_lost);
-      }
+      set(now.clone());
+      redraw_if_needed(before.as_ref(), now.as_ref(), time, &mut last_full_redraw);
    }
 }
 
+fn redraw_if_needed(
+   before: Option<&NowPlaying>,
+   now: Option<&NowPlaying>,
+   time: u64,
+   last_full_redraw: &mut u64,
+) {
+   let appeared_or_gone = now.is_some() != before.is_some();
+   let has_changed = match (before, now) {
+      (Some(before), Some(now)) => !now.looks_like(before),
+      _ => appeared_or_gone,
+   };
+   let is_playing = now.is_some_and(|now| now.song().is_playing);
+   if !has_changed && !is_playing {
+      return;
+   }
+   let not_drawn_for = time.saturating_sub(LAST_DRAWN.load(Ordering::Relaxed));
+   let is_outdated =
+      not_drawn_for > VIEW_OUTDATED_MS && time - *last_full_redraw > VIEW_OUTDATED_MS;
+   let full = appeared_or_gone || is_outdated;
+   if full {
+      *last_full_redraw = time;
+   }
+   redraw(full);
+}
+
+fn pause_after(now: Option<&NowPlaying>, time: u64) -> Duration {
+   match now {
+      Some(now) if now.song().is_playing => until_next_second(now.position(time)),
+      Some(_) => WHILE_PAUSED,
+      None => WHILE_CLOSED,
+   }
+}
+
+/// A bit later than the full second, otherwise the same time could show twice.
 fn until_next_second(position: u64) -> Duration {
-   // A little later, or a second would show twice.
    Duration::from_millis(1_020 - position % 1_000).max(Duration::from_millis(200))
 }
 
@@ -226,29 +244,32 @@ mod tests {
    use super::*;
 
    #[test]
-   fn the_time_moves_on_with_every_second() {
+   fn updates_right_after_every_second() {
       assert_eq!(until_next_second(4_000), Duration::from_millis(1_020));
       assert_eq!(until_next_second(4_400), Duration::from_millis(620));
       assert_eq!(until_next_second(4_990), Duration::from_millis(200));
    }
 
    #[test]
-   fn clicks_are_kept_in_order_and_end_with_the_plugin() {
-      let _alone = super::super::tests::alone();
-      let turn = next_turn();
-      assert_eq!(wait(turn, Duration::ZERO), Some(vec![]));
+   fn commands_stay_in_order_until_the_plugin_is_off() {
+      let _lock = super::super::tests::lock();
+      let generation = next_generation();
+      assert_eq!(wait(generation, Duration::ZERO), Some(vec![]));
+
       send(Command::Next);
       send(Command::Seek(7));
       assert_eq!(
-         wait(turn, Duration::from_secs(60)),
+         wait(generation, Duration::from_secs(60)),
          Some(vec![Command::Next, Command::Seek(7)])
       );
+
       for _ in 0..40 {
          send(Command::Toggle);
       }
-      assert_eq!(wait(turn, Duration::ZERO).map(|c| c.len()), Some(MAX_WAITING));
+      assert_eq!(wait(generation, Duration::ZERO).map(|c| c.len()), Some(MAX_COMMANDS));
+
       send(Command::Next);
       stop();
-      assert_eq!(wait(turn, Duration::from_secs(60)), None);
+      assert_eq!(wait(generation, Duration::from_secs(60)), None);
    }
 }

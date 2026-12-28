@@ -1,5 +1,5 @@
-//! Spotify as Windows sees it: the same media session that the volume flyout
-//! shows. It needs no sign-in and no token.
+//! Reads and controls Spotify through Windows' media sessions, the same thing the
+//! volume flyout uses. That's why it needs no login and no token.
 
 use std::time::{
    SystemTime,
@@ -23,26 +23,26 @@ use windows::{
 use super::{
    cover,
    state::{
-      Place,
+      Position,
       Repeat,
-      Report,
+      Song,
    },
    worker::Command,
 };
 
-/// Windows counts from 1601, and in 100 nanoseconds.
+/// Windows counts in steps of 100 ns since 1601.
 const TICKS_PER_MS: i64 = 10_000;
 const MS_1601_TO_1970: i64 = 11_644_473_600_000;
-/// A picture of an album has some 100 KiB.
-const MAX_PICTURE: u64 = 8 * 1024 * 1024;
-/// Spotify names a new song before it has the picture.
-const LOOKS_FOR_PICTURE: u8 = 5;
+const MAX_COVER_BYTES: u64 = 8 * 1024 * 1024;
+/// The cover often comes a bit later than the title, so try a few times.
+const COVER_TRIES: u8 = 5;
 
 pub(super) struct Spotify {
-   manager:    Manager,
-   song:       [String; 3],
-   cover:      Option<String>,
-   looks_left: u8,
+   manager:          Manager,
+   /// Title, artist and album that `cover` belongs to.
+   cover_of:         [String; 3],
+   cover:            Option<String>,
+   cover_tries_left: u8,
 }
 
 pub(super) fn now_ms() -> u64 {
@@ -51,26 +51,28 @@ pub(super) fn now_ms() -> u64 {
       .map_or(0, |d| d.as_millis() as u64)
 }
 
-/// The desktop app and the one from the Store.
+/// Matches the normal app and the one from the Microsoft Store.
 fn is_spotify(app: &str) -> bool {
    app.to_ascii_lowercase().contains("spotify")
 }
 
+/// Windows time to ms since 1970.
 fn unix_ms(ticks: i64) -> Option<u64> {
    u64::try_from(ticks / TICKS_PER_MS - MS_1601_TO_1970).ok()
 }
 
+/// Length in Windows time to ms.
 fn ms_of(ticks: i64) -> u64 {
    u64::try_from(ticks / TICKS_PER_MS).unwrap_or(0)
 }
 
 impl Spotify {
-   pub(super) fn open() -> Result<Self> {
+   pub(super) fn connect() -> Result<Self> {
       Ok(Self {
-         manager:    Manager::RequestAsync()?.join()?,
-         song:       Default::default(),
-         cover:      None,
-         looks_left: 0,
+         manager:          Manager::RequestAsync()?.join()?,
+         cover_of:         Default::default(),
+         cover:            None,
+         cover_tries_left: 0,
       })
    }
 
@@ -83,8 +85,8 @@ impl Spotify {
       Ok(None)
    }
 
-   /// `None` while Spotify is closed or has nothing to play.
-   pub(super) fn look(&mut self) -> Result<Option<Report>> {
+   /// What's playing right now, `None` if Spotify is closed or idle.
+   pub(super) fn poll(&mut self) -> Result<Option<Song>> {
       let Some(session) = self.session()? else {
          return Ok(None);
       };
@@ -94,34 +96,34 @@ impl Spotify {
          return Ok(None);
       }
       let properties = session.TryGetMediaPropertiesAsync()?.join()?;
-      let song = [
+      let names = [
          properties.Title()?.to_string_lossy(),
          properties.Artist()?.to_string_lossy(),
          properties.AlbumTitle()?.to_string_lossy(),
       ];
-      if song[0].is_empty() {
+      if names[0].is_empty() {
          return Ok(None);
       }
-      self.find_cover(&song, &properties);
+      self.update_cover(&names, &properties);
       let can = playback.Controls()?;
       let timeline = session.GetTimelineProperties()?;
       let start = timeline.StartTime()?.Duration;
-      let place = unix_ms(timeline.LastUpdatedTime()?.UniversalTime).map(|at| {
-         Place {
+      let position = unix_ms(timeline.LastUpdatedTime()?.UniversalTime).map(|at| {
+         Position {
             ms: ms_of(timeline.Position().map_or(0, |p| p.Duration) - start),
             at,
          }
       });
-      let [title, artist, album] = song;
-      Ok(Some(Report {
+      let [title, artist, album] = names;
+      Ok(Some(Song {
          title,
          artist,
          album,
          cover: self.cover.clone(),
          is_playing: status == Status::Playing,
          duration_ms: ms_of(timeline.EndTime()?.Duration - start),
-         place,
-         // An empty value is an error here, it means that nobody knows.
+         position,
+         // Windows returns an error if the value isn't known.
          shuffle: can
             .IsShuffleEnabled()?
             .then(|| playback.IsShuffleActive().and_then(|on| on.Value()).unwrap_or(false)),
@@ -136,29 +138,29 @@ impl Spotify {
       }))
    }
 
-   fn find_cover(&mut self, song: &[String; 3], properties: &Properties) {
-      if self.song != *song {
-         self.song.clone_from(song);
-         self.looks_left = LOOKS_FOR_PICTURE;
+   fn update_cover(&mut self, names: &[String; 3], properties: &Properties) {
+      if self.cover_of != *names {
+         self.cover_of.clone_from(names);
+         self.cover_tries_left = COVER_TRIES;
          self.cover = None;
       }
-      if self.looks_left == 0 {
+      if self.cover_tries_left == 0 {
          return;
       }
-      self.looks_left -= 1;
-      let Ok(bytes) = picture(properties) else {
+      self.cover_tries_left -= 1;
+      let Ok(bytes) = download_cover(properties) else {
          return;
       };
       let Some(dir) = cover::dir() else {
          return;
       };
-      match cover::store(&dir, &bytes) {
+      match cover::save(&dir, &bytes) {
          Ok(path) => self.cover = Some(path),
-         Err(e) => log::warn!("spotify player: the cover cannot be shown: {e:#}"),
+         Err(e) => log::warn!("spotify player: could not save the cover: {e:#}"),
       }
    }
 
-   pub(super) fn obey(&self, command: Command) -> Result<()> {
+   pub(super) fn run(&self, command: Command) -> Result<()> {
       let Some(session) = self.session()? else {
          return Ok(());
       };
@@ -180,28 +182,28 @@ impl Spotify {
          },
       };
       if !done.join()? {
-         log::info!("spotify player: Spotify did not take {command:?}");
+         log::info!("spotify player: Spotify ignored {command:?}");
       }
       Ok(())
    }
 }
 
-fn picture(properties: &Properties) -> Result<Vec<u8>> {
+fn download_cover(properties: &Properties) -> Result<Vec<u8>> {
    let stream = properties.Thumbnail()?.OpenReadAsync()?.join()?;
-   let size = stream.Size()?.min(MAX_PICTURE) as u32;
+   let size = stream.Size()?.min(MAX_COVER_BYTES) as u32;
    let reader = DataReader::CreateDataReader(&stream)?;
    let mut bytes = vec![0; reader.LoadAsync(size)?.join()? as usize];
    reader.ReadBytes(&mut bytes)?;
    Ok(bytes)
 }
 
-/// Shows Spotify's window, the way a link of Spotify does.
+/// Opens Spotify's window like a `spotify:` link would.
 pub(super) fn open_spotify() {
    if let Err(e) = std::process::Command::new("explorer.exe")
       .arg("spotify:")
       .spawn()
    {
-      log::warn!("spotify player: Spotify does not open: {e}");
+      log::warn!("spotify player: could not open Spotify: {e}");
    }
 }
 
@@ -210,14 +212,14 @@ mod tests {
    use super::*;
 
    #[test]
-   fn both_kinds_of_spotify_are_found() {
+   fn finds_both_versions_of_spotify() {
       assert!(is_spotify("Spotify.exe"));
       assert!(is_spotify("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"));
       assert!(!is_spotify("chrome.exe"));
    }
 
    #[test]
-   fn the_clock_of_windows_becomes_ours() {
+   fn converts_windows_time() {
       assert_eq!(unix_ms(0), None);
       assert_eq!(unix_ms(133_497_504_000_000_000), Some(1_705_276_800_000));
       assert_eq!((ms_of(15_000_000), ms_of(-1)), (1_500, 0));

@@ -1,0 +1,55 @@
+//! Shared helpers, the tests are in the files next to this one.
+
+mod plugin;
+mod state;
+mod text;
+mod view;
+
+use std::sync::{
+   Mutex,
+   MutexGuard,
+   PoisonError,
+};
+
+use super::state::{
+   NowPlaying,
+   Position,
+   Repeat,
+   Song,
+};
+
+/// Start of the test song, in ms since 1970.
+const T: u64 = 1_800_000_000_000;
+
+/// The current song is global, so tests that change it can't run in parallel.
+pub(super) fn lock() -> MutexGuard<'static, ()> {
+   static LOCK: Mutex<()> = Mutex::new(());
+   LOCK.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// 3:42 long and at 1:26 when it's [`T`].
+fn song() -> Song {
+   Song {
+      title:       "Late Train Home".to_owned(),
+      artist:      "The Paper Lanterns".to_owned(),
+      album:       "Maps of Nowhere".to_owned(),
+      cover:       Some("/home/me/phencord/cache/cover-1.png".to_owned()),
+      is_playing:  true,
+      duration_ms: 222_000,
+      position:    Some(Position { ms: 86_000, at: T }),
+      shuffle:     Some(false),
+      repeat:      Some(Repeat::Off),
+      can_seek:    true,
+   }
+}
+
+fn paused() -> Song {
+   Song {
+      is_playing: false,
+      ..song()
+   }
+}
+
+fn playing(song: Song) -> NowPlaying {
+   NowPlaying::update(None, song, T)
+}

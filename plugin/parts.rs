@@ -1,5 +1,4 @@
-//! What the player is made of besides Phencord's own `Ui`. `host/draw.rs` turns
-//! it into elements of Discord.
+//! UI elements that Phencord's own `Ui` doesn't have. `host/draw.rs` draws them.
 
 use phencord_themes::ElementStyle;
 
@@ -10,14 +9,15 @@ use crate::plugins::api::{
 };
 
 #[derive(Clone, Debug, PartialEq)]
+#[allow(clippy::large_enum_variant)] // always in a Box, see below
 pub(crate) enum Part {
    Panel(Panel),
-   /// A square picture from a file.
+   /// Square image from a file.
    File {
-      /// Tells the pictures of one element apart.
+      /// Has to be unique within the player.
       id:     &'static str,
       path:   String,
-      /// Follows Discord's zoom, as does `radius`.
+      /// Scales with Discord's zoom, `radius` too.
       size:   f32,
       radius: f32,
    },
@@ -30,22 +30,22 @@ impl From<Part> for Ui {
    }
 }
 
-/// A box with a look of its own. Its children stand side by side, or below each
-/// other with a `flex_direction` of `Column`.
+/// A flexbox. Children are next to each other unless `look.flex_direction` is
+/// `Column`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Panel {
    pub(crate) look:     ElementStyle,
-   /// Color and opacity of the ground.
+   /// Background color and opacity.
    pub(crate) ground:   Option<(UiColor, f32)>,
-   /// Color and opacity of the border.
+   /// Border color and opacity.
    pub(crate) line:     Option<(UiColor, f32)>,
-   /// A press with the left mouse button on it reports this.
+   /// Sent to `on_ui_action` on a left click.
    pub(crate) press:    Option<UiAction>,
    pub(crate) children: Vec<Ui>,
 }
 
-/// A button with a drawing Discord has no icon for. Where Discord cannot show
-/// it, its own `icon` takes the place, and `fallback` without one.
+/// Button with one of our own icons. If that can't be drawn it uses Discord's
+/// `icon`, and `fallback` if there is no such icon.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct GlyphButton {
    pub(crate) glyph:    Glyph,

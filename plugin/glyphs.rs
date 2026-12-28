@@ -1,4 +1,5 @@
-//! The drawings on the buttons, in the color they are wanted in.
+//! Icons for the buttons. Discord has none for shuffle and repeat, so we bring
+//! our own and color them to fit the theme.
 
 use std::{
    collections::HashMap,
@@ -20,8 +21,8 @@ use super::{
    parts::Glyph,
 };
 
-/// How opaque every pixel is, as a gray picture.
-const fn shape(glyph: Glyph) -> &'static [u8] {
+/// Grayscale image, white is opaque and black is transparent.
+const fn mask_of(glyph: Glyph) -> &'static [u8] {
    match glyph {
       Glyph::Shuffle => include_bytes!("glyphs/shuffle.png"),
       Glyph::Previous => include_bytes!("glyphs/previous.png"),
@@ -45,9 +46,9 @@ pub(crate) const fn id(glyph: Glyph) -> &'static str {
    }
 }
 
-/// The glyph in the color `0xRRGGBBAA` as a PNG.
+/// PNG of the icon in the color `0xRRGGBBAA`.
 fn paint(glyph: Glyph, rgba: u32) -> Result<Vec<u8>> {
-   let mask = decode_picture_bytes(shape(glyph))?;
+   let mask = decode_picture_bytes(mask_of(glyph))?;
    let [r, g, b, a] = rgba.to_be_bytes();
    let tinted: Vec<u8> = mask
       .rgba
@@ -59,11 +60,10 @@ fn paint(glyph: Glyph, rgba: u32) -> Result<Vec<u8>> {
    png_of(&tinted, [mask.width, mask.height])
 }
 
-/// The files that are there, and those that could not be written.
+/// Files we already wrote, `None` if that failed.
 type Files = HashMap<(Glyph, u32), Option<String>>;
 
-/// The file with the glyph in the color `0xRRGGBBAA`. It is written the first
-/// time.
+/// Path of the icon in the color `0xRRGGBBAA`, created on first use.
 pub(crate) fn file(glyph: Glyph, rgba: u32) -> Option<String> {
    static FILES: LazyLock<Mutex<Files>> = LazyLock::new(Mutex::default);
    FILES
@@ -74,7 +74,7 @@ pub(crate) fn file(glyph: Glyph, rgba: u32) -> Option<String> {
          let path = cover::dir()?.join(format!("{}-{rgba:08x}.png", id(glyph)));
          let written = paint(glyph, rgba).and_then(|png| cover::write(&path, &png));
          if let Err(e) = written {
-            log::warn!("spotify player: no picture for {}: {e:#}", id(glyph));
+            log::warn!("spotify player: could not write {}: {e:#}", id(glyph));
             return None;
          }
          path.to_str().map(str::to_owned)
@@ -87,7 +87,7 @@ mod tests {
    use super::*;
 
    #[test]
-   fn every_glyph_takes_the_color_and_keeps_its_shape() {
+   fn colors_every_icon() {
       for glyph in [
          Glyph::Shuffle,
          Glyph::Previous,
@@ -99,10 +99,10 @@ mod tests {
       ] {
          let picture = decode_picture_bytes(&paint(glyph, 0x1ED7_60FF).unwrap()).unwrap();
          assert_eq!((picture.width, picture.height), (36, 36));
-         assert_eq!(picture.rgba[3], 0, "{glyph:?} fills its corner");
+         assert_eq!(picture.rgba[3], 0, "{glyph:?} should have a transparent corner");
          let solid = picture.rgba.as_chunks::<4>().0.iter().filter(|p| p[3] == 255);
          let solid: Vec<_> = solid.collect();
-         assert!(solid.len() > 40, "{glyph:?} is hardly there");
+         assert!(solid.len() > 40, "{glyph:?} is almost empty");
          assert!(solid.iter().all(|p| p[..3] == [0x1E, 0xD7, 0x60]));
       }
    }

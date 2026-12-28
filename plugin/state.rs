@@ -1,10 +1,11 @@
-//! What Spotify plays, and where in the song it is.
+//! The current song and the position in it.
 //!
-//! Spotify says only now and then where it is, so between that a clock of our
-//! own runs. A click shows at once, although Spotify needs a moment for it.
+//! Spotify only reports the position every now and then, so we keep our own
+//! clock running in between. Clicks show up right away, even though Spotify
+//! takes a moment to react.
 
-/// How long a click counts for more than what Spotify says.
-const HOLD_MS: u64 = 1_500;
+/// After a click, ignore what Spotify says about the buttons for this long.
+const CLICK_WINS_MS: u64 = 1_500;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum Repeat {
@@ -15,7 +16,7 @@ pub(super) enum Repeat {
 }
 
 impl Repeat {
-   /// In the order of Spotify's own button.
+   /// Same order as the button in Spotify.
    pub(super) const fn next(self) -> Self {
       match self {
          Self::Off => Self::All,
@@ -25,31 +26,31 @@ impl Repeat {
    }
 }
 
-/// The place in the song, and when Spotify said so. Times are in milliseconds
-/// since 1970.
+/// Position in the song and when Spotify reported it (ms since 1970).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Place {
+pub(super) struct Position {
    pub(super) ms: u64,
    pub(super) at: u64,
 }
 
-/// One look at Spotify. What it does not offer is `None` or `false`.
+/// What Spotify reports. Things it doesn't support right now are `None` or
+/// `false`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct Report {
+pub(super) struct Song {
    pub(super) title:       String,
    pub(super) artist:      String,
    pub(super) album:       String,
-   /// The file with the picture of the album.
+   /// Path of the cover image.
    pub(super) cover:       Option<String>,
    pub(super) is_playing:  bool,
    pub(super) duration_ms: u64,
-   pub(super) place:       Option<Place>,
+   pub(super) position:    Option<Position>,
    pub(super) shuffle:     Option<bool>,
    pub(super) repeat:      Option<Repeat>,
    pub(super) can_seek:    bool,
 }
 
-impl Report {
+impl Song {
    fn is_same_song(&self, other: &Self) -> bool {
       (&self.title, &self.artist, &self.album) == (&other.title, &other.artist, &other.album)
    }
@@ -63,7 +64,7 @@ impl Report {
    }
 }
 
-/// What the buttons change.
+/// Everything the buttons can toggle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Switches {
    is_playing: bool,
@@ -73,135 +74,145 @@ struct Switches {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Clock {
-   ms:      u64,
-   at:      u64,
-   runs:    bool,
-   /// The newest word of Spotify that is in here.
-   said_at: u64,
+   ms:          u64,
+   /// When it was at `ms`.
+   at:          u64,
+   is_running:  bool,
+   /// Time of the last report from Spotify that went into this clock.
+   reported_at: u64,
 }
 
 impl Clock {
-   const fn read(self, now: u64) -> u64 {
-      if self.runs {
-         self.ms + now.saturating_sub(self.at)
+   const fn read(self, time: u64) -> u64 {
+      if self.is_running {
+         self.ms + time.saturating_sub(self.at)
       } else {
          self.ms
       }
    }
 
-   const fn said(place: Place, runs: bool) -> Self {
+   const fn from_report(position: Position, is_running: bool) -> Self {
       Self {
-         ms: place.ms,
-         at: place.at,
-         runs,
-         said_at: place.at,
+         ms: position.ms,
+         at: position.at,
+         is_running,
+         reported_at: position.at,
       }
    }
 
-   const fn turned(self, runs: bool, now: u64) -> Self {
+   /// Starts or stops it at the current position.
+   const fn set_running(self, is_running: bool, time: u64) -> Self {
       Self {
-         ms: self.read(now),
-         at: now,
-         runs,
-         said_at: self.said_at,
+         ms: self.read(time),
+         at: time,
+         is_running,
+         reported_at: self.reported_at,
       }
    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Now {
-   song:  Report,
-   clock: Clock,
-   /// What was clicked, and until when it counts.
-   held:  Option<(Switches, u64)>,
+pub(super) struct NowPlaying {
+   song:    Song,
+   clock:   Clock,
+   /// What the user just clicked, and until when that wins over Spotify.
+   clicked: Option<(Switches, u64)>,
 }
 
-impl Now {
-   pub(super) fn follow(before: Option<&Self>, mut song: Report, now: u64) -> Self {
-      let same = before.filter(|b| b.song.is_same_song(&song));
-      let held = same.and_then(|b| b.held).filter(|&(clicked, until)| {
-         let waits = now < until && clicked != song.switches();
-         if waits {
-            song.is_playing = clicked.is_playing;
-            song.shuffle = clicked.shuffle;
-            song.repeat = clicked.repeat;
+impl NowPlaying {
+   /// Combines a new report from Spotify with what we showed before.
+   pub(super) fn update(before: Option<&Self>, mut song: Song, time: u64) -> Self {
+      let same_song = before.filter(|b| b.song.is_same_song(&song));
+
+      let clicked = same_song.and_then(|b| b.clicked).filter(|&(switches, until)| {
+         let is_waiting = time < until && switches != song.switches();
+         if is_waiting {
+            song.is_playing = switches.is_playing;
+            song.shuffle = switches.shuffle;
+            song.repeat = switches.repeat;
          }
-         waits
+         is_waiting
       });
-      let runs = song.is_playing;
-      let last_word = before.map_or(0, |b| b.clock.said_at);
-      let news = song.place.filter(|place| place.at > last_word);
-      let clock = match (news, same) {
-         (Some(place), _) => Clock::said(place, runs),
-         (None, Some(b)) if b.clock.runs == runs => b.clock,
-         (None, Some(b)) => b.clock.turned(runs, now),
-         // The place still belongs to the song before.
+
+      let is_running = song.is_playing;
+      let last_report = before.map_or(0, |b| b.clock.reported_at);
+      let new_position = song.position.filter(|position| position.at > last_report);
+      let clock = match (new_position, same_song) {
+         (Some(position), _) => Clock::from_report(position, is_running),
+         (None, Some(b)) if b.clock.is_running == is_running => b.clock,
+         (None, Some(b)) => b.clock.set_running(is_running, time),
+         // New song, but the position is still from the old one.
          (None, None) => {
             Clock {
                ms: 0,
-               at: now,
-               runs,
-               said_at: last_word,
+               at: time,
+               is_running,
+               reported_at: last_report,
             }
          },
       };
-      Self { song, clock, held }
-   }
-
-   pub(super) const fn song(&self) -> &Report {
-      &self.song
-   }
-
-   pub(super) fn position(&self, now: u64) -> u64 {
-      let ms = self.clock.read(now);
-      match self.song.duration_ms {
-         0 => ms,
-         end => ms.min(end),
+      Self {
+         song,
+         clock,
+         clicked,
       }
    }
 
-   /// Whether both look the same, apart from the time.
+   pub(super) const fn song(&self) -> &Song {
+      &self.song
+   }
+
+   pub(super) fn position(&self, time: u64) -> u64 {
+      let ms = self.clock.read(time);
+      match self.song.duration_ms {
+         0 => ms,
+         duration => ms.min(duration),
+      }
+   }
+
+   /// Whether both look the same apart from the position.
    pub(super) fn looks_like(&self, other: &Self) -> bool {
-      let still = |song: &Report| {
-         Report {
-            place: None,
+      let without_position = |song: &Song| {
+         Song {
+            position: None,
             ..song.clone()
          }
       };
-      still(&self.song) == still(&other.song)
+      without_position(&self.song) == without_position(&other.song)
    }
 
-   pub(super) fn seek(&mut self, ms: u64, now: u64) {
+   pub(super) fn seek(&mut self, ms: u64, time: u64) {
       self.clock = Clock {
          ms,
-         at: now,
-         runs: self.song.is_playing,
-         said_at: self.clock.said_at.max(now),
+         at: time,
+         is_running: self.song.is_playing,
+         reported_at: self.clock.reported_at.max(time),
       };
    }
 
-   pub(super) fn toggle(&mut self, now: u64) {
+   pub(super) fn toggle(&mut self, time: u64) {
       self.song.is_playing = !self.song.is_playing;
-      self.clock = self.clock.turned(self.song.is_playing, now);
-      self.hold(now);
+      self.clock = self.clock.set_running(self.song.is_playing, time);
+      self.remember_click(time);
    }
 
-   /// The new state, `None` where Spotify does not offer it.
-   pub(super) fn toggle_shuffle(&mut self, now: u64) -> Option<bool> {
+   /// Returns the new state, `None` if Spotify doesn't allow shuffle right now.
+   pub(super) fn toggle_shuffle(&mut self, time: u64) -> Option<bool> {
       let on = !self.song.shuffle?;
       self.song.shuffle = Some(on);
-      self.hold(now);
+      self.remember_click(time);
       Some(on)
    }
 
-   pub(super) fn turn_repeat(&mut self, now: u64) -> Option<Repeat> {
+   /// Returns the new state, `None` if Spotify doesn't allow repeat right now.
+   pub(super) fn next_repeat(&mut self, time: u64) -> Option<Repeat> {
       let next = self.song.repeat?.next();
       self.song.repeat = Some(next);
-      self.hold(now);
+      self.remember_click(time);
       Some(next)
    }
 
-   fn hold(&mut self, now: u64) {
-      self.held = Some((self.song.switches(), now + HOLD_MS));
+   fn remember_click(&mut self, time: u64) {
+      self.clicked = Some((self.song.switches(), time + CLICK_WINS_MS));
    }
 }

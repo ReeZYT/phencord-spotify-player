@@ -1,6 +1,6 @@
-//! Times and lines that fit.
+//! Formatting of times and long titles.
 
-/// `1:26`, from an hour on `1:02:03`.
+/// `1:26`, or `1:02:03` for more than an hour.
 pub(super) fn time(ms: u64) -> String {
    let all = ms / 1_000;
    let (hours, minutes, seconds) = (all / 3_600, all / 60 % 60, all % 60);
@@ -11,8 +11,8 @@ pub(super) fn time(ms: u64) -> String {
    }
 }
 
-/// How wide a letter is, in parts of the font size. Discord draws the text and
-/// says no widths, so this is rather too much than too little.
+/// Rough width of a character relative to the font size. We can't measure text in
+/// Discord, so these are a bit too wide on purpose.
 fn width_of(c: char) -> f32 {
    match c {
       'i' | 'j' | 'l' | 'I' | '.' | ',' | ':' | ';' | '\'' | '|' | '!' | '’' => 0.29,
@@ -24,9 +24,9 @@ fn width_of(c: char) -> f32 {
    }
 }
 
-/// `text` in at most `room` pixels, with an ellipsis where it was cut.
-pub(super) fn fit(text: &str, size: f32, room: f32) -> String {
-   let room = room / size;
+/// Shortens `text` with an ellipsis if it's wider than `width` pixels.
+pub(super) fn fit(text: &str, font_size: f32, width: f32) -> String {
+   let room = width / font_size;
    let mut used = 0.0;
    let mut keep = 0;
    for (at, c) in text.char_indices() {

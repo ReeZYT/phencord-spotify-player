@@ -65,9 +65,9 @@ Then run `install.cmd` in `dist/`.
 |---|---|
 | `plugin/session.rs` | talks to Windows' media session |
 | `plugin/worker.rs` | background thread, asks for the song about once a second |
-| `plugin/state.rs` | keeps the time running between two updates |
-| `plugin/view.rs` | layout of the player |
-| `plugin/host/` | draws it with Discord's own UI |
+| `plugin/state.rs` | current song, keeps the time running in between |
+| `plugin/view/` | layout: cover and title, progress bar, buttons |
+| `plugin/host/` | draws what Phencord has no elements for |
 | `hook.sh` | the few lines that change in Phencord itself |
 | `setup/` | installer and uninstaller |
 

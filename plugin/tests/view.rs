@@ -1,0 +1,174 @@
+use super::{
+   super::{
+      parts::{
+         Glyph,
+         Part,
+      },
+      state::{
+         NowPlaying,
+         Repeat,
+         Song,
+      },
+      view::{
+         self,
+         Looks,
+      },
+   },
+   T,
+   playing,
+   song,
+};
+use crate::plugins::api::{
+   Ui,
+   UiColor,
+};
+
+const OPEN: Looks = Looks {
+   album:  true,
+   folded: false,
+};
+const FOLDED: Looks = Looks {
+   album:  true,
+   folded: true,
+};
+
+fn part(ui: &Ui) -> Option<&Part> {
+   match ui {
+      Ui::SpotifyPart(part) => Some(part),
+      _ => None,
+   }
+}
+
+/// The element and everything in it.
+fn all(ui: &Ui) -> Vec<&Ui> {
+   let mut found = vec![ui];
+   if let Some(Part::Panel(panel)) = part(ui) {
+      found.extend(panel.children.iter().flat_map(all));
+   }
+   found
+}
+
+pub(super) fn texts(ui: &Ui) -> Vec<&str> {
+   all(ui)
+      .into_iter()
+      .filter_map(|ui| {
+         match ui {
+            Ui::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+         }
+      })
+      .collect()
+}
+
+/// Keys of everything you can click, the parts of the bar only count once.
+pub(super) fn click_keys(ui: &Ui) -> Vec<u32> {
+   let mut keys: Vec<u32> = all(ui)
+      .into_iter()
+      .filter_map(|ui| {
+         match (part(ui), ui) {
+            (Some(Part::GlyphButton(button)), _) => Some(button.action.key),
+            (Some(Part::Panel(panel)), _) => panel.press.map(|press| press.key),
+            (_, Ui::IconButton { action, .. }) => Some(action.key),
+            _ => None,
+         }
+      })
+      .collect();
+   keys.dedup();
+   keys
+}
+
+fn icons(now: &NowPlaying) -> Vec<(Glyph, UiColor)> {
+   all(&view::player(now, T, OPEN))
+      .into_iter()
+      .filter_map(|ui| {
+         match part(ui) {
+            Some(Part::GlyphButton(button)) => Some((button.glyph, button.color)),
+            _ => None,
+         }
+      })
+      .collect()
+}
+
+#[test]
+fn shows_the_song_and_all_buttons() {
+   let now = playing(song());
+   let ui = view::player(&now, T, OPEN);
+   assert_eq!(texts(&ui), [
+      "Late Train Home",
+      "The Paper Lanterns",
+      "Maps of Nowhere",
+      "1:26",
+      "3:42"
+   ]);
+   assert_eq!(click_keys(&ui), [
+      view::OPEN,
+      view::FOLD,
+      view::SEEK,
+      view::SHUFFLE,
+      view::PREVIOUS,
+      view::TOGGLE,
+      view::NEXT,
+      view::REPEAT
+   ]);
+   assert!(texts(&view::player(&now, T + 3_400, OPEN)).contains(&"1:29"));
+}
+
+#[test]
+fn folded_shows_only_the_song_and_play() {
+   let ui = view::player(&playing(song()), T, FOLDED);
+   assert_eq!(texts(&ui), ["Late Train Home", "The Paper Lanterns"]);
+   assert_eq!(click_keys(&ui), [view::OPEN, view::TOGGLE, view::FOLD]);
+}
+
+#[test]
+fn hides_what_spotify_does_not_support() {
+   let limited = Song {
+      shuffle: None,
+      repeat: None,
+      can_seek: false,
+      album: String::new(),
+      cover: None,
+      ..song()
+   };
+   assert_eq!(click_keys(&view::player(&playing(limited), T, OPEN)), [
+      view::OPEN,
+      view::FOLD,
+      view::PREVIOUS,
+      view::TOGGLE,
+      view::NEXT
+   ]);
+
+   let without_length = Song {
+      duration_ms: 0,
+      ..song()
+   };
+   let ui = view::player(&playing(without_length), T, OPEN);
+   assert!(!click_keys(&ui).contains(&view::SEEK));
+}
+
+#[test]
+fn icons_show_what_is_on() {
+   let off = icons(&playing(song()));
+   assert_eq!([off[0].0, off[2].0, off[4].0], [Glyph::Shuffle, Glyph::Pause, Glyph::Repeat]);
+
+   let on = icons(&playing(Song {
+      shuffle: Some(true),
+      repeat: Some(Repeat::One),
+      is_playing: false,
+      ..song()
+   }));
+   assert_eq!([on[0].0, on[2].0, on[4].0], [Glyph::Shuffle, Glyph::Play, Glyph::RepeatOne]);
+
+   let (gray, green) = (off[0].1, on[0].1);
+   assert_ne!(gray, green);
+   assert_eq!(on[4].1, green);
+   assert_eq!(on[2].1, gray);
+}
+
+#[test]
+fn bar_clicks_become_positions() {
+   assert_eq!(view::position_of(0, 222_000), 0);
+   let middle = view::position_of(view::PARTS / 2, 222_000);
+   assert!((110_000..114_000).contains(&middle), "{middle}");
+   assert!(view::position_of(view::PARTS - 1, 222_000) < 222_000);
+}

@@ -1,5 +1,5 @@
-//! Draws the [`Part`]s of the player. Lives inside Phencord's `gpui::ui_kit`,
-//! so it reaches the private helpers there.
+//! Turns [`Part`]s into Discord's UI elements. `hook.sh` adds this as a submodule
+//! of Phencord's `gpui::ui_kit`, so it can use the private helpers in there.
 
 use phencord_themes::{
    ElementStyle,
@@ -44,11 +44,11 @@ use crate::{
    theme_hook::hsla_to_rgba_u32,
 };
 
-/// Discord zooms what is measured in these.
+/// Pixels per rem, lengths in rem scale with Discord's zoom.
 const REM: f32 = 16.0;
-/// How much of a button its drawing takes, as with Discord's own icons.
-const GLYPH_SHARE: f32 = 0.5625;
-const NOT_SEEN: u32 = 0x0000_0000;
+/// Size of the icon relative to the button, same as Discord's.
+const ICON_SCALE: f32 = 0.5625;
+const TRANSPARENT: u32 = 0x0000_0000;
 
 impl Builder {
    pub(super) fn ui_part(&self, part: &Part, plugin: usize) -> Option<RawDiv> {
@@ -90,13 +90,13 @@ impl Builder {
          }
       });
       for child in &panel.children {
-         // As in a row, one that cannot be built is left out.
+         // Skip what this version of Discord can't draw.
          if let Some(child) = self.ui_div(child, plugin) {
             d = self.push_div(d, child);
          }
       }
       if let Some((action, inter_of)) = panel.press.zip(self.sym.div_interactivity) {
-         // SAFETY: `d` is a finished `Div` that nobody has laid out yet.
+         // SAFETY: `d` is a complete `Div` and not laid out yet.
          let inter = unsafe { inter_of(&raw mut d) };
          if !inter.is_null() {
             // SAFETY: `inter` belongs to `d`.
@@ -106,7 +106,7 @@ impl Builder {
       d
    }
 
-   /// A square picture from a file, `None` where Discord cannot show one.
+   /// Square image from a file, `None` if this version of Discord can't do that.
    fn ui_file(
       &self,
       id: &'static str,
@@ -126,9 +126,9 @@ impl Builder {
       ) else {
          return None;
       };
-      // SAFETY: `path` is alive for the call, the constructor copies it.
+      // SAFETY: `path` outlives the call and gets copied.
       let handle = unsafe { from_url(path.as_ptr(), path.len()) };
-      // SAFETY: `handle` is new, nobody else has seen it.
+      // SAFETY: `handle` was just created, nothing else uses it.
       if handle.is_null() || !unsafe { crate::gpui::file_img::address_to_file(handle, path, kind) } {
          return None;
       }
@@ -156,8 +156,8 @@ impl Builder {
       Some(out)
    }
 
-   /// Discord's own button takes the click, the tooltip and the keyboard. Its
-   /// icon is not seen, the drawing lies behind it.
+   /// Uses Discord's normal icon button for clicks, tooltip and keyboard, but makes
+   /// its icon transparent and puts ours behind it.
    fn ui_glyph_button(&self, button: &GlyphButton, plugin: usize) -> Option<RawDiv> {
       let plain = || {
          self.ui_div(
@@ -172,7 +172,7 @@ impl Builder {
             plugin,
          )
       };
-      // Discord's icon would stay in sight without the first two.
+      // Without these Discord's icon would stay visible.
       let can_hide = self.sym.button_fg_off.is_some()
          && self.sym.button_icon_only_off.is_some()
          && icon_id(button.icon).is_some();
@@ -181,7 +181,7 @@ impl Builder {
          .flatten()
          .and_then(|rgba| glyphs::file(button.glyph, rgba))
          .and_then(|path| {
-            let size = LengthVal::DevicePx(button.size * GLYPH_SHARE);
+            let size = LengthVal::DevicePx(button.size * ICON_SCALE);
             self.ui_file(glyphs::id(button.glyph), &path, size, LengthVal::DevicePx(0.0))
          });
       let Some(glyph) = glyph else {
@@ -218,7 +218,7 @@ impl Builder {
          "",
          button.size,
          None,
-         Some((NOT_SEEN, NOT_SEEN)),
+         Some((TRANSPARENT, TRANSPARENT)),
          crate::gpui::actions::Action::Noop,
       );
       self.set_owned_label(&mut btn, &button.tooltip);
