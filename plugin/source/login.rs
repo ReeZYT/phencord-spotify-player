@@ -28,6 +28,15 @@ enum Problem {
    NoAnswer(String),
 }
 
+impl Problem {
+   fn during(self, request: &str) -> Self {
+      match self {
+         Self::NoAnswer(why) => Self::NoAnswer(format!("{request}: {why}")),
+         Self::NotLinked => Self::NotLinked,
+      }
+   }
+}
+
 #[derive(Default)]
 pub(super) struct Login {
    token:    Option<String>,
@@ -64,6 +73,10 @@ impl Login {
       self.retry_at = time + 1_000;
    }
 
+   pub(super) const fn has_token(&self) -> bool {
+      self.token.is_some()
+   }
+
    #[cfg(test)]
    pub(super) fn with_token(token: &str) -> Self {
       Self {
@@ -74,9 +87,10 @@ impl Login {
 }
 
 fn ask_discord() -> Result<String, Problem> {
-   let connections = get("/users/@me/connections")?;
+   let connections = get("/users/@me/connections").map_err(|e| e.during("connections"))?;
    let id = spotify_account(&connections).ok_or(Problem::NotLinked)?;
-   let answer = get(&format!("/users/@me/connections/spotify/{}/access-token", url_encode(id)))?;
+   let path = format!("/users/@me/connections/spotify/{}/access-token", url_encode(id));
+   let answer = get(&path).map_err(|e| e.during("access token"))?;
    answer["access_token"]
       .as_str()
       .map(str::to_owned)
@@ -117,7 +131,7 @@ fn describe(error: &RestError) -> String {
       } => format!("{status}, {message} ({code})"),
       RestError::Status(status, _) => format!("status {status}"),
       RestError::RateLimited { retry_after } => format!("rate limited for {retry_after} s"),
-      RestError::Transport => "no connection".to_owned(),
+      RestError::Transport => "the request failed".to_owned(),
    }
 }
 

@@ -64,6 +64,21 @@ cat >> $host/src/gpui/ui_kit.rs <<EOF
 mod spotify_draw;
 EOF
 
+# requests through discord, only needed until phencord fixes it itself
+actions=$host/src/actions
+if grep -q 'u64; 0x54\]' $actions/rest.rs; then
+  grep -rl 'u64; 0x54\]' $actions | while read -r file; do
+    sed -i 's/u64; 0x54\]/u64; 0x57]/' "$file"
+  done
+  after $actions/rest.rs '         init_default_request_options(&mut (*fut).opts);' \
+    '         spotify_rest_fix::update(&mut (*fut).opts, opts_drop_fn);'
+  cat >> $actions/rest.rs <<EOF
+
+#[path = "$player/host/rest_fix.rs"]
+mod spotify_rest_fix;
+EOF
+fi
+
 # clicks on the cover and the bar
 cat >> $host/src/ui_tap/listen.rs <<EOF
 
