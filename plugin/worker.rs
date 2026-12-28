@@ -57,11 +57,14 @@ struct Queue {
    /// notices that it has to end.
    generation: u64,
    commands:   VecDeque<Command>,
+   /// Look at Spotify right away.
+   hurry:      bool,
 }
 
 static QUEUE: Mutex<Queue> = Mutex::new(Queue {
    generation: 0,
    commands:   VecDeque::new(),
+   hurry:      false,
 });
 static WAKE_UP: Condvar = Condvar::new();
 static NOW: RwLock<Option<NowPlaying>> = RwLock::new(None);
@@ -110,6 +113,12 @@ pub(super) fn send(command: Command) {
    }
 }
 
+/// The song has probably changed.
+pub(super) fn hurry() {
+   queue().hurry = true;
+   WAKE_UP.notify_all();
+}
+
 pub(super) fn current() -> Option<NowPlaying> {
    NOW.read().unwrap_or_else(PoisonError::into_inner).clone()
 }
@@ -151,7 +160,8 @@ fn wait(generation: u64, pause: Duration) -> Option<Vec<Command>> {
          return None;
       }
       let left = until.saturating_duration_since(Instant::now());
-      if !queue.commands.is_empty() || left.is_zero() {
+      if queue.hurry || !queue.commands.is_empty() || left.is_zero() {
+         queue.hurry = false;
          return Some(queue.commands.drain(..).collect());
       }
       queue = WAKE_UP

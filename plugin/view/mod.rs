@@ -74,7 +74,9 @@ pub(super) fn player(now: &NowPlaying, time: u64, looks: Looks) -> Ui {
          parts.push(bar(now, time));
          parts.push(times(now, time));
       }
-      parts.push(buttons::buttons(now));
+      if now.song().can_control {
+         parts.push(buttons::buttons(now));
+      }
    }
    let look = ElementStyle {
       flex_direction: Some(FlexDir::Column),
@@ -103,8 +105,14 @@ pub(super) fn spacer(now: &NowPlaying, looks: Looks) -> Ui {
    let (scaled, fixed) = if looks.folded {
       (head::SMALL_COVER, 0.0)
    } else {
-      let bar = if now.song().duration_ms > 0 { bar::HEIGHT } else { 0.0 };
-      (head::COVER + bar + buttons::MARGIN_TOP, buttons::BUTTON)
+      let song = now.song();
+      let bar = if song.duration_ms > 0 { bar::HEIGHT } else { 0.0 };
+      let (margin, buttons) = if song.can_control {
+         (buttons::MARGIN_TOP, buttons::BUTTON)
+      } else {
+         (0.0, 0.0)
+      };
+      (head::COVER + bar + margin, buttons)
    };
    let part = |height| {
       let look = ElementStyle {

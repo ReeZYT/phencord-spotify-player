@@ -10,10 +10,6 @@ use std::{
 
 use super::{
    super::{
-      cover::{
-         self,
-         Frame,
-      },
       state::{
          Repeat,
          Song,
@@ -21,6 +17,7 @@ use super::{
       worker::Command,
    },
    RemoteSong,
+   covers::Covers,
    login::Login,
    now_ms,
    playback::{
@@ -36,7 +33,7 @@ const MAX_ANSWER_BYTES: u64 = 1024 * 1024;
 // How often to ask. The time keeps running in between, see `state`.
 const WHILE_PLAYING_MS: u64 = 5_000;
 const WHILE_PAUSED_MS: u64 = 10_000;
-const WHILE_NOTHING_MS: u64 = 20_000;
+const WHILE_NOTHING_MS: u64 = 15_000;
 /// After a click ask more often for a moment, so the player is right quickly.
 const AFTER_CLICK_MS: u64 = 1_000;
 const CLICK_LASTS_MS: u64 = 4_000;
@@ -59,10 +56,11 @@ pub(super) struct Connect {
    login:       Login,
    current:     Option<RemoteSong>,
    next_poll:   u64,
+   /// Spotify told us to wait until then.
+   blocked:     u64,
    click_until: u64,
    failures:    u64,
-   /// Url and file of the last cover.
-   cover:       Option<(String, String)>,
+   covers:      Covers,
 }
 
 impl Connect {
@@ -77,9 +75,10 @@ impl Connect {
          login,
          current: None,
          next_poll: 0,
+         blocked: 0,
          click_until: 0,
          failures: 0,
-         cover: None,
+         covers: Covers::default(),
       }
    }
 
@@ -90,6 +89,17 @@ impl Connect {
          self.next_poll = time + pause;
       }
       self.current.clone()
+   }
+
+   /// Something changed, so ask right away and once more a moment later.
+   pub(super) const fn poll_now(&mut self, time: u64) {
+      self.next_poll = self.blocked;
+      self.click_until = time + CLICK_LASTS_MS;
+   }
+
+   /// Whether Discord gave us access to the account.
+   pub(super) const fn has_access(&self) -> bool {
+      self.login.has_token()
    }
 
    /// Returns how long to wait until the next time.
@@ -109,7 +119,7 @@ impl Connect {
             } else {
                pause_after(&playback.song)
             };
-            self.current = Some(self.with_cover(playback));
+            self.current = Some(self.with_cover(playback, time));
             pause
          },
          Answer::Nothing => {
@@ -122,6 +132,7 @@ impl Connect {
          },
          Answer::RateLimited { retry_ms } => {
             log::info!("spotify player: too many requests, waiting {retry_ms} ms");
+            self.blocked = time + retry_ms;
             retry_ms
          },
          Answer::Failed(why) => {
@@ -156,35 +167,15 @@ impl Connect {
       }
    }
 
-   fn with_cover(&mut self, playback: Playback) -> RemoteSong {
+   pub(super) fn with_cover(&mut self, playback: Playback, time: u64) -> RemoteSong {
       let mut song = playback.song;
-      if let Some(url) = playback.cover_url {
-         if self.cover.as_ref().is_none_or(|(of, _)| *of != url) {
-            self.cover = self
-               .download_cover(&url)
-               .inspect_err(|e| log::info!("spotify player: could not load the cover: {e:#}"))
-               .ok()
-               .map(|file| (url, file));
-         }
-         song.cover = self.cover.as_ref().map(|(_, file)| file.clone());
-      }
+      song.cover = playback
+         .cover_url
+         .and_then(|url| self.covers.get(&self.agent, url, time));
       RemoteSong {
          song,
          is_this_pc: playback.computer.is_some_and(|name| is_this_pc(&name)),
       }
-   }
-
-   fn download_cover(&self, url: &str) -> anyhow::Result<String> {
-      let dir = cover::dir().ok_or_else(|| anyhow::anyhow!("there is no cache folder"))?;
-      let mut bytes = Vec::new();
-      self
-         .agent
-         .get(url)
-         .call()?
-         .into_reader()
-         .take(MAX_ANSWER_BYTES)
-         .read_to_end(&mut bytes)?;
-      cover::save(&dir, &bytes, Frame::None)
    }
 
    pub(super) fn run(&mut self, command: Command, time: u64) {
@@ -209,7 +200,7 @@ impl Connect {
          },
          Err(e) => log::info!("spotify player: {command:?} failed: {e}"),
       }
-      self.next_poll = time + AFTER_CLICK_MS;
+      self.next_poll = self.blocked.max(time + AFTER_CLICK_MS);
       self.click_until = time + CLICK_LASTS_MS;
    }
 }

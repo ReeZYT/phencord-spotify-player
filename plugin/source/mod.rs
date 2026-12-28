@@ -4,10 +4,14 @@
 //!   it's used whenever something is playing there.
 //! - `connect` is every other device, like your phone. It asks Spotify's web API
 //!   with the account that is linked to Discord.
+//! - `presence` is the song in your Discord status. It says when to ask Spotify
+//!   again, and steps in if Discord doesn't give us access to the account.
 
 mod connect;
+mod covers;
 mod login;
 mod playback;
+mod presence;
 #[cfg_attr(not(target_os = "windows"), path = "stub.rs")]
 mod windows;
 
@@ -17,6 +21,7 @@ use std::time::{
 };
 
 use connect::Connect;
+pub(super) use presence::on_event;
 pub(super) use windows::open_spotify;
 use windows::Windows;
 
@@ -52,6 +57,8 @@ pub(super) struct Source {
    windows:      Option<Windows>,
    reconnect_at: u64,
    connect:      Connect,
+   /// The last status we have seen, see `presence`.
+   status:       u64,
    /// Clicks go to where the song came from.
    shown:        Shown,
 }
@@ -62,6 +69,7 @@ impl Source {
          windows:      None,
          reconnect_at: 0,
          connect:      Connect::new(),
+         status:       0,
          shown:        Shown::ThisPc,
       }
    }
@@ -73,10 +81,27 @@ impl Source {
          self.shown = Shown::ThisPc;
          return local;
       }
-      let remote = self.connect.poll(now_ms());
+      let remote = self.poll_remote(local.as_ref());
       let (shown, song) = choose(local, remote);
       self.shown = shown;
       song
+   }
+
+   fn poll_remote(&mut self, local: Option<&Song>) -> Option<RemoteSong> {
+      let time = now_ms();
+      let status = presence::current();
+      if self.status != status.revision {
+         self.status = status.revision;
+         self.connect.poll_now(time);
+      }
+      let song = self.connect.poll(time);
+      if song.is_some() || self.connect.has_access() {
+         return song;
+      }
+      let mut song = self.connect.with_cover(status.playback?, time);
+      // The status doesn't say which device it is.
+      song.is_this_pc = local.is_some_and(|local| local.title == song.song.title);
+      Some(song)
    }
 
    fn poll_windows(&mut self) -> Option<Song> {

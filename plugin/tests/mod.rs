@@ -40,6 +40,7 @@ fn song() -> Song {
       shuffle:     Some(false),
       repeat:      Some(Repeat::Off),
       can_seek:    true,
+      can_control: true,
    }
 }
 

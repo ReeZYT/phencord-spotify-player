@@ -50,6 +50,7 @@ pub(super) fn parse(answer: &Value, at: u64) -> Option<Playback> {
       repeat: repeat(&answer["repeat_state"])
          .filter(|_| is_allowed("toggling_repeat_context") && is_allowed("toggling_repeat_track")),
       can_seek: is_allowed("seeking"),
+      can_control: true,
    };
    let device = &answer["device"];
    Some(Playback {
@@ -135,6 +136,7 @@ pub(super) mod tests {
          shuffle:     Some(true),
          repeat:      Some(Repeat::All),
          can_seek:    true,
+         can_control: true,
       });
       assert_eq!((playback.cover_url, playback.computer), (None, None));
    }

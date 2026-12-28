@@ -147,6 +147,18 @@ fn hides_what_spotify_does_not_support() {
 }
 
 #[test]
+fn hides_buttons_that_would_do_nothing() {
+   let song = Song {
+      can_control: false,
+      can_seek: false,
+      ..song()
+   };
+   let now = playing(song);
+   assert_eq!(click_keys(&view::player(&now, T, OPEN)), [view::OPEN, view::FOLD]);
+   assert_eq!(click_keys(&view::player(&now, T, FOLDED)), [view::OPEN, view::FOLD]);
+}
+
+#[test]
 fn icons_show_what_is_on() {
    let off = icons(&playing(song()));
    assert_eq!([off[0].0, off[2].0, off[4].0], [Glyph::Shuffle, Glyph::Pause, Glyph::Repeat]);

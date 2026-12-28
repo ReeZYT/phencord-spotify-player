@@ -42,7 +42,7 @@ If Phencord changes something the player needs, the build fails and you just sta
 
 If Spotify is playing on your PC, the player reads the same media session Windows uses for its volume flyout. That's instant and never leaves your PC.
 
-For everything else it uses the Spotify account you linked in Discord (User Settings > Connections), like Vencord does. Discord hands out a token for it, the player keeps that in memory only and sends it to nobody but Spotify. It asks every 5 to 20 seconds, so it can take a moment until a song from your phone shows up. The buttons need Spotify Premium there, that's a limit of Spotify.
+For everything else it uses the Spotify account you linked in Discord (User Settings > Connections), like Vencord does. Discord hands out a token for it, the player keeps that in memory only and sends it to nobody but Spotify. Discord tells the player right away when the song on your phone changes. The buttons need Spotify Premium there, that's a limit of Spotify.
 
 You can turn this off with the **Other devices** setting.
 

@@ -93,6 +93,16 @@ fn clicks_go_to_the_other_device() {
 }
 
 #[test]
+fn asks_again_when_discord_says_so() {
+   let (mut connect, requests) = server(vec![empty("204 No Content"), ok(), ok()]);
+   assert!(connect.poll(T).is_none());
+   connect.poll_now(T + 2_000);
+   assert!(connect.poll(T + 2_000).is_some());
+   assert!(connect.poll(T + 3_000).is_some());
+   assert_eq!(requests.join().unwrap().len(), 3);
+}
+
+#[test]
 fn a_refused_click_changes_nothing() {
    let refused = r#"{"error":{"status":403,"reason":"PREMIUM_REQUIRED"}}"#;
    let (mut connect, requests) = server(vec![ok(), ("403 Forbidden", refused.to_owned())]);
@@ -119,6 +129,7 @@ fn waits_as_long_as_spotify_says() {
    connect.poll(T);
    assert!(connect.poll(T + 5_000).is_some());
    assert!(connect.poll(T + 124_000).is_some(), "still the old answer");
+   connect.poll_now(T + 124_000);
    assert_eq!(connect.next_poll, T + 125_000);
    requests.join().unwrap();
 }

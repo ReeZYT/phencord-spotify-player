@@ -20,7 +20,10 @@ use std::sync::atomic::{
    Ordering,
 };
 
-use serde_json::json;
+use serde_json::{
+   Value,
+   json,
+};
 use worker::Command;
 
 use super::api::{
@@ -55,7 +58,7 @@ pub const SPEC: PluginSpec = PluginSpec {
    requires_restart: false,
    default_enabled:  false,
    dependencies:     &[],
-   capabilities:     HookCaps(HookCaps::UI.0 | HookCaps::LOCAL_STORE.0),
+   capabilities:     HookCaps(HookCaps::UI.0 | HookCaps::LOCAL_STORE.0 | HookCaps::GATEWAY.0),
    settings:         &[
       SettingDef {
          key:              OTHER_DEVICES,
@@ -104,6 +107,13 @@ impl NativePlugin for SpotifyPlayer {
 
    fn on_settings_changed(&self, ctx: &PluginContext<'_>) {
       worker::set_other_devices(ctx.bool(OTHER_DEVICES));
+   }
+
+   /// Everything that happens in Discord, also when your own status changes.
+   fn on_gateway_event(&self, event: &str, data: &Value, _ctx: &PluginContext<'_>) {
+      if source::on_event(event, data) {
+         worker::hurry();
+      }
    }
 
    fn ui_targets(&self) -> &'static [UiTarget] {

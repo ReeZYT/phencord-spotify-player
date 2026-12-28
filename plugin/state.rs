@@ -48,6 +48,8 @@ pub(super) struct Song {
    pub(super) shuffle:     Option<bool>,
    pub(super) repeat:      Option<Repeat>,
    pub(super) can_seek:    bool,
+   /// Whether the buttons do anything.
+   pub(super) can_control: bool,
 }
 
 impl Song {

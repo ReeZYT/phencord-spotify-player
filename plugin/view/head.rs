@@ -46,7 +46,7 @@ const SMALL_TITLE_WIDTH: f32 = 208.0;
 pub(super) fn head(now: &NowPlaying, looks: Looks) -> Ui {
    let side = if looks.folded { SMALL_COVER } else { COVER };
    let mut parts = vec![cover(now, side), words(now, looks)];
-   if looks.folded {
+   if looks.folded && now.song().can_control {
       parts.push(buttons::toggle(now));
    }
    parts.push(fold_arrow(looks.folded));

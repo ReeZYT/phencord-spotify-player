@@ -127,6 +127,7 @@ impl Windows {
             }
          }),
          can_seek: can.IsPlaybackPositionEnabled()?,
+         can_control: true,
       }))
    }
 
