@@ -30,12 +30,14 @@ use crate::plugins::api::{
 };
 
 const OPEN: Looks = Looks {
-   album:  true,
-   folded: false,
+   album:       true,
+   folded:      false,
+   lyrics_rows: 3,
 };
 const FOLDED: Looks = Looks {
-   album:  true,
-   folded: true,
+   album:       true,
+   folded:      true,
+   lyrics_rows: 3,
 };
 
 fn part(ui: &Ui) -> Option<&Part> {
@@ -143,6 +145,34 @@ fn shows_the_lyrics_only_when_unfolded() {
 }
 
 #[test]
+fn shows_as_many_lines_as_you_want() {
+   let long = "I still remember the night we missed the very last train home";
+   let lrc = format!("[01:20.00]One\n[01:28.00]Two\n[01:30.00]\n[01:32.00]{long}\n[01:36.00]Four");
+   let now = playing(Song {
+      lyrics: Some(Arc::new(from_lrc(&lrc))),
+      ..song()
+   });
+   let lines = |lyrics_rows| {
+      let ui = view::player(&now, T, Looks {
+         lyrics_rows,
+         ..OPEN
+      });
+      let texts = texts(&ui);
+      texts[3..texts.len() - 2]
+         .iter()
+         .map(|text| (*text).to_owned())
+         .collect::<Vec<_>>()
+   };
+   assert_eq!(lines(1), ["One"]);
+   assert_eq!(lines(2), ["One", "Two"]);
+   assert!(lines(3)[2].ends_with('…'));
+   // The long line needs two rows.
+   assert_eq!(lines(4).concat(), format!("OneTwo{long}"));
+   assert_eq!(lines(10).len(), 5);
+   assert_eq!(lines(10)[4], "Four");
+}
+
+#[test]
 fn the_current_word_is_green() {
    let now = playing(Song {
       // Half a second for each word, the next line is too far away to matter.
@@ -210,14 +240,24 @@ fn hides_buttons_that_would_do_nothing() {
       ..song()
    };
    let now = playing(song);
-   assert_eq!(click_keys(&view::player(&now, T, OPEN)), [view::OPEN, view::FOLD]);
-   assert_eq!(click_keys(&view::player(&now, T, FOLDED)), [view::OPEN, view::FOLD]);
+   assert_eq!(click_keys(&view::player(&now, T, OPEN)), [
+      view::OPEN,
+      view::FOLD
+   ]);
+   assert_eq!(click_keys(&view::player(&now, T, FOLDED)), [
+      view::OPEN,
+      view::FOLD
+   ]);
 }
 
 #[test]
 fn icons_show_what_is_on() {
    let off = icons(&playing(song()));
-   assert_eq!([off[0].0, off[2].0, off[4].0], [Glyph::Shuffle, Glyph::Pause, Glyph::Repeat]);
+   assert_eq!([off[0].0, off[2].0, off[4].0], [
+      Glyph::Shuffle,
+      Glyph::Pause,
+      Glyph::Repeat
+   ]);
 
    let on = icons(&playing(Song {
       shuffle: Some(true),
@@ -225,7 +265,11 @@ fn icons_show_what_is_on() {
       is_playing: false,
       ..song()
    }));
-   assert_eq!([on[0].0, on[2].0, on[4].0], [Glyph::Shuffle, Glyph::Play, Glyph::RepeatOne]);
+   assert_eq!([on[0].0, on[2].0, on[4].0], [
+      Glyph::Shuffle,
+      Glyph::Play,
+      Glyph::RepeatOne
+   ]);
 
    let (gray, green) = (off[0].1, on[0].1);
    assert_ne!(gray, green);

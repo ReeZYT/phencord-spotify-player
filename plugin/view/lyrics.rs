@@ -1,4 +1,4 @@
-//! The line that is sung right now and the one after it. The current word is
+//! The line that is sung right now and the ones after it. The current word is
 //! green.
 
 use phencord_themes::{
@@ -28,9 +28,6 @@ use crate::plugins::api::{
    UiColor,
 };
 
-/// Always the same number of rows, so the player doesn't change its height in
-/// the middle of a song.
-const ROWS: usize = 3;
 /// A long line continues in a second row.
 const MAX_ROWS_PER_LINE: usize = 2;
 const ROW: f32 = 18.0;
@@ -38,34 +35,40 @@ const FONT: f32 = 14.0;
 /// Width of the player when Discord's sidebar has its default width.
 const WIDTH: f32 = 312.0;
 const MARGIN_TOP: f32 = 8.0;
-/// Everything in this file together.
-pub(super) const HEIGHT: f32 = MARGIN_TOP + ROWS as f32 * ROW;
-
 /// About as wide as a space in Discord's font.
 const SPACE: f32 = 3.5;
 
 /// Stands for the parts without singing.
 const MUSIC: &str = "♪";
 
+/// Everything in this file together. It only depends on the setting, so the
+/// player doesn't change its height in the middle of a song.
+pub(super) fn height(max_rows: usize) -> f32 {
+   MARGIN_TOP + max_rows as f32 * ROW
+}
+
 /// `None` if there are no lyrics for this song.
-pub(super) fn lyrics(now: &NowPlaying, time: u64) -> Option<Ui> {
+pub(super) fn lyrics(now: &NowPlaying, time: u64, max_rows: usize) -> Option<Ui> {
    let position = now.position(time);
-   let (current, next) = now.song().lyrics.as_ref()?.at(position);
+   let lyrics = now.song().lyrics.as_ref()?;
+   let current = lyrics.current(position);
    let mut rows = if current.is_empty() {
       vec![line(MUSIC.to_owned(), FONT, ROW, 600.0, UiColor::Strong)]
    } else {
-      current_line(current, position)
+      current_line(current, position, max_rows)
    };
-   let left = (ROWS - rows.len()).min(MAX_ROWS_PER_LINE);
-   rows.extend(
-      wrap(next, left)
-         .into_iter()
-         .map(|row| line(row.concat(), FONT, ROW, 400.0, UiColor::Muted)),
-   );
+   for words in lyrics.following(position) {
+      let left = max_rows - rows.len();
+      if left == 0 {
+         break;
+      }
+      let new_rows = wrap(words, left).into_iter();
+      rows.extend(new_rows.map(|row| line(row.concat(), FONT, ROW, 400.0, UiColor::Muted)));
+   }
    let look = ElementStyle {
       flex_direction: Some(FlexDir::Column),
       width: FULL,
-      height: px(ROWS as f32 * ROW),
+      height: px(max_rows as f32 * ROW),
       margin: edges(MARGIN_TOP, 0.0, 0.0, 0.0),
       flex_shrink: Some(0.0),
       ..ElementStyle::default()
@@ -75,12 +78,12 @@ pub(super) fn lyrics(now: &NowPlaying, time: u64) -> Option<Ui> {
 
 fn wrap(words: &[Word], max_rows: usize) -> Vec<Vec<String>> {
    let words = words.iter().map(|word| word.text.as_str());
-   text::wrap(words, FONT, WIDTH, max_rows)
+   text::wrap(words, FONT, WIDTH, max_rows.min(MAX_ROWS_PER_LINE))
 }
 
 /// Every word is an element of its own, so nothing moves when the colors
 /// change.
-fn current_line(words: &[Word], position: u64) -> Vec<Ui> {
+fn current_line(words: &[Word], position: u64, max_rows: usize) -> Vec<Ui> {
    let started = words.iter().filter(|word| word.at <= position).count();
    let color_of = |index: usize| {
       if index >= started {
@@ -110,10 +113,7 @@ fn current_line(words: &[Word], position: u64) -> Vec<Ui> {
       };
       boxed(panel(look, words))
    };
-   wrap(words, MAX_ROWS_PER_LINE)
-      .into_iter()
-      .map(&mut row_of)
-      .collect()
+   wrap(words, max_rows).into_iter().map(&mut row_of).collect()
 }
 
 fn word(text: &str, color: UiColor) -> Ui {

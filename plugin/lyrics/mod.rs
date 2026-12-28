@@ -46,17 +46,24 @@ impl Lyrics {
       has_words.then_some(Self { lines })
    }
 
-   /// The line at this position and the one after it. Both are empty if there
-   /// is none.
-   pub(super) fn at(&self, position: u64) -> (&[Word], &[Word]) {
-      let next = self.next_line(position);
-      let words = |index: usize| self.lines.get(index).map_or(&[][..], |line| &line.words);
-      (next.checked_sub(1).map_or(&[], words), words(next))
+   /// The line at this position, empty while nobody sings.
+   pub(super) fn current(&self, position: u64) -> &[Word] {
+      let (started, _) = self.lines.split_at(self.next_line(position));
+      started.last().map_or(&[], |line| &line.words)
+   }
+
+   /// All lines with words that come after this position.
+   pub(super) fn following(&self, position: u64) -> impl Iterator<Item = &[Word]> {
+      let (_, following) = self.lines.split_at(self.next_line(position));
+      following
+         .iter()
+         .map(|line| line.words.as_slice())
+         .filter(|words| !words.is_empty())
    }
 
    /// When the next word or line starts.
    pub(super) fn next_change(&self, position: u64) -> Option<u64> {
-      let next_word = self.at(position).0.iter().map(|word| word.at);
+      let next_word = self.current(position).iter().map(|word| word.at);
       let next_line = self.lines.get(self.next_line(position)).map(|line| line.at);
       next_word.chain(next_line).filter(|&at| at > position).min()
    }
@@ -82,13 +89,13 @@ pub(super) mod tests {
    fn follows_the_song() {
       let lyrics = from_lrc("[00:10.50]One\n[00:12.00]\n[01:02.25]Two");
       let at = |position| {
-         let (current, next) = lyrics.at(position);
-         (text(current), text(next))
+         let following: Vec<String> = lyrics.following(position).map(text).collect();
+         (text(lyrics.current(position)), following.join(", "))
       };
       let pair = |a: &str, b: &str| (a.to_owned(), b.to_owned());
-      assert_eq!(at(0), pair("", "One"));
-      assert_eq!(at(10_499), pair("", "One"));
-      assert_eq!(at(10_500), pair("One", ""));
+      assert_eq!(at(0), pair("", "One, Two"));
+      assert_eq!(at(10_499), pair("", "One, Two"));
+      assert_eq!(at(10_500), pair("One", "Two"));
       assert_eq!(at(12_000), pair("", "Two"));
       assert_eq!(at(999_999), pair("Two", ""));
    }

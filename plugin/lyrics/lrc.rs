@@ -57,7 +57,7 @@ mod tests {
    #[test]
    fn repeats_lines_with_several_times() {
       let lyrics = parse("[ar:Me]\n[00:01.00][00:03.00] Again\n[00:02.00][softly] Once").unwrap();
-      let current = |position| text(lyrics.at(position).0);
+      let current = |position| text(lyrics.current(position));
       assert_eq!([current(999), current(1_000)], ["", "Again"]);
       assert_eq!([current(2_000), current(3_000)], ["[softly] Once", "Again"]);
    }

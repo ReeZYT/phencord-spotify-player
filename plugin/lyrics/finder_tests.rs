@@ -49,14 +49,14 @@ fn searches_in_the_background() {
       }
       std::thread::sleep(Duration::from_millis(10));
    }
-   assert_eq!(text(finder.shown.expect("lyrics").at(1_000).0), "Hello");
+   assert_eq!(text(finder.shown.expect("lyrics").current(1_000)), "Hello");
 }
 
 #[test]
 fn keeps_the_space_while_it_searches() {
    let mut finder = finished();
    assert_eq!(
-      text(finder.get(&song("one"), T + 9_000).unwrap().at(1_000).0),
+      text(finder.get(&song("one"), T + 9_000).unwrap().current(1_000)),
       "Hello"
    );
    // Nothing of the old song is left, but the player stays as high as it was.

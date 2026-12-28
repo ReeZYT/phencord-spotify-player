@@ -68,7 +68,8 @@ Not every song is in there. If there are no lyrics with times, the player looks 
 | Setting | Default | What it does |
 |---|---|---|
 | Other devices | on | shows what plays on your phone and so on |
-| Lyrics | on | shows the line that is sung right now and the next one |
+| Lyrics | on | shows the line that is sung right now and the next ones |
+| Lines of lyrics | 3 | how many lines you see at once, a long one can take up two |
 | Show the album | on | third line below the artist |
 | Hide while paused | off | player disappears until the music plays again |
 

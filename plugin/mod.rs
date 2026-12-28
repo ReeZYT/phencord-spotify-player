@@ -48,6 +48,7 @@ const SHOW_ALBUM: &str = "showAlbum";
 const HIDE_WHEN_PAUSED: &str = "hideWhenPaused";
 const OTHER_DEVICES: &str = "otherDevices";
 const LYRICS: &str = "lyrics";
+const LYRICS_ROWS: &str = "lyricsRows";
 const FOLDED: &str = "folded";
 
 pub const SPEC: PluginSpec = PluginSpec {
@@ -75,6 +76,19 @@ pub const SPEC: PluginSpec = PluginSpec {
          label:            "Lyrics",
          description:      "Shows the line that is sung right now. Sends title, artist, album and length of the song to lrclib.net",
          kind:             SettingKind::Bool { default: true },
+         requires_restart: false,
+      },
+      SettingDef {
+         key:              LYRICS_ROWS,
+         label:            "Lines of lyrics",
+         description:      "How many lines you see at once. A long one can take up two",
+         kind:             SettingKind::Number {
+            default: 3.0,
+            min:     1.0,
+            max:     10.0,
+            step:    1.0,
+            unit:    "",
+         },
          requires_restart: false,
       },
       SettingDef {
@@ -143,8 +157,9 @@ impl NativePlugin for SpotifyPlayer {
          return;
       }
       let looks = view::Looks {
-         album:  ctx.bool(SHOW_ALBUM),
-         folded: IS_FOLDED.load(Ordering::Relaxed),
+         album:       ctx.bool(SHOW_ALBUM),
+         folded:      IS_FOLDED.load(Ordering::Relaxed),
+         lyrics_rows: ctx.usize(LYRICS_ROWS),
       };
       if node.insert(0, &view::spacer(&now, looks)) {
          node.push(&view::pinned(&now, source::now_ms(), looks));

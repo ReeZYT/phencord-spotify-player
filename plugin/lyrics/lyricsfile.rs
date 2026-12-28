@@ -72,7 +72,8 @@ plain: |
    #[test]
    fn reads_the_time_of_every_word() {
       let lyrics = parse(FILE).unwrap();
-      let (current, next) = lyrics.at(1_000);
+      let current = lyrics.current(1_000);
+      let next = lyrics.following(1_000).next().unwrap();
       assert_eq!(current.iter().map(|word| word.at).collect::<Vec<_>>(), [
          1_100, 2_200
       ]);

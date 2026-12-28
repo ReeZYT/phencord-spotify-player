@@ -93,7 +93,7 @@ fn unavailable() -> (&'static str, Value) {
 
 /// The entry that was taken.
 fn id(answer: Answer) -> String {
-   text(answer.unwrap().expect("lyrics").at(1_000).0)
+   text(answer.unwrap().expect("lyrics").current(1_000))
 }
 
 #[test]

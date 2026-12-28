@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! head     cover | title, artist, album | fold arrow
-//! lyrics   the current line and the next one
+//! lyrics   the current line and the next ones
 //! bar      ------o---------------------
 //! times    1:26                    3:42
 //! buttons     shuffle  <<  ||  >>  repeat
@@ -64,15 +64,17 @@ const DIVIDER: f32 = 1.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Looks {
-   pub(super) album:  bool,
-   pub(super) folded: bool,
+   pub(super) album:       bool,
+   pub(super) folded:      bool,
+   /// At least 1.
+   pub(super) lyrics_rows: usize,
 }
 
 /// `time` is now in ms since 1970, it decides how far the bar is.
 pub(super) fn player(now: &NowPlaying, time: u64, looks: Looks) -> Ui {
    let mut parts = vec![head::head(now, looks)];
    if !looks.folded {
-      parts.extend(lyrics::lyrics(now, time));
+      parts.extend(lyrics::lyrics(now, time, looks.lyrics_rows));
       if now.song().duration_ms > 0 {
          parts.push(bar(now, time));
          parts.push(times(now, time));
@@ -109,7 +111,7 @@ pub(super) fn spacer(now: &NowPlaying, looks: Looks) -> Ui {
       (head::SMALL_COVER, 0.0)
    } else {
       let song = now.song();
-      let lyrics = if song.lyrics.is_some() { lyrics::HEIGHT } else { 0.0 };
+      let lyrics = if song.lyrics.is_some() { lyrics::height(looks.lyrics_rows) } else { 0.0 };
       let bar = if song.duration_ms > 0 { bar::HEIGHT } else { 0.0 };
       let (margin, buttons) = if song.can_control {
          (buttons::MARGIN_TOP, buttons::BUTTON)
