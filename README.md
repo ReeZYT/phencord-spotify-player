@@ -49,9 +49,11 @@ You can turn this off with the **Other devices** setting.
 
 ## Where the lyrics come from
 
-From [LRCLIB](https://lrclib.net), a free database that needs no account. Spotify doesn't let other apps use its own lyrics. The player sends LRCLIB the title, artist and length of the song and nothing else. If you don't want that, turn off the **Lyrics** setting.
+From [LRCLIB](https://lrclib.net), a free database that needs no account. Spotify doesn't let other apps use its own lyrics. The player sends LRCLIB the title, artist, album and length of the song and nothing else. If you don't want that, turn off the **Lyrics** setting.
 
 Most lyrics there only have a time for each line. For those the player guesses when each word is sung, so the green word can be a bit off. If someone added a time for every word, it uses that.
+
+There are often many entries for one song, and some are made for a recording that starts a bit earlier or later. The player takes the times that most entries agree on.
 
 Not every song is in there. If there are no lyrics with times, the player looks like it always did. You can add missing ones to LRCLIB yourself.
 

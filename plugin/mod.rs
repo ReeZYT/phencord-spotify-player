@@ -73,7 +73,7 @@ pub const SPEC: PluginSpec = PluginSpec {
       SettingDef {
          key:              LYRICS,
          label:            "Lyrics",
-         description:      "Shows the line that is sung right now. Sends title, artist and length of the song to lrclib.net",
+         description:      "Shows the line that is sung right now. Sends title, artist, album and length of the song to lrclib.net",
          kind:             SettingKind::Bool { default: true },
          requires_restart: false,
       },

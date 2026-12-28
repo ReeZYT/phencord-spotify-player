@@ -122,6 +122,7 @@ fn track_of(song: &Song) -> Option<Track> {
       Track {
          title:   song.title.clone(),
          artist:  song.artist.clone(),
+         album:   song.album.clone(),
          seconds: (song.duration_ms + 500) / 1_000,
       }
    })

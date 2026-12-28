@@ -13,6 +13,10 @@ use serde_json::Value;
 
 use super::{
    Lyrics,
+   choice::{
+      self,
+      Entry,
+   },
    lrc,
    lyricsfile,
 };
@@ -22,13 +26,28 @@ const USER_AGENT: &str = "spotify-lyrics-plugin/1.0";
 const TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_ANSWER_BYTES: u64 = 4 * 1024 * 1024;
 const RETRY_MS: u64 = 30_000;
-/// Other versions of a song have other times, so the length has to match.
-const MAX_DIFFERENCE_SECONDS: f64 = 2.0;
+/// The same recording can have a longer or shorter ending. With more than this
+/// it's most likely another one.
+const MAX_DIFFERENCE_SECONDS: f64 = 8.0;
+
+// What additions to a title mean, see `plain_title`.
+const SAME_RECORDING: [&str; 8] = [
+   "feat", "ft.", "with ", "from ", "remaster", "edition", "version", "edit",
+];
+const OTHER_RECORDING: [&str; 6] = [
+   "live",
+   "acoustic",
+   "remix",
+   "instrumental",
+   "demo",
+   "sped up",
+];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Track {
    pub(super) title:   String,
    pub(super) artist:  String,
+   pub(super) album:   String,
    pub(super) seconds: u64,
 }
 
@@ -60,29 +79,66 @@ fn find_at(api: &str, track: &Track) -> Answer {
    if exact["instrumental"] == true {
       return Ok(None);
    }
-   if let Some(lyrics) = with_words(&exact) {
-      return Ok(Some(lyrics));
+
+   // That's only one entry and it can be for another recording, so compare it
+   // with others.
+   let search = || {
+      agent
+         .get(&format!("{api}/search"))
+         .query("track_name", plain_title(&track.title))
+         .query("artist_name", first_artist(&track.artist))
+   };
+   let mut searches = vec![search()];
+   if !track.album.is_empty() {
+      // There are at most 20 results, so the right album may be missing.
+      searches.push(search().query("album_name", plain_title(&track.album)));
+   }
+   let mut found = vec![exact];
+   let mut problem = None;
+   for search in searches {
+      match send(search) {
+         Ok(entries) => add_new(&mut found, entries, &track.title),
+         Err(failed) => problem = Some(failed),
+      }
    }
 
-   // Someone else may have added a version with a time for every word, or it's
-   // only there under a slightly different name.
-   let similar = agent
-      .get(&format!("{api}/search"))
-      .query("track_name", plain_title(&track.title))
-      .query("artist_name", first_artist(&track.artist));
-   let lyrics = with_lines(&exact);
-   match send(similar) {
-      Ok(entries) => {
-         let entries = same_length(&entries.unwrap_or_default(), track.seconds);
-         Ok(entries
-            .iter()
-            .find_map(with_words)
-            .or(lyrics)
-            .or_else(|| entries.iter().find_map(with_lines)))
-      },
-      Err(_) if lyrics.is_some() => Ok(lyrics),
-      Err(failed) => Err(failed),
+   let entries = found
+      .iter()
+      .filter_map(|entry| read(entry, track.seconds))
+      .collect();
+   match (choice::best(entries), problem) {
+      (None, Some(failed)) => Err(failed),
+      (lyrics, _) => Ok(lyrics),
    }
+}
+
+/// Adds the entries for this song that we don't have yet.
+fn add_new(found: &mut Vec<Value>, entries: Option<Value>, title: &str) {
+   let title_of = |title: &str| choice::letters_of(plain_title(title));
+   let wanted = title_of(title);
+   for entry in entries.iter().filter_map(Value::as_array).flatten() {
+      let is_new = found.iter().all(|other| other["id"] != entry["id"]);
+      if is_new && entry["trackName"].as_str().map(title_of).as_ref() == Some(&wanted) {
+         found.push(entry.clone());
+      }
+   }
+}
+
+/// `None` if there are no times in it, or if the song has another length.
+fn read(entry: &Value, seconds: u64) -> Option<Entry> {
+   let difference = (entry["duration"].as_f64()? - seconds as f64).abs();
+   if difference > MAX_DIFFERENCE_SECONDS {
+      return None;
+   }
+   let with_words = entry["lyricsfile"]
+      .as_str()
+      .filter(|_| entry["hasWordSync"] == true)
+      .and_then(lyricsfile::parse);
+   Some(Entry {
+      difference,
+      has_words: with_words.is_some(),
+      lyrics: with_words.or_else(|| lrc::parse(entry["syncedLyrics"].as_str()?))?,
+   })
 }
 
 /// `None` if LRCLIB doesn't know the song.
@@ -104,41 +160,22 @@ fn send(request: ureq::Request) -> Result<Option<Value>, Failed> {
    }
 }
 
-/// Lyrics with a time for every word, only a few songs have them.
-fn with_words(entry: &Value) -> Option<Lyrics> {
-   let file = entry["lyricsfile"]
-      .as_str()
-      .filter(|_| entry["hasWordSync"] == true)?;
-   lyricsfile::parse(file)
-}
-
-/// Lyrics with a time for every line.
-fn with_lines(entry: &Value) -> Option<Lyrics> {
-   lrc::parse(entry["syncedLyrics"].as_str()?)
-}
-
-/// The entries that are as long as our song, the closest one first.
-fn same_length(entries: &Value, seconds: u64) -> Vec<Value> {
-   let difference = |entry: &Value| {
-      let duration = entry["duration"].as_f64().unwrap_or(f64::INFINITY);
-      (duration - seconds as f64).abs()
-   };
-   let mut entries = entries.as_array().cloned().unwrap_or_default();
-   entries.retain(|entry| difference(entry) <= MAX_DIFFERENCE_SECONDS);
-   entries.sort_by(|a, b| difference(a).total_cmp(&difference(b)));
-   entries
-}
-
-/// Without additions like `(feat. Somebody)` or ` - Remastered 2011`.
+/// Without additions like `(feat. Somebody)` or ` - Remastered 2011`. Others
+/// stay, a live version for example has other times.
 fn plain_title(title: &str) -> &str {
-   let end = [" (", " [", " - "]
+   let additions = [" (", " [", " - "]
       .iter()
-      .filter_map(|addition| title.find(addition))
-      .min()
-      .unwrap_or(title.len());
-   match title[..end].trim() {
-      "" => title,
-      plain => plain,
+      .filter_map(|start| title.find(start));
+   let Some(end) = additions.min().filter(|&end| end > 0) else {
+      return title;
+   };
+   let addition = title[end..].to_lowercase();
+   let is_same_recording = SAME_RECORDING.iter().any(|word| addition.contains(word))
+      && !OTHER_RECORDING.iter().any(|word| addition.contains(word));
+   if is_same_recording {
+      &title[..end]
+   } else {
+      title
    }
 }
 

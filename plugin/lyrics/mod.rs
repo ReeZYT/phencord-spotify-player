@@ -2,9 +2,11 @@
 //!
 //! - `finder` gets them in the background, once per song
 //! - `lrclib` is where they come from
+//! - `choice` picks the best ones if there are several
 //! - `lrc` and `lyricsfile` read the two formats that are used there
 //! - `words` splits lines into words and guesses when each one is sung
 
+mod choice;
 mod finder;
 mod lrc;
 mod lrclib;
