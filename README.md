@@ -2,11 +2,11 @@
 
 A Vencord-style Spotify player for Discord Phoenix. It sits right above your name and runs as a plugin for [Phencord](https://github.com/aerosstube/phencord).
 
-![The player, open and folded](docs/screenshot.png)
+![The player, open and folded](docs/player.png)
 
 Phencord already has SpotifyControls, but that's only three buttons in the settings and it never shows what's playing. I wanted the player I had in Vencord back.
 
-<img src="docs/discord.png" width="620" alt="The whole Discord window with the player in the bottom left corner">
+<img src="docs/window.png" width="620" alt="The whole Discord window with the player in the bottom left corner">
 
 ## Features
 
