@@ -59,7 +59,7 @@ The key belongs to your account, so don't share it. It's saved in Phencord's `co
 
 The button with the two arrows next to the fold arrow opens the big player.
 
-![The big player with the playlists, the songs of one and the song that plays](docs/big-player.png)
+![The big player with the playlists, the songs of one and the song that plays](docs/playlists.png)
 
 With **Play without the Spotify app** the music comes from Discord, otherwise from the device you used last. Playing needs Spotify Premium.
 
