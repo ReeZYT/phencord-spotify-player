@@ -186,14 +186,18 @@ fn opens_and_closes() {
    click(view::EXPAND);
    assert!(overlay::is_big());
    let ui = overlay::window().expect("it's open");
-   // The field is ready for typing.
-   assert!(texts(&ui).iter().any(|text| text.starts_with("|Search")));
+   assert!(!overlay::is_typing(), "the search waits for a click, so Space and M work right away");
+   assert!(texts(&ui).iter().any(|text| text.starts_with("Search")));
+   click(view::FOCUS);
+   assert!(texts(&overlay::window().unwrap()).iter().any(|text| text.starts_with("|Search")));
 
    click(view::CLOSE);
    assert!(!overlay::is_big() && overlay::is_big_visible(), "it should fade out");
    fade::finish();
    assert!(!overlay::is_big_visible() && overlay::window().is_none());
    click(view::EXPAND);
+   assert!(!overlay::is_typing(), "also when it was open before");
+   click(view::FOCUS);
    const TAB: usize = 0x09;
    const ESCAPE: usize = 0x1B;
    assert!(!on_key(ESCAPE, false, false), "the text field takes it first");

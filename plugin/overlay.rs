@@ -194,8 +194,6 @@ pub(super) fn on_action(action: UiAction) -> bool {
       view::EXPAND => {
          library::set_open(true);
          fade::start(true);
-         // So you can start typing right away.
-         focus();
       },
       view::CLOSE => close_big(),
       view::FOCUS => focus(),
