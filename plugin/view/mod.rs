@@ -1,20 +1,23 @@
-//! Layout of the player.
+//! Layout of the player, the big one is in `big`.
 //!
 //! ```text
 //! head     cover | title, artist, album | fold arrow
 //! lyrics   the current line and the next ones
 //! bar      ------o---------------------
 //! times    1:26                    3:42
-//! buttons     shuffle  <<  ||  >>  repeat   volume
+//! buttons  move  shuffle  <<  ||  >>  repeat  volume
 //! ```
 //!
-//! Folded it's only the head, with a play button in it.
+//! If nothing is playing it's only the head and a play button. Folded it's only
+//! the head, with a play button in it.
 
 mod bar;
+mod big;
 mod buttons;
 mod head;
 mod lyrics;
 mod style;
+mod tokens;
 mod volume;
 
 use bar::{
@@ -23,6 +26,12 @@ use bar::{
 };
 #[cfg(test)] pub(super) use bar::PARTS;
 pub(super) use bar::position_of;
+pub(super) use big::{
+   Scene,
+   Typing,
+   big,
+   room_for,
+};
 use phencord_themes::{
    EdgeLengths,
    ElementStyle,
@@ -63,6 +72,55 @@ pub(super) const VOLUME: u32 = 9;
 pub(super) const MUTE: u32 = 10;
 /// Its argument is 1 while the mouse is on the volume and 0 afterwards.
 pub(super) const VOLUME_HOVER: u32 = 11;
+/// Moves the music from another device to this PC.
+pub(super) const MOVE: u32 = 12;
+// The big player. The argument is always the position in what is shown.
+pub(super) const EXPAND: u32 = 13;
+pub(super) const CLOSE: u32 = 14;
+/// Click into the search field.
+pub(super) const FOCUS: u32 = 15;
+pub(super) const OPEN_LIST: u32 = 16;
+pub(super) const OPEN_FOUND: u32 = 17;
+pub(super) const PLAY_TRACK: u32 = 18;
+pub(super) const PLAY_ALL: u32 = 19;
+pub(super) const MORE: u32 = 20;
+/// Empties the search field.
+pub(super) const CLEAR: u32 = 21;
+/// Plays an album or playlist from the search results.
+pub(super) const PLAY_FOUND: u32 = 22;
+pub(super) const SIGN_IN: u32 = 23;
+/// Opens the picker for a song.
+pub(super) const ADD: u32 = 24;
+/// The same for the song at the bottom.
+pub(super) const ADD_PLAYING: u32 = 25;
+// The picker, see `library::picker`.
+pub(super) const CANCEL: u32 = 26;
+pub(super) const CHECK: u32 = 27;
+pub(super) const SAVE: u32 = 28;
+pub(super) const CREATE: u32 = 29;
+// The menu of a song, for one in the middle, the one that plays, and one of the
+// queue.
+pub(super) const MENU: u32 = 30;
+pub(super) const MENU_PLAYING: u32 = 31;
+pub(super) const MENU_QUEUED: u32 = 32;
+/// Its argument is the position in `library::Choice::ALL`.
+pub(super) const CHOOSE: u32 = 33;
+pub(super) const CLOSE_MENU: u32 = 34;
+/// The heart of the song that plays.
+pub(super) const LIKE: u32 = 35;
+/// What is shown on the left, and which search results.
+pub(super) const OWN_FILTER: u32 = 37;
+pub(super) const FOUND_FILTER: u32 = 38;
+pub(super) const PLAY_QUEUED: u32 = 39;
+/// A line of the lyrics, its argument is when it starts.
+pub(super) const LINE: u32 = 40;
+pub(super) const RETRY: u32 = 41;
+/// The scrollbar of a list, this plus one of the constants in `scroll`.
+pub(super) const SCROLL: u32 = 50;
+/// Opens something on the right, this plus the position in `library::Side::ALL`.
+/// Every button needs a key of its own, or Discord mixes them up.
+pub(super) const SIDE: u32 = 60;
+pub(super) const CLOSE_SIDE: u32 = 64;
 
 const PADDING: f32 = 12.0;
 /// Thin line between the player and the name below it.
@@ -76,13 +134,15 @@ pub(super) struct Looks {
    pub(super) lyrics_rows: usize,
    /// Whether the volume slider is there, otherwise it's only the speaker.
    pub(super) volume_open: bool,
+   /// Whether it's for the big player.
+   pub(super) big:         bool,
 }
 
 /// `time` is now in ms since 1970, it decides how far the bar is.
 pub(super) fn player(now: &NowPlaying, time: u64, looks: Looks) -> Ui {
    let mut parts = vec![head::head(now, looks)];
    if !looks.folded {
-      parts.extend(lyrics::lyrics(now, time, looks.lyrics_rows));
+      parts.extend(lyrics::lyrics(now, time, looks.lyrics_rows, lyrics::WIDTH));
       if now.song().duration_ms > 0 {
          parts.push(bar(now, time));
          parts.push(times(now, time));

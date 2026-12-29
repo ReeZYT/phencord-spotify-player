@@ -99,7 +99,7 @@ fn parse(activity: &Value, time: u64) -> Option<Playback> {
       cover_url: image
          .and_then(|image| image.strip_prefix("spotify:"))
          .map(|id| format!("https://i.scdn.co/image/{id}")),
-      computer: None,
+      device: None,
    })
 }
 

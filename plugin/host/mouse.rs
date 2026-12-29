@@ -1,9 +1,12 @@
-//! Sliders you can drag, and boxes that notice when the mouse is on them.
+//! Sliders you can drag, and boxes that notice when the mouse is on them or tell
+//! where they are.
 //! `hook.sh` adds this as a submodule of Phencord's `ui_tap::listen`, so it can
 //! use the private helpers in there.
 //!
 //! Discord calls these listeners for the whole window, not only while the mouse
 //! is on the element. That's why you can leave the slider while dragging it.
+
+#[path = "place.rs"] mod place;
 
 use std::{
    ffi::c_void,
@@ -18,6 +21,8 @@ use std::{
       PoisonError,
    },
 };
+
+pub(crate) use place::take_pressed;
 
 use super::{
    ListenerVtbl,
@@ -41,7 +46,13 @@ use crate::{
          MouseButton,
          UiAction,
       },
-      spotify_player::parts::Drag,
+      spotify_player::{
+         parts::{
+            Area,
+            Drag,
+            Panel,
+         },
+      },
    },
    ui_tap::alloc,
 };
@@ -52,8 +63,9 @@ use crate::{
 struct Target {
    plugin: usize,
    key:    u32,
-   /// See [`Drag::knob`].
-   knob:   f32,
+   /// See [`Drag::knob`], or the width of an [`Area`].
+   size:   f32,
+   is_vertical: bool,
 }
 
 /// The slider that is held right now, and what we last told the plugin. The
@@ -61,7 +73,6 @@ struct Target {
 static HELD: Mutex<Option<(Target, u64)>> = Mutex::new(None);
 /// The box that the mouse is on.
 static HOVERED: Mutex<Option<Target>> = Mutex::new(None);
-
 /// Arguments of all of Discord's mouse listeners.
 type Listener =
    unsafe extern "C" fn(*const Target, *const c_void, u8, *const c_void, *mut c_void, *mut c_void);
@@ -88,15 +99,20 @@ fn lock<T>(mutex: &'static Mutex<T>) -> MutexGuard<'static, T> {
    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Where the knob has to be so that its middle is at the mouse, 0 to 100.
-fn percent(mouse_x: f32, [left, _, width, height]: [f32; 4], knob: f32) -> u64 {
-   let knob = height * knob;
-   let way = width - knob;
+/// Where the knob has to be so that its middle is at the mouse, see [`Drag`].
+fn position([x, y]: [f32; 2], [left, top, width, height]: [f32; 4], slider: Target) -> u64 {
+   let knob = height * slider.size;
+   let (mouse, length, steps) = if slider.is_vertical {
+      (y - top, height, 10_000.0)
+   } else {
+      (x - left, width, 100.0)
+   };
+   let way = length - knob;
    if way <= 0.0 {
       return 0;
    }
-   let done = (mouse_x - left - knob / 2.0) / way;
-   (done * 100.0).round().clamp(0.0, 100.0) as u64
+   let done = (mouse - knob / 2.0) / way;
+   (done * steps).round().clamp(0.0, steps) as u64
 }
 
 fn is_inside([x, y]: [f32; 2], [left, top, width, height]: [f32; 4]) -> bool {
@@ -130,15 +146,11 @@ unsafe extern "C" fn on_down(
    }
    // SAFETY: Discord passes the live `Box<Target>`, a live `MouseDownEvent` and
    // a live `Hitbox` and `Window`.
-   let (slider, button, percent, is_hovered) = unsafe {
+   let (slider, button, value, is_hovered) = unsafe {
       (
          slider.read(),
          decode_mouse_event(event.cast()).2,
-         percent(
-            position_of(event)[0],
-            hitbox_bounds(hitbox),
-            slider.read().knob,
-         ),
+         position(position_of(event), hitbox_bounds(hitbox), slider.read()),
          is_hitbox_hovered(hitbox, window),
       )
    };
@@ -150,8 +162,8 @@ unsafe extern "C" fn on_down(
       // `App::propagate_event`. Whatever is behind the slider gets no click.
       unsafe { *app.cast::<u8>().add(off) = 0 };
    }
-   *lock(&HELD) = Some((slider, percent));
-   tell_plugin(slider, percent);
+   *lock(&HELD) = Some((slider, value));
+   tell_plugin(slider, value);
 }
 
 unsafe extern "C" fn on_move(
@@ -167,18 +179,14 @@ unsafe extern "C" fn on_move(
    }
    // SAFETY: Discord passes the live `Box<Target>`, a live `MouseMoveEvent` and
    // a live `Hitbox`.
-   let (slider, percent) = unsafe {
+   let (slider, value) = unsafe {
       (
          slider.read(),
-         percent(
-            position_of(event)[0],
-            hitbox_bounds(hitbox),
-            slider.read().knob,
-         ),
+         position(position_of(event), hitbox_bounds(hitbox), slider.read()),
       )
    };
    let mut held = lock(&HELD);
-   if !matches!(*held, Some((which, last)) if which == slider && last != percent) {
+   if !matches!(*held, Some((which, last)) if which.key == slider.key && last != value) {
       return;
    }
    // We never hear about it if the slider was gone when the button went up.
@@ -186,9 +194,9 @@ unsafe extern "C" fn on_move(
       *held = None;
       return;
    }
-   *held = Some((slider, percent));
+   *held = Some((slider, value));
    drop(held);
-   tell_plugin(slider, percent);
+   tell_plugin(slider, value);
 }
 
 unsafe extern "C" fn on_up(
@@ -274,38 +282,44 @@ const fn is_button_down() -> bool {
    true
 }
 
-/// Makes the element a slider and lets it notice the mouse, see [`Drag`] and
-/// `Panel::hover`.
+/// Lets the element notice the mouse, see `drag`, `hover`, `area` and
+/// `tells_place` of [`Panel`].
 ///
 /// # Safety
 /// `inter` must be the live `Interactivity` of a `Div` not yet laid out.
-pub(crate) unsafe fn attach_mouse(
-   inter: *mut u8,
-   plugin: usize,
-   drag: Option<Drag>,
-   hover: Option<u32>,
-) {
+pub(crate) unsafe fn attach_mouse(inter: *mut u8, plugin: usize, panel: &Panel) {
    let Some(syms) = SYMS.get().filter(|syms| syms.hitbox_is_hovered.is_some()) else {
       return;
    };
    let moves = crate::ui_tap::mouse_move_vec_off();
+   let exits = crate::ui_tap::mouse_exit_vec_off();
+   let target = |key, size, is_vertical| {
+      Target {
+         plugin,
+         key,
+         size,
+         is_vertical,
+      }
+   };
    // SAFETY: same requirements as this function, the offsets are from the
    // running Discord.
    unsafe {
-      if let Some(Drag { key, knob }) = drag {
-         let target = Target { plugin, key, knob };
-         attach(inter, syms.mouse_down_vec_off, &DOWN, target);
-         attach(inter, moves, &MOVE, target);
-         attach(inter, syms.mouse_up_vec_off, &UP, target);
+      if let Some(Drag { key, knob, is_vertical }) = panel.drag {
+         let slider = target(key, knob, is_vertical);
+         attach(inter, syms.mouse_down_vec_off, &DOWN, slider);
+         attach(inter, moves, &MOVE, slider);
+         attach(inter, syms.mouse_up_vec_off, &UP, slider);
       }
-      if let Some(key) = hover {
-         let target = Target {
-            plugin,
-            key,
-            knob: 0.0,
-         };
-         attach(inter, moves, &HOVER, target);
-         attach(inter, crate::ui_tap::mouse_exit_vec_off(), &EXIT, target);
+      if let Some(key) = panel.hover {
+         attach(inter, moves, &HOVER, target(key, 0.0, false));
+         attach(inter, exits, &EXIT, target(key, 0.0, false));
+      }
+      if let Some(Area { index, width }) = panel.area {
+         attach(inter, moves, &place::AREA, target(index as u32, width, false));
+         attach(inter, exits, &place::AREA_EXIT, target(index as u32, width, false));
+      }
+      if panel.tells_place {
+         attach(inter, syms.mouse_down_vec_off, &place::PRESS, target(0, 0.0, false));
       }
    }
 }

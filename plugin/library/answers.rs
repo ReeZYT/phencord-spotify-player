@@ -1,0 +1,147 @@
+//! Reads the answers of Spotify's web API.
+//!
+//! Spotify renamed a few things in 2026 but not for every app, that's why some
+//! fields are looked up under two names.
+
+use serde_json::Value;
+
+use super::{
+   super::source::{
+      artists,
+      cover_url,
+      text,
+   },
+   Found,
+   Kind,
+   List,
+   Track,
+   Tracks,
+};
+
+fn items(page: &Value) -> impl Iterator<Item = &Value> {
+   page["items"].as_array().into_iter().flatten()
+}
+
+/// Where the next page starts, `None` if this was the last one.
+pub(super) fn next(page: &Value) -> Option<u64> {
+   page["next"].as_str()?;
+   Some(page["offset"].as_u64()? + page["limit"].as_u64()?)
+}
+
+/// Songs that were played, without the ones that are in there twice in a row.
+pub(super) fn recent(answer: &Value) -> Vec<Track> {
+   let mut tracks: Vec<_> = items(answer).filter_map(|entry| track(&entry["track"])).collect();
+   tracks.dedup();
+   tracks
+}
+
+pub(super) fn upcoming(answer: &Value) -> Vec<Track> {
+   answer["queue"].as_array().into_iter().flatten().filter_map(track).collect()
+}
+
+pub(super) fn playlists(page: &Value) -> Vec<List> {
+   items(page).filter_map(playlist).collect()
+}
+
+pub(super) fn playlist(playlist: &Value) -> Option<List> {
+   Some(List {
+      kind:      Kind::Playlist,
+      id:        text(&playlist["id"])?,
+      name:      text(&playlist["name"])?,
+      by:        text(&playlist["owner"]["display_name"]).unwrap_or_default(),
+      owner:     text(&playlist["owner"]["id"]).unwrap_or_default(),
+      cover_url: cover_url(&playlist["images"]),
+      count:     [&playlist["items"], &playlist["tracks"]].into_iter().find_map(|songs| songs["total"].as_u64()),
+      version:   text(&playlist["snapshot_id"]).unwrap_or_default(),
+   })
+}
+
+pub(super) fn album(album: &Value) -> Option<List> {
+   Some(List {
+      by: artists(&album["artists"]),
+      cover_url: cover_url(&album["images"]),
+      count: album["total_tracks"].as_u64(),
+      ..List::new(Kind::Album, text(&album["id"])?, text(&album["name"])?)
+   })
+}
+
+pub(super) fn artist(artist: &Value) -> Option<List> {
+   Some(List {
+      cover_url: cover_url(&artist["images"]),
+      ..List::new(Kind::Artist, text(&artist["id"])?, text(&artist["name"])?)
+   })
+}
+
+/// Albums, or entries that each have one in them.
+pub(super) fn albums(page: &Value) -> Vec<List> {
+   let read = |entry: &Value| {
+      album(if entry["album"].is_object() { &entry["album"] } else { entry })
+   };
+   items(page).filter_map(read).collect()
+}
+
+pub(super) fn followed(answer: &Value) -> Vec<List> {
+   items(&answer["artists"]).filter_map(artist).collect()
+}
+
+/// Songs of `list`. The ones of an album don't say which album that is.
+pub(super) fn tracks(page: &Value, list: &List) -> Tracks {
+   let read = |entry: &Value| {
+      let wrapped = [&entry["item"], &entry["track"]].into_iter().find(|item| item.is_object());
+      let mut track = track(wrapped.unwrap_or(entry))?;
+      if list.kind == Kind::Album {
+         track.album.clone_from(&list.name);
+         track.cover_url.clone_from(&list.cover_url);
+      }
+      Some(track)
+   };
+   Tracks {
+      items: items(page).filter_map(read).collect(),
+      next: next(page),
+      total: page["total"].as_u64(),
+      ..Tracks::default()
+   }
+}
+
+/// `None` for songs that were removed from Spotify and for files on a PC.
+fn track(item: &Value) -> Option<Track> {
+   let album = &item["album"];
+   let is_podcast = item["type"] == "episode";
+   let uri = text(&item["uri"]).filter(|uri| !uri.starts_with("spotify:local:"))?;
+   Some(Track {
+      saved_as:    text(&item["linked_from"]["uri"]).unwrap_or_else(|| uri.clone()),
+      uri,
+      title:       text(&item["name"]).filter(|title| !title.is_empty())?,
+      artist:      if is_podcast {
+         text(&item["show"]["name"]).unwrap_or_default()
+      } else {
+         artists(&item["artists"])
+      },
+      album:       text(&album["name"]).unwrap_or_default(),
+      album_id:    text(&album["id"]),
+      duration_ms: item["duration_ms"].as_u64().unwrap_or(0),
+      cover_url:   cover_url(if is_podcast { &item["images"] } else { &album["images"] }),
+   })
+}
+
+pub(super) fn found(answer: &Value) -> Found {
+   let artists = items(&answer["artists"]).filter_map(artist);
+   let albums = items(&answer["albums"]).filter_map(album);
+   // Spotify mixes `null` into the playlists sometimes.
+   let playlists = items(&answer["playlists"]).filter_map(playlist);
+   Found {
+      tracks: items(&answer["tracks"]).filter_map(track).collect(),
+      lists:  artists.chain(albums).chain(playlists).collect(),
+   }
+}
+
+pub(super) fn recommendations(answer: &Value) -> Vec<Track> {
+   let tracks = answer["tracks"].as_array().into_iter().flatten();
+   tracks.filter_map(track).collect()
+}
+
+/// The id of the device with this name.
+pub(super) fn device(answer: &Value, name: &str) -> Option<String> {
+   let devices = answer["devices"].as_array()?;
+   text(&devices.iter().find(|device| device["name"] == name)?["id"])
+}

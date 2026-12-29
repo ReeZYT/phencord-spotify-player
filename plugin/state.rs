@@ -10,6 +10,7 @@ use super::lyrics::Lyrics;
 
 /// After a click, ignore what Spotify says about the buttons for this long.
 const CLICK_WINS_MS: u64 = 1_500;
+const NORMAL_SPEED: u32 = 1_000;
 /// For unmuting when we never saw it louder than 0.
 const DEFAULT_VOLUME: u8 = 50;
 
@@ -53,13 +54,30 @@ pub(super) struct Song {
    pub(super) is_playing:  bool,
    pub(super) duration_ms: u64,
    pub(super) position:    Option<Position>,
+   /// How fast the position moves in per mille, `None` if that's normal. It's 0
+   /// while Spotify still has to load something.
+   pub(super) speed:       Option<u32>,
    pub(super) shuffle:     Option<bool>,
+   /// Whether songs that aren't in the playlist are mixed in.
+   pub(super) is_smart:    bool,
    pub(super) repeat:      Option<Repeat>,
    /// Spotify's own volume in percent.
    pub(super) volume:      Option<u8>,
    pub(super) can_seek:    bool,
    /// Whether the buttons do anything.
    pub(super) can_control: bool,
+   /// Not a real song, it only says that nothing is playing.
+   pub(super) is_idle:     bool,
+   /// Plays on another device, but it could also play on this PC.
+   pub(super) can_move:    bool,
+   /// Like `spotify:track:...`, Windows doesn't know it.
+   pub(super) link:        Option<String>,
+   /// Link of the playlist or album that it's played from.
+   pub(super) context:     Option<String>,
+   /// Where it's played, in words.
+   pub(super) device:      Option<String>,
+   /// Only our own player tells us.
+   pub(super) quality:     Option<String>,
 }
 
 impl Song {
@@ -92,6 +110,8 @@ struct Clock {
    /// When it was at `ms`.
    at:          u64,
    is_running:  bool,
+   /// In per mille.
+   speed:       u32,
    /// Time of the last report from Spotify that went into this clock.
    reported_at: u64,
 }
@@ -99,17 +119,18 @@ struct Clock {
 impl Clock {
    const fn read(self, time: u64) -> u64 {
       if self.is_running {
-         self.ms + time.saturating_sub(self.at)
+         self.ms + time.saturating_sub(self.at) * self.speed as u64 / NORMAL_SPEED as u64
       } else {
          self.ms
       }
    }
 
-   const fn from_report(position: Position, is_running: bool) -> Self {
+   const fn from_report(position: Position, is_running: bool, speed: u32) -> Self {
       Self {
          ms: position.ms,
          at: position.at,
          is_running,
+         speed,
          reported_at: position.at,
       }
    }
@@ -120,6 +141,7 @@ impl Clock {
          ms: self.read(time),
          at: time,
          is_running,
+         speed: NORMAL_SPEED,
          reported_at: self.reported_at,
       }
    }
@@ -155,7 +177,7 @@ impl NowPlaying {
       let last_report = before.map_or(0, |b| b.clock.reported_at);
       let new_position = song.position.filter(|position| position.at > last_report);
       let clock = match (new_position, same_song) {
-         (Some(position), _) => Clock::from_report(position, is_running),
+         (Some(position), _) => Clock::from_report(position, is_running, song.speed.unwrap_or(NORMAL_SPEED)),
          (None, Some(b)) if b.clock.is_running == is_running => b.clock,
          (None, Some(b)) => b.clock.set_running(is_running, time),
          // New song, but the position is still from the old one.
@@ -164,6 +186,7 @@ impl NowPlaying {
                ms: 0,
                at: time,
                is_running,
+               speed: NORMAL_SPEED,
                reported_at: last_report,
             }
          },
@@ -193,6 +216,10 @@ impl NowPlaying {
       }
    }
 
+   pub(super) const fn is_moving(&self) -> bool {
+      self.clock.is_running && self.clock.speed > 0
+   }
+
    /// Whether both look the same apart from the position.
    pub(super) fn looks_like(&self, other: &Self) -> bool {
       let without_position = |song: &Song| {
@@ -209,6 +236,7 @@ impl NowPlaying {
          ms,
          at: time,
          is_running: self.song.is_playing,
+         speed: NORMAL_SPEED,
          reported_at: self.clock.reported_at.max(time),
       };
    }
@@ -222,9 +250,14 @@ impl NowPlaying {
    /// Returns the new state, `None` if Spotify doesn't allow shuffle right now.
    pub(super) fn toggle_shuffle(&mut self, time: u64) -> Option<bool> {
       let on = !self.song.shuffle?;
+      self.song.is_smart = false;
       self.song.shuffle = Some(on);
       self.remember_click(time);
       Some(on)
+   }
+
+   pub(super) const fn set_smart(&mut self) {
+      self.song.is_smart = true;
    }
 
    /// Returns the new state, `None` if Spotify doesn't allow repeat right now.

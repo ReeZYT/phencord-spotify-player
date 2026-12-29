@@ -40,7 +40,7 @@ impl Problem {
 }
 
 #[derive(Default)]
-pub(super) struct Login {
+pub(in super::super) struct Login {
    token:    Option<String>,
    /// Don't bother Discord again before this.
    retry_at: u64,
@@ -50,7 +50,7 @@ pub(super) struct Login {
 
 impl Login {
    /// The current token, asks Discord for one if there is none.
-   pub(super) fn token(&mut self, time: u64) -> Option<String> {
+   pub(in super::super) fn token(&mut self, time: u64) -> Option<String> {
       if self.token.is_none() && time >= self.retry_at {
          match ask_discord() {
             Ok(token) => {
@@ -73,7 +73,7 @@ impl Login {
    }
 
    /// Tokens are only valid for an hour, call this when Spotify refuses one.
-   pub(super) fn token_expired(&mut self, time: u64) {
+   pub(in super::super) fn token_expired(&mut self, time: u64) {
       self.token = None;
       // If Spotify refuses the new one as well this keeps us from asking nonstop.
       self.retry_at = time + 1_000;
@@ -89,7 +89,7 @@ impl Login {
    }
 
    #[cfg(test)]
-   pub(super) fn with_token(token: &str) -> Self {
+   pub(in super::super) fn with_token(token: &str) -> Self {
       Self {
          token:    Some(token.to_owned()),
          retry_at: u64::MAX,

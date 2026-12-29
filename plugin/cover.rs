@@ -1,5 +1,6 @@
 //! Saves album covers as small PNGs, because Discord can only show images from
-//! files.
+//! files. The song that plays also gets a large one and its glow for the big
+//! player.
 
 use std::{
    fs,
@@ -26,8 +27,12 @@ use phencord_backdrop::picture::{
 };
 use phencord_common::PhencordPaths;
 
+use super::glow;
+
 /// Twice the size it's shown at, for high-DPI screens.
 const SIDE: u32 = 96;
+/// For the large one, Spotify's covers have 640.
+const LARGE: u32 = 560;
 /// Spotify gives Windows a 300x300 image with the cover in the middle, empty bars
 /// left and right of it and its logo below. [`cover_area`] cuts that off.
 const FRAMED_SIDE: u32 = 300;
@@ -63,15 +68,50 @@ pub(super) enum Frame {
 /// Saves the cover in `dir` and returns its path. The name is a hash of the
 /// image, so every cover is only saved once.
 pub(super) fn save(dir: &Path, bytes: &[u8], frame: Frame) -> Result<String> {
+   let path = path_for(dir, bytes)?;
+   if !Path::new(&path).is_file() {
+      let picture = decode_picture_bytes(bytes)?;
+      write_small(&path, &picture, cover_area(&picture, frame))?;
+   }
+   Ok(path)
+}
+
+/// The same for the song that plays, with a [`large`] one and its [`glow`].
+pub(super) fn save_playing(dir: &Path, bytes: &[u8], frame: Frame) -> Result<String> {
+   let path = path_for(dir, bytes)?;
+   let (large, glow) = (large(&path), glow(&path));
+   if ![&path, &large, &glow].iter().all(|path| Path::new(path).is_file()) {
+      let picture = decode_picture_bytes(bytes)?;
+      let area = cover_area(&picture, frame);
+      let side = area[2].min(LARGE);
+      write(Path::new(&large), &png_of(&shrink(&picture, area, side), [side, side])?)?;
+      let colors = shrink(&picture, area, glow::COLORS);
+      write(Path::new(&glow), &png_of(&glow::draw(&colors), [glow::SIDE, glow::SIDE])?)?;
+      // The last one, because the others are only looked for if it's there.
+      write_small(&path, &picture, area)?;
+   }
+   Ok(path)
+}
+
+/// Path of the large version of the song's cover.
+pub(super) fn large(path: &str) -> String {
+   path.replace(".png", "-large.png")
+}
+
+/// Path of the colors of the song's cover, see `glow`.
+pub(super) fn glow(path: &str) -> String {
+   path.replace(".png", "-glow.png")
+}
+
+fn path_for(dir: &Path, bytes: &[u8]) -> Result<String> {
    let mut hash = DefaultHasher::new();
    bytes.hash(&mut hash);
    let path = dir.join(format!("{PREFIX}{:016x}.png", hash.finish()));
-   if !path.is_file() {
-      let picture = decode_picture_bytes(bytes)?;
-      let small = shrink(&picture, cover_area(&picture, frame));
-      write(&path, &png_of(&small, [SIDE, SIDE])?)?;
-   }
    Ok(path.to_str().context("path is not UTF-8")?.to_owned())
+}
+
+fn write_small(path: &str, picture: &DecodedImage, area: [u32; 3]) -> Result<()> {
+   write(Path::new(path), &png_of(&shrink(picture, area, SIDE), [SIDE, SIDE])?)
 }
 
 /// Writes to a temporary file first, so Discord never loads half an image.
@@ -110,16 +150,16 @@ fn is_similar(a: [u8; 4], b: [u8; 4]) -> bool {
    (a[3] < 8 && b[3] < 8) || a.iter().zip(b).all(|(&a, b)| a.abs_diff(b) <= 6)
 }
 
-/// Scales the area down to `SIDE`, each pixel is the average of the ones it
+/// Scales the area down to `size`, each pixel is the average of the ones it
 /// covers.
-fn shrink(picture: &DecodedImage, [left, top, side]: [u32; 3]) -> Vec<u8> {
+fn shrink(picture: &DecodedImage, [left, top, side]: [u32; 3], size: u32) -> Vec<u8> {
    let span = |i: u32| {
-      let from = i * side / SIDE;
-      from..((i + 1) * side).div_ceil(SIDE).max(from + 1).min(side)
+      let from = i * side / size;
+      from..((i + 1) * side).div_ceil(size).max(from + 1).min(side)
    };
-   let mut out = Vec::with_capacity((SIDE * SIDE * 4) as usize);
-   for y in 0..SIDE {
-      for x in 0..SIDE {
+   let mut out = Vec::with_capacity((size * size * 4) as usize);
+   for y in 0..size {
+      for x in 0..size {
          let mut sum = [0u32; 4];
          let mut count = 0;
          for sy in span(y) {
@@ -182,7 +222,7 @@ mod tests {
          rgba:   vec![7; 40 * 20 * 4],
       };
       assert_eq!(cover_area(&wide, Frame::None), [10, 0, 20]);
-      assert_eq!(shrink(&wide, [10, 0, 20]), vec![7; (SIDE * SIDE * 4) as usize]);
+      assert_eq!(shrink(&wide, [10, 0, 20], SIDE), vec![7; (SIDE * SIDE * 4) as usize]);
    }
 
    #[test]
@@ -197,6 +237,12 @@ mod tests {
       assert_eq!((small.width, small.height), (SIDE, SIDE));
       assert_eq!(pixel(&small, 3, 40), [255, 0, 0, 255]);
       assert_eq!(pixel(&small, 90, 40), [0, 0, 255, 255]);
+      // Even if the small one was saved for a list before.
+      assert_eq!(save_playing(&dir, &png, Frame::None).unwrap(), path);
+      let sides = [large(&path), glow(&path)].map(|path| {
+         decode_picture_bytes(&fs::read(path).unwrap()).unwrap().width
+      });
+      assert_eq!(sides, [200, glow::SIDE]);
       fs::write(dir.join("glyph-play.png"), b"stays").unwrap();
       remove_old(&dir);
       let left: Vec<_> = fs::read_dir(&dir)

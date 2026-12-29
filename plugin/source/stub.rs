@@ -21,4 +21,4 @@ impl Windows {
    }
 }
 
-pub(in super::super) fn open_spotify() {}
+pub(in super::super) fn open(_link: &str) {}

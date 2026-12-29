@@ -39,10 +39,18 @@ cp -r "$here/plugin" plugins/spotify_player
 
 # windows' media session
 after $host/Cargo.toml "[target.'cfg(target_os = \"windows\")'.dependencies]" \
-  'windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Media", "Media_Control", "Storage_Streams"] }'
+  'windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Media", "Media_Control", "Storage_Streams"] }
+# spotify in the background has to end together with discord
+win32job = "2.1"'
 
 # lyrics with a time for every word are yaml
-after $host/Cargo.toml 'serde_json.workspace = true' 'serde_yaml = "0.9"'
+after $host/Cargo.toml 'serde_json.workspace = true' 'serde_yaml = "0.9"
+# talks to spotify in the background
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+# for the login at spotify
+base64.workspace = true
+sha2.workspace = true
+url = "2.5"'
 
 # the plugin itself
 cat >> $host/src/plugins/mod.rs <<EOF
@@ -90,4 +98,45 @@ pub(crate) mod spotify_press;
 #[path = "$player/host/mouse.rs"]
 pub(crate) mod spotify_mouse;
 EOF
-echo 'pub(crate) use listen::{spotify_mouse::attach_mouse, spotify_press::attach_press};' >> $host/src/ui_tap/mod.rs
+echo 'pub(crate) use listen::{spotify_mouse::{attach_mouse, take_pressed}, spotify_press::{attach_press, is_main_window}};' >> $host/src/ui_tap/mod.rs
+
+# the big player, over everything else
+detours=$host/src/settings/detours.rs
+after $detours '   unsafe { orig(sret, self_ptr, viewport, layer_mask, window, cx) };' \
+  '   // SAFETY: Discord just made this list for `window`.
+   if unsafe { spotify_overlay::add(sret, window) } {
+      return sret;
+   }'
+cat >> $detours <<EOF
+
+#[path = "$player/host/overlay.rs"]
+mod spotify_overlay;
+EOF
+
+# its search field, phencord's own ones only work in the settings
+input=$host/src/native_input
+after $input/state.rs 'pub enum InputField {' '   SpotifySearch,'
+swap $host/src/gpui/cache.rs '      InputField::PluginSearch => {' \
+  '      InputField::PluginSearch | InputField::SpotifySearch => {'
+swap $host/src/gpui/dispatch.rs '            InputField::PluginSearch => "",' \
+  '            InputField::PluginSearch | InputField::SpotifySearch => "",'
+swap $input/state.rs '   if !crate::settings::is_open() {' \
+  '   if !crate::settings::is_open() && !crate::plugins::spotify_player::is_big() {'
+after $input/state.rs '      crate::settings::refresh_cached_ui();' \
+  '      crate::plugins::spotify_player::on_typed();'
+swap $input/windows.rs '            if !has_any_focus() {' \
+  '            if crate::plugins::spotify_player::on_key(wparam, GetKeyState(0x10) < 0, lparam & (1 << 30) != 0) {
+               return true;
+            }
+            if !has_any_focus() {'
+
+# all keys while it's open, or discord takes them for the chat behind it
+after $input/windows.rs '         no_f1::sync();' '         spotify_keys::watch();'
+swap $input/windows.rs '   if msg == WM_NCDESTROY {' \
+  '   let msg = spotify_keys::original(msg);
+   if msg == WM_NCDESTROY {'
+cat >> $input/windows.rs <<EOF
+
+#[path = "$player/host/keys.rs"]
+mod spotify_keys;
+EOF

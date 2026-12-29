@@ -58,10 +58,13 @@ Run
 Check 'a second time is fine' ($code -eq 0)
 
 # this one downloads the real phencord
+$soloist = Join-Path $root (Join-Path 'Phencord' 'spotify-player')
+New-Item (Join-Path $soloist 'data') -ItemType Directory -Force | Out-Null
 Run '-Uninstall'
 Check 'it uninstalls' ($code -eq 0 -and $said -match 'original Phencord again')
 $back = Join-Path $phoenix 'phencord.dll'
 Check '  with the original dll' ((Get-Item $back).Length -gt 5MB -and (Same $back "$app/phencord.dll"))
+Check '  and without the login of spotify' (-not (Test-Path $soloist))
 Check '  and the original update source' ([IO.File]::ReadAllText($config) -ceq $json)
 Run '-Uninstall'
 Check 'a second time is fine' ($code -eq 0)

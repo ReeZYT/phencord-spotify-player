@@ -1,7 +1,10 @@
 //! Shared helpers, the tests are in the files next to this one.
 
+mod big;
 mod plugin;
+mod side;
 mod state;
+mod suggestions;
 mod text;
 mod view;
 mod volume;
@@ -39,11 +42,19 @@ fn song() -> Song {
       is_playing:  true,
       duration_ms: 222_000,
       position:    Some(Position { ms: 86_000, at: T }),
+      speed:       None,
       shuffle:     Some(false),
+      is_smart:    false,
       repeat:      Some(Repeat::Off),
       volume:      Some(66),
       can_seek:    true,
       can_control: true,
+      is_idle:     false,
+      can_move:    false,
+      link:        None,
+      context:     None,
+      device:      None,
+      quality:     None,
    }
 }
 

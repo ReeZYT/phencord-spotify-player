@@ -131,6 +131,7 @@ impl Windows {
          volume: None,
          can_seek: can.IsPlaybackPositionEnabled()?,
          can_control: true,
+         ..Song::default()
       }))
    }
 
@@ -150,7 +151,7 @@ impl Windows {
       let Some(dir) = cover::dir() else {
          return;
       };
-      match cover::save(&dir, &bytes, Frame::Spotify) {
+      match cover::save_playing(&dir, &bytes, Frame::Spotify) {
          Ok(path) => self.cover = Some(path),
          Err(e) => log::warn!("spotify player: could not save the cover: {e:#}"),
       }
@@ -195,13 +196,10 @@ fn download_cover(properties: &Properties) -> Result<Vec<u8>> {
    Ok(bytes)
 }
 
-/// Opens Spotify's window like a `spotify:` link would.
-pub(in super::super) fn open_spotify() {
-   if let Err(e) = std::process::Command::new("explorer.exe")
-      .arg("spotify:")
-      .spawn()
-   {
-      log::warn!("spotify player: could not open Spotify: {e}");
+/// Opens a website, or Spotify's window with `spotify:`.
+pub(in super::super) fn open(link: &str) {
+   if let Err(e) = std::process::Command::new("explorer.exe").arg(link).spawn() {
+      log::warn!("spotify player: could not open {link}: {e}");
    }
 }
 

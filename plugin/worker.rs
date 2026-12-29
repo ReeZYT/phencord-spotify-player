@@ -21,8 +21,8 @@ use std::{
 };
 
 use super::{
-   IS_FOLDED,
    cover,
+   library,
    lyrics::Finder,
    source::{
       Source,
@@ -32,6 +32,8 @@ use super::{
       NowPlaying,
       Repeat,
    },
+   suggestions,
+   ticker,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,7 +55,9 @@ const WHILE_PAUSED: Duration = Duration::from_secs(1);
 const WHILE_CLOSED: Duration = Duration::from_secs(3);
 /// If Discord hasn't drawn the panel for this long, our view id is probably
 /// outdated and only a full redraw helps.
-const VIEW_OUTDATED_MS: u64 = 10_000;
+const VIEW_OUTDATED_MS: u64 = 3_000;
+/// Discord draws nothing while it's minimized, so don't try that all the time.
+const BETWEEN_FULL_REDRAWS_MS: u64 = 10_000;
 const MAX_COMMANDS: usize = 16;
 
 struct Queue {
@@ -99,17 +103,22 @@ pub(super) fn set_wanted(wanted: Wanted) {
 
 pub(super) fn start() {
    let generation = next_generation();
-   let thread = std::thread::Builder::new()
-      .name("phencord-spotify".to_owned())
-      .spawn(move || run(generation));
-   if let Err(e) = thread {
-      log::warn!("spotify player: could not start the thread: {e}");
+   let threads: [(&str, fn(u64)); 2] = [("phencord-spotify", run), ("phencord-spotify-words", ticker::run)];
+   for (name, run) in threads {
+      let thread = std::thread::Builder::new().name(name.to_owned()).spawn(move || run(generation));
+      if let Err(e) = thread {
+         log::warn!("spotify player: could not start the thread {name}: {e}");
+      }
    }
 }
 
 pub(super) fn stop() {
    next_generation();
    set(None);
+}
+
+pub(super) fn is_current(generation: u64) -> bool {
+   queue().generation == generation
 }
 
 fn next_generation() -> u64 {
@@ -122,8 +131,8 @@ fn next_generation() -> u64 {
 
 pub(super) fn send(command: Command) {
    let mut queue = queue();
-   if let (Command::Volume(_), Some(last @ Command::Volume(_))) =
-      (command, queue.commands.back_mut())
+   if let (Command::Volume(_), Some(last @ Command::Volume(_)))
+   | (Command::Seek(_), Some(last @ Command::Seek(_))) = (command, queue.commands.back_mut())
    {
       // Only the last click counts.
       *last = command;
@@ -145,27 +154,34 @@ pub(super) fn current() -> Option<NowPlaying> {
 
 pub(super) fn set(now: Option<NowPlaying>) {
    *NOW.write().unwrap_or_else(PoisonError::into_inner) = now;
+   ticker::song_changed();
 }
 
 /// Changes what the player shows right away, without waiting for Spotify.
 pub(super) fn change<T>(change: impl FnOnce(&mut NowPlaying) -> Option<T>) -> Option<T> {
-   change(
+   let result = change(
       NOW.write()
          .unwrap_or_else(PoisonError::into_inner)
          .as_mut()?,
-   )
+   );
+   ticker::song_changed();
+   result
 }
 
 /// Discord is drawing the panel right now, in this view.
 pub(super) fn panel_drawn(view: Option<u64>) {
    VIEW.store(view.unwrap_or(0), Ordering::Relaxed);
    LAST_DRAWN.store(now_ms(), Ordering::Relaxed);
+   if !library::shows_lyrics() {
+      ticker::was_drawn();
+   }
 }
 
-/// Redraws only the panel, or everything if its height changes (`full`).
+/// Redraws only the panel, or everything if its height changes (`full`). The big
+/// player isn't in the panel.
 pub(super) fn redraw(full: bool) {
    let view = VIEW.load(Ordering::Relaxed);
-   if full || view == 0 || !crate::actions::notify_view(view) {
+   if full || library::is_open() || view == 0 || !crate::actions::notify_view(view) {
       crate::ui_tap::request_refresh();
    }
 }
@@ -191,23 +207,11 @@ fn wait(generation: u64, pause: Duration) -> Option<Vec<Command>> {
    }
 }
 
-/// Like [`wait`], but redraws the panel for every word of the lyrics until then.
-fn wait_with_lyrics(generation: u64, pause: Duration) -> Option<Vec<Command>> {
-   let until = Instant::now() + pause;
-   loop {
-      let left = until.saturating_duration_since(Instant::now());
-      let next_word = current()
-         .filter(|_| !IS_FOLDED.load(Ordering::Relaxed))
-         .and_then(|now| until_next_word(&now, now_ms()))
-         .filter(|&word| word < left);
-      let Some(next_word) = next_word else {
-         return wait(generation, left);
-      };
-      let word_at = Instant::now() + next_word;
-      let commands = wait(generation, next_word)?;
-      if !commands.is_empty() || Instant::now() < word_at {
-         return Some(commands);
-      }
+/// Redraws only what shows the lyrics, for the next word.
+pub(super) fn redraw_lyrics() {
+   if library::shows_lyrics() {
+      redraw(true);
+   } else {
       // No full redraw if this fails, that's too much work for a single word.
       crate::actions::notify_view(VIEW.load(Ordering::Relaxed));
    }
@@ -221,7 +225,7 @@ fn run(generation: u64) {
    let mut finder = Finder::new();
    let mut pause = Duration::ZERO;
    let mut last_full_redraw = 0;
-   while let Some(commands) = wait_with_lyrics(generation, pause) {
+   while let Some(commands) = wait(generation, pause) {
       if !commands.is_empty() {
          for command in commands {
             source.run(command);
@@ -237,18 +241,22 @@ fn run(generation: u64) {
       let wanted = *WANTED.read().unwrap_or_else(PoisonError::into_inner);
       let mut song = source.poll(wanted);
       let time = now_ms();
+      if let Some(song) = &mut song {
+         suggestions::follow(song, time);
+      }
       if wanted.lyrics {
-         if let Some(song) = &mut song {
+         if let Some(song) = song.as_mut().filter(|song| !song.is_idle) {
             song.lyrics = finder.get(song, time);
          }
       }
       let before = current();
       let now = song.map(|song| NowPlaying::update(before.as_ref(), song, time));
       pause = pause_after(now.as_ref(), time);
-      if queue().generation != generation {
+      if !is_current(generation) {
          return;
       }
       set(now.clone());
+      library::follow(now.as_ref().map(NowPlaying::song));
       redraw_if_needed(before.as_ref(), now.as_ref(), time, &mut last_full_redraw);
    }
 }
@@ -270,14 +278,19 @@ fn redraw_if_needed(
    }
    let not_drawn_for = time.saturating_sub(LAST_DRAWN.load(Ordering::Relaxed));
    let is_outdated =
-      not_drawn_for > VIEW_OUTDATED_MS && time - *last_full_redraw > VIEW_OUTDATED_MS;
-   let has_lyrics = |now: Option<&NowPlaying>| now.is_some_and(|now| now.song().lyrics.is_some());
-   let new_height = appeared_or_gone || has_lyrics(before) != has_lyrics(now);
+      not_drawn_for > VIEW_OUTDATED_MS && time - *last_full_redraw > BETWEEN_FULL_REDRAWS_MS;
+   let new_height = rows(before) != rows(now);
    let full = new_height || is_outdated;
    if full {
       *last_full_redraw = time;
    }
    redraw(full);
+}
+
+/// Which rows the player has, they decide how high it is.
+fn rows(now: Option<&NowPlaying>) -> Option<[bool; 3]> {
+   let song = now?.song();
+   Some([song.lyrics.is_some(), song.duration_ms > 0, song.can_control])
 }
 
 fn pause_after(now: Option<&NowPlaying>, time: u64) -> Duration {
@@ -286,18 +299,6 @@ fn pause_after(now: Option<&NowPlaying>, time: u64) -> Duration {
       Some(_) => WHILE_PAUSED,
       None => WHILE_CLOSED,
    }
-}
-
-/// `None` if there's nothing to highlight.
-fn until_next_word(now: &NowPlaying, time: u64) -> Option<Duration> {
-   let position = now.position(time);
-   let lyrics = now
-      .song()
-      .lyrics
-      .as_ref()
-      .filter(|_| now.song().is_playing)?;
-   let next = lyrics.next_change(position)?;
-   Some(Duration::from_millis(next - position + 5))
 }
 
 /// A bit later than the full second, otherwise the same time could show twice.

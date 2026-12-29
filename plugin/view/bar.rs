@@ -26,6 +26,12 @@ use super::{
       px,
       round,
    },
+   tokens::{
+      DARK,
+      GREEN,
+      WHITE,
+      ground,
+   },
 };
 use crate::plugins::api::{
    Ui,
@@ -45,13 +51,26 @@ const TIMES: f32 = 16.0;
 pub(super) const HEIGHT: f32 = MARGIN_TOP + BAR + TIMES;
 
 pub(super) fn bar(now: &NowPlaying, time: u64) -> Ui {
+   bar_with_mouse(now, time, None)
+}
+
+/// `mouse` is how far the mouse is along the bar (0 to 1). It shows the time that a
+/// click goes to.
+pub(super) fn bar_with_mouse(now: &NowPlaying, time: u64, mouse: Option<f32>) -> Ui {
    let song = now.song();
    let progress = match song.duration_ms {
       0 => 0.0,
       duration => (now.position(time) as f64 / duration as f64) as f32,
    };
-   let mut parts = vec![track(progress)];
-   if song.can_seek && song.duration_ms > 0 {
+   let mut parts = Vec::new();
+   let can_click = song.can_seek && song.duration_ms > 0;
+   let mouse = mouse.filter(|_| can_click);
+   parts.push(track(progress, mouse));
+   if let Some(mouse) = mouse {
+      parts.push(knob(progress));
+      parts.push(preview(mouse, song.duration_ms));
+   }
+   if can_click {
       parts.push(click_areas());
    }
    let look = ElementStyle {
@@ -65,13 +84,26 @@ pub(super) fn bar(now: &NowPlaying, time: u64) -> Ui {
    boxed(panel(look, parts))
 }
 
-/// The visible line, filled up to `progress` (0 to 1).
-fn track(progress: f32) -> Ui {
-   let filled = ElementStyle {
-      width: Some(LengthVal::Fraction(progress)),
-      height: FULL,
-      corner_radii: round(2.0),
-      ..ElementStyle::default()
+/// The visible line, filled up to `progress` (0 to 1). A bit brighter up to the
+/// mouse.
+fn track(progress: f32, mouse: Option<f32>) -> Ui {
+   let filled = |part: f32, ground| {
+      let look = ElementStyle {
+         position: Some(PositionVal::Absolute),
+         inset: EdgeLengths {
+            top: ZERO,
+            left: ZERO,
+            ..EdgeLengths::default()
+         },
+         width: Some(LengthVal::Fraction(part)),
+         height: FULL,
+         corner_radii: round(2.0),
+         ..ElementStyle::default()
+      };
+      boxed(Panel {
+         ground: Some(ground),
+         ..panel(look, Vec::new())
+      })
    };
    let track = ElementStyle {
       position: Some(PositionVal::Absolute),
@@ -87,14 +119,60 @@ fn track(progress: f32) -> Ui {
       overflow_y: Some(OverflowVal::Hidden),
       ..ElementStyle::default()
    };
-   let filled = boxed(Panel {
-      ground: Some((UiColor::Strong, 1.0)),
-      ..panel(filled, Vec::new())
-   });
+   let color = if mouse.is_some() { GREEN } else { UiColor::Strong };
+   let mut parts: Vec<Ui> = mouse.map(|mouse| filled(mouse, (UiColor::Strong, 0.3))).into_iter().collect();
+   parts.push(filled(progress, (color, 1.0)));
    boxed(Panel {
-      ground: Some((UiColor::Muted, 0.35)),
-      ..panel(track, vec![filled])
+      ground: Some((UiColor::Muted, ground::BAR)),
+      ..panel(track, parts)
    })
+}
+
+/// Something with this width whose middle is at `part` of the bar.
+fn at(part: f32, width: f32, top: f32, child: Ui) -> Ui {
+   let look = ElementStyle {
+      position: Some(PositionVal::Absolute),
+      inset: EdgeLengths {
+         top: px(top),
+         left: Some(LengthVal::Fraction(part)),
+         ..EdgeLengths::default()
+      },
+      width: px(width),
+      margin: edges(0.0, 0.0, 0.0, -width / 2.0),
+      justify_content: Some(JustifyVal::Center),
+      ..ElementStyle::default()
+   };
+   boxed(panel(look, vec![child]))
+}
+
+fn knob(progress: f32) -> Ui {
+   const SIDE: f32 = 12.0;
+   let look = ElementStyle {
+      width: px(SIDE),
+      height: px(SIDE),
+      corner_radii: round(SIDE / 2.0),
+      ..ElementStyle::default()
+   };
+   let knob = Panel {
+      ground: Some((UiColor::Strong, 1.0)),
+      ..panel(look, Vec::new())
+   };
+   at(progress, SIDE, (BAR - SIDE) / 2.0, boxed(knob))
+}
+
+/// The time at the mouse, above the bar.
+fn preview(mouse: f32, duration_ms: u64) -> Ui {
+   let ms = (f64::from(mouse) * duration_ms as f64) as u64;
+   let look = ElementStyle {
+      padding: edges(1.0, 6.0, 1.0, 6.0),
+      corner_radii: round(4.0),
+      ..ElementStyle::default()
+   };
+   let label = Panel {
+      ground: Some((WHITE, 1.0)),
+      ..panel(look, vec![line(text::time(ms), 12.0, 16.0, 600.0, DARK)])
+   };
+   at(mouse, 64.0, -20.0, boxed(label))
 }
 
 fn click_areas() -> Ui {

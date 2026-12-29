@@ -25,6 +25,7 @@ use super::{
 const fn mask_of(glyph: Glyph) -> &'static [u8] {
    match glyph {
       Glyph::Shuffle => include_bytes!("glyphs/shuffle.png"),
+      Glyph::SmartShuffle => include_bytes!("glyphs/smart-shuffle.png"),
       Glyph::Previous => include_bytes!("glyphs/previous.png"),
       Glyph::Play => include_bytes!("glyphs/play.png"),
       Glyph::Pause => include_bytes!("glyphs/pause.png"),
@@ -33,12 +34,32 @@ const fn mask_of(glyph: Glyph) -> &'static [u8] {
       Glyph::RepeatOne => include_bytes!("glyphs/repeat-one.png"),
       Glyph::Volume => include_bytes!("glyphs/volume.png"),
       Glyph::Muted => include_bytes!("glyphs/muted.png"),
+      Glyph::Computer => include_bytes!("glyphs/computer.png"),
+      Glyph::Expand => include_bytes!("glyphs/expand.png"),
+      Glyph::Plus => include_bytes!("glyphs/plus.png"),
+      Glyph::PlusCircle => include_bytes!("glyphs/plus-circle.png"),
+      Glyph::CheckCircle => include_bytes!("glyphs/check-circle.png"),
+      Glyph::Circle => include_bytes!("glyphs/circle.png"),
+      Glyph::Search => include_bytes!("glyphs/search.png"),
+      Glyph::Clock => include_bytes!("glyphs/clock.png"),
+      Glyph::Heart => include_bytes!("glyphs/heart.png"),
+      Glyph::HeartLine => include_bytes!("glyphs/heart-line.png"),
+      Glyph::Dots => include_bytes!("glyphs/dots.png"),
+      Glyph::Playing => include_bytes!("glyphs/playing.png"),
+      Glyph::Lyrics => include_bytes!("glyphs/lyrics.png"),
+      Glyph::Queue => include_bytes!("glyphs/queue.png"),
+      Glyph::Info => include_bytes!("glyphs/info.png"),
+      Glyph::Minus => include_bytes!("glyphs/minus.png"),
+      Glyph::Person => include_bytes!("glyphs/person.png"),
+      Glyph::Disc => include_bytes!("glyphs/disc.png"),
+      Glyph::Link => include_bytes!("glyphs/link.png"),
    }
 }
 
 pub(crate) const fn id(glyph: Glyph) -> &'static str {
    match glyph {
       Glyph::Shuffle => "phencord-glyph-shuffle",
+      Glyph::SmartShuffle => "phencord-glyph-smart-shuffle",
       Glyph::Previous => "phencord-glyph-previous",
       Glyph::Play => "phencord-glyph-play",
       Glyph::Pause => "phencord-glyph-pause",
@@ -47,6 +68,25 @@ pub(crate) const fn id(glyph: Glyph) -> &'static str {
       Glyph::RepeatOne => "phencord-glyph-repeat-one",
       Glyph::Volume => "phencord-glyph-volume",
       Glyph::Muted => "phencord-glyph-muted",
+      Glyph::Computer => "phencord-glyph-computer",
+      Glyph::Expand => "phencord-glyph-expand",
+      Glyph::Plus => "phencord-glyph-plus",
+      Glyph::PlusCircle => "phencord-glyph-plus-circle",
+      Glyph::CheckCircle => "phencord-glyph-check-circle",
+      Glyph::Circle => "phencord-glyph-circle",
+      Glyph::Search => "phencord-glyph-search",
+      Glyph::Clock => "phencord-glyph-clock",
+      Glyph::Heart => "phencord-glyph-heart",
+      Glyph::HeartLine => "phencord-glyph-heart-line",
+      Glyph::Dots => "phencord-glyph-dots",
+      Glyph::Playing => "phencord-glyph-playing",
+      Glyph::Lyrics => "phencord-glyph-lyrics",
+      Glyph::Queue => "phencord-glyph-queue",
+      Glyph::Info => "phencord-glyph-info",
+      Glyph::Minus => "phencord-glyph-minus",
+      Glyph::Person => "phencord-glyph-person",
+      Glyph::Disc => "phencord-glyph-disc",
+      Glyph::Link => "phencord-glyph-link",
    }
 }
 
@@ -94,6 +134,7 @@ mod tests {
    fn colors_every_icon() {
       for glyph in [
          Glyph::Shuffle,
+         Glyph::SmartShuffle,
          Glyph::Previous,
          Glyph::Play,
          Glyph::Pause,
@@ -102,6 +143,25 @@ mod tests {
          Glyph::RepeatOne,
          Glyph::Volume,
          Glyph::Muted,
+         Glyph::Computer,
+         Glyph::Expand,
+         Glyph::Plus,
+         Glyph::PlusCircle,
+         Glyph::CheckCircle,
+         Glyph::Circle,
+         Glyph::Search,
+         Glyph::Clock,
+         Glyph::Heart,
+         Glyph::HeartLine,
+         Glyph::Dots,
+         Glyph::Playing,
+         Glyph::Lyrics,
+         Glyph::Queue,
+         Glyph::Info,
+         Glyph::Minus,
+         Glyph::Person,
+         Glyph::Disc,
+         Glyph::Link,
       ] {
          let picture = decode_picture_bytes(&paint(glyph, 0x1ED7_60FF).unwrap()).unwrap();
          assert_eq!((picture.width, picture.height), (36, 36));

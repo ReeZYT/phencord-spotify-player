@@ -18,7 +18,6 @@ use crate::plugins::api::{
 };
 
 pub(super) const FULL: Option<LengthVal> = Some(LengthVal::Fraction(1.0));
-pub(super) const GREEN: UiColor = UiColor::Rgb(0x001E_D760);
 pub(super) const ZERO: Option<LengthVal> = Some(LengthVal::DevicePx(0.0));
 
 /// A length in pixels that scales with Discord's zoom.

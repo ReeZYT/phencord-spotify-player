@@ -152,6 +152,12 @@ fn only_uses_the_volume_of_this_pc() {
 }
 
 #[test]
+fn our_own_player_is_this_pc() {
+   assert!(is_this_pc(DEVICE_NAME));
+   assert!(!is_this_pc("iPhone"));
+}
+
+#[test]
 fn an_old_token_is_thrown_away() {
    let (mut connect, requests) = server(vec![empty("401 Unauthorized")]);
    assert!(connect.poll(T).is_none());

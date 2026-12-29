@@ -1,4 +1,5 @@
-//! Shuffle, previous, play/pause, next and repeat, with the volume next to them.
+//! Shuffle, previous, play/pause, next and repeat, with the volume on the right.
+//! Left of them is the button that moves the music to this PC.
 
 use phencord_themes::{
    AlignVal,
@@ -19,6 +20,7 @@ use super::{
       },
    },
    Looks,
+   MOVE,
    NEXT,
    PREVIOUS,
    REPEAT,
@@ -26,13 +28,13 @@ use super::{
    TOGGLE,
    style::{
       FULL,
-      GREEN,
       ZERO,
       boxed,
       edges,
       panel,
       px,
    },
+   tokens::GREEN,
    volume::volume,
 };
 use crate::plugins::api::{
@@ -44,29 +46,49 @@ use crate::plugins::api::{
 pub(super) const BUTTON: f32 = 32.0;
 pub(super) const MARGIN_TOP: f32 = 4.0;
 
-pub(super) fn buttons(now: &NowPlaying, looks: Looks) -> Ui {
+/// Shuffle, previous, `toggle`, next and repeat.
+pub(super) fn controls(now: &NowPlaying, toggle: Ui, gap: f32) -> Ui {
    let song = now.song();
    let mut row = Vec::with_capacity(5);
    if let Some(on) = song.shuffle {
-      let tooltip = if on { "Shuffle is on" } else { "Shuffle is off" };
-      row.push(button(SHUFFLE, Glyph::Shuffle, tooltip, on, BUTTON));
+      let (glyph, tooltip) = match (on, song.is_smart) {
+         (false, _) => (Glyph::Shuffle, "Shuffle is off"),
+         (true, false) => (Glyph::Shuffle, "Shuffle is on"),
+         (true, true) => (Glyph::SmartShuffle, "Shuffle with suggestions is on"),
+      };
+      row.push(button(SHUFFLE, 0, glyph, tooltip, on, BUTTON));
    }
-   row.push(button(PREVIOUS, Glyph::Previous, "Previous", false, BUTTON));
-   row.push(toggle(now));
-   row.push(button(NEXT, Glyph::Next, "Next", false, BUTTON));
+   if song.is_idle {
+      row.push(toggle);
+   } else {
+      row.push(button(PREVIOUS, 0, Glyph::Previous, "Previous", false, BUTTON));
+      row.push(toggle);
+      row.push(button(NEXT, 0, Glyph::Next, "Next", false, BUTTON));
+   }
    if let Some(repeat) = song.repeat {
       row.push(match repeat {
-         Repeat::Off => button(REPEAT, Glyph::Repeat, "Repeat is off", false, BUTTON),
-         Repeat::All => button(REPEAT, Glyph::Repeat, "Repeats everything", true, BUTTON),
-         Repeat::One => button(REPEAT, Glyph::RepeatOne, "Repeats this song", true, BUTTON),
+         Repeat::Off => button(REPEAT, 0, Glyph::Repeat, "Repeat is off", false, BUTTON),
+         Repeat::All => button(REPEAT, 0, Glyph::Repeat, "Repeats everything", true, BUTTON),
+         Repeat::One => button(REPEAT, 0, Glyph::RepeatOne, "Repeats this song", true, BUTTON),
       });
    }
-   let buttons = ElementStyle {
+   let look = ElementStyle {
       align_items: Some(AlignVal::Center),
-      column_gap: px(4.0),
+      column_gap: px(gap),
       flex_shrink: Some(0.0),
       ..ElementStyle::default()
    };
+   boxed(panel(look, row))
+}
+
+/// Moves the music to this PC, `None` if it's already here.
+pub(super) fn to_this_pc(now: &NowPlaying) -> Option<Ui> {
+   now.song()
+      .can_move
+      .then(|| button(MOVE, 0, Glyph::Computer, "Play on this PC", false, BUTTON))
+}
+
+pub(super) fn buttons(now: &NowPlaying, looks: Looks) -> Ui {
    let look = ElementStyle {
       align_items: Some(AlignVal::Center),
       margin: edges(MARGIN_TOP, 0.0, 0.0, 0.0),
@@ -75,11 +97,11 @@ pub(super) fn buttons(now: &NowPlaying, looks: Looks) -> Ui {
       width: FULL,
       ..ElementStyle::default()
    };
-   // An equally wide side on the left keeps the buttons in the middle.
+   // Both sides are equally wide, that keeps the buttons in the middle.
    boxed(panel(look, vec![
-      side(None),
-      boxed(panel(buttons, row)),
-      side(volume(now, looks.volume_open)),
+      side(to_this_pc(now)),
+      controls(now, toggle(now), 4.0),
+      side(volume(now, looks)),
    ]))
 }
 
@@ -98,13 +120,13 @@ fn side(child: Option<Ui>) -> Ui {
 /// Play or pause, the folded player has this one too.
 pub(super) fn toggle(now: &NowPlaying) -> Ui {
    if now.song().is_playing {
-      button(TOGGLE, Glyph::Pause, "Pause", false, BUTTON)
+      button(TOGGLE, 0, Glyph::Pause, "Pause", false, BUTTON)
    } else {
-      button(TOGGLE, Glyph::Play, "Play", false, BUTTON)
+      button(TOGGLE, 0, Glyph::Play, "Play", false, BUTTON)
    }
 }
 
-pub(super) fn button(key: u32, glyph: Glyph, tooltip: &str, is_on: bool, size: f32) -> Ui {
+pub(super) fn button(key: u32, arg: u64, glyph: Glyph, tooltip: &str, is_on: bool, size: f32) -> Ui {
    let (icon, fallback) = stand_in(glyph);
    Part::GlyphButton(GlyphButton {
       glyph,
@@ -113,7 +135,7 @@ pub(super) fn button(key: u32, glyph: Glyph, tooltip: &str, is_on: bool, size: f
       tooltip: tooltip.to_owned(),
       size,
       color: if is_on { GREEN } else { UiColor::Muted },
-      action: UiAction::new(key, 0),
+      action: UiAction::new(key, arg),
    })
    .into()
 }
@@ -122,7 +144,7 @@ pub(super) fn button(key: u32, glyph: Glyph, tooltip: &str, is_on: bool, size: f
 /// shown.
 const fn stand_in(glyph: Glyph) -> (&'static str, &'static str) {
    match glyph {
-      Glyph::Shuffle => ("ArrowsLeftRight", "⇄"),
+      Glyph::Shuffle | Glyph::SmartShuffle => ("ArrowsLeftRight", "⇄"),
       Glyph::Previous => ("SkipBackward", "⏮"),
       Glyph::Play => ("Play", "▶"),
       Glyph::Pause => ("Pause", "❚❚"),
@@ -130,5 +152,14 @@ const fn stand_in(glyph: Glyph) -> (&'static str, &'static str) {
       Glyph::Repeat | Glyph::RepeatOne => ("Refresh", "↻"),
       Glyph::Volume => ("VoiceNormal", "🔊"),
       Glyph::Muted => ("VoiceNormal", "🔇"),
+      Glyph::Computer => ("Monitor", "🖥"),
+      Glyph::Expand => ("Maximize", "⤢"),
+      Glyph::Playing => ("Play", "▶"),
+      Glyph::Lyrics => ("VoiceNormal", "♪"),
+      Glyph::Queue => ("Menu", "≡"),
+      Glyph::Info => ("CircleInformation", "i"),
+      // The other ones are only used without a button of Discord.
+      Glyph::Plus | Glyph::PlusCircle => ("Plus", "+"),
+      _ => ("Check", "✓"),
    }
 }

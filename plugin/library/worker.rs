@@ -1,0 +1,255 @@
+//! The thread behind the big player.
+
+use std::time::Duration;
+
+use super::{
+   super::{
+      account::OwnLogin,
+      soloist,
+      source::{
+         Login,
+         download,
+      },
+      worker::{
+         self as player,
+         hurry,
+         redraw,
+      },
+   },
+   Job,
+   List,
+   Load,
+   Play,
+   Shelf,
+   Track,
+   WAKE_UP,
+   edit::{
+      self,
+      Reader,
+   },
+   load,
+   queue,
+   shelf::Notice,
+   shared,
+   suggester::Suggester,
+   web::{
+      Problem,
+      Web,
+   },
+};
+
+/// Wait this long after a key was pressed before searching.
+const TYPING: Duration = Duration::from_millis(350);
+/// Something else wakes it up long before that.
+const FOREVER: Duration = Duration::from_hours(1);
+/// How many covers are downloaded at the same time.
+const COVERS_AT_ONCE: usize = 6;
+
+const NO_DEVICE: &str =
+   "Nothing to play on. Open Spotify somewhere, or turn on \"Play without the Spotify app\"";
+
+/// Returns whether that worked.
+pub(super) fn start(generation: u64) -> bool {
+   let thread = std::thread::Builder::new()
+      .name("phencord-spotify-library".to_owned())
+      .spawn(move || run(generation, Web::new(Login::default()), Web::new(OwnLogin)));
+   thread
+      .inspect_err(|e| log::warn!("spotify player: could not start the library thread: {e}"))
+      .is_ok()
+}
+
+enum Next {
+   Job(Job),
+   Covers(Vec<String>),
+   /// Find out which songs are in it.
+   Read(List),
+}
+
+/// Waits for something to do. `None` means the plugin was turned off.
+fn wait(generation: u64, may_read: bool) -> Option<Next> {
+   let mut shared = shared();
+   loop {
+      if shared.generation != generation {
+         return None;
+      }
+      if let Some(job) = shared.jobs.pop_front() {
+         return Some(Next::Job(job));
+      }
+      let mut covers = shared.shelf.as_ref().map(Shelf::missing_covers).unwrap_or_default();
+      if shared.is_open && !covers.is_empty() {
+         covers.truncate(COVERS_AT_ONCE);
+         return Some(Next::Covers(covers));
+      }
+      let shelf = shared.shelf.as_mut();
+      let time_left = shelf.as_ref().and_then(|shelf| Some(shelf.notice.as_ref()?.time_left()));
+      if let Some((shelf, Duration::ZERO)) = shelf.zip(time_left) {
+         shelf.notice = None;
+         drop(shared);
+         redraw(true);
+         shared = self::shared();
+         continue;
+      }
+      let unread = shared.shelf.as_ref().and_then(Shelf::unread);
+      if let Some(list) = unread.filter(|_| may_read && shared.is_open) {
+         return Some(Next::Read(list.clone()));
+      }
+      shared = WAKE_UP
+         .wait_timeout(shared, time_left.unwrap_or(FOREVER))
+         .unwrap_or_else(std::sync::PoisonError::into_inner)
+         .0;
+   }
+}
+
+/// Changes what is shown, unless the plugin was turned off in the meantime.
+pub(super) fn change(generation: u64, change: impl FnOnce(&mut Shelf)) {
+   let mut shared = shared();
+   if shared.generation != generation {
+      return;
+   }
+   if let Some(shelf) = &mut shared.shelf {
+      change(shelf);
+   }
+   drop(shared);
+   redraw(true);
+}
+
+/// `web` goes through Discord's login and `own` through ours, if there is one.
+pub(super) fn run(generation: u64, mut web: Web, mut own: Web) {
+   let mut suggester = Suggester::default();
+   let mut reader = Reader::default();
+   while let Some(next) = wait(generation, !reader.has_stopped) {
+      match next {
+         Next::Job(Job::LoadLists) => {
+            load::playlists(generation, &mut web, &mut own);
+            reader.has_stopped = false;
+         },
+         Next::Job(Job::LoadTracks { list, offset }) => {
+            load::songs(generation, &mut web, &mut own, &list, offset);
+         },
+         Next::Job(Job::LoadMine(kind)) => load::mine(generation, &mut web, &mut own, kind),
+         Next::Job(Job::LoadQueue(moment)) => queue::load(generation, &mut web, &mut own, &moment),
+         Next::Job(Job::GoTo { track, kind }) => load::go_to(generation, &mut web, &mut own, &track, kind),
+         Next::Job(Job::Queue(track)) => queue_song(generation, &mut web, &track),
+         Next::Job(Job::Search(query)) => search(generation, &mut web, &query),
+         Next::Job(Job::Play(mut play)) => {
+            if play.length > 1 && is_shuffled(&mut web) {
+               play.shuffle();
+            }
+            let problem = start_music(&mut web, &play).err().map(Notice::new);
+            change(generation, |shelf| shelf.notice = problem);
+            hurry();
+         },
+         Next::Job(Job::Suggest(playlist)) => {
+            let song = suggester.next(&mut web, &playlist);
+            if let Err(problem) = song.and_then(|song| web.queue(&song)) {
+               log::info!("spotify player: no suggestion: {problem:?}");
+            }
+         },
+         Next::Job(Job::Save { track, lists }) => edit::save(generation, &mut own, &track, &lists),
+         Next::Job(Job::Remove { track, list }) => edit::remove(generation, &mut own, &track, &list),
+         Next::Job(Job::Create { name, track }) => edit::create(generation, &mut own, &name, &track),
+         Next::Read(list) => reader.read_page(generation, &mut own, list),
+         Next::Covers(urls) => load_covers(generation, &web, urls),
+      }
+   }
+}
+
+fn search(generation: u64, web: &mut Web, query: &str) {
+   let is_outdated = || {
+      let shared = shared();
+      shared.generation != generation
+         || shared.shelf.as_ref().is_none_or(|shelf| shelf.query != query)
+   };
+   std::thread::sleep(TYPING);
+   if is_outdated() {
+      return;
+   }
+   let found = web.search(query.trim());
+   if let Err(problem) = &found {
+      log::info!("spotify player: the search failed: {problem:?}");
+   }
+   if is_outdated() {
+      return;
+   }
+   change(generation, |shelf| {
+      shelf.found = match found {
+         Ok(found) => Load::Ready(found),
+         Err(problem) => Load::Failed(problem.text().to_owned()),
+      };
+   });
+}
+
+/// Plays in Discord if that's possible, otherwise where Spotify is open.
+fn start_music(web: &mut Web, play: &Play) -> Result<(), String> {
+   let device = if soloist::is_ready() {
+      let device = web.own_device().ok().flatten();
+      if device.is_none() {
+         // Spotify doesn't list our player, but we can still tell it directly.
+         log::info!("spotify player: Spotify doesn't list our player");
+         let link = play.context.as_ref().or(play.tracks.first());
+         link.cloned().map(soloist::play_link);
+         return Ok(());
+      }
+      device
+   } else {
+      None
+   };
+   let device = device.as_deref();
+   let mut result = web.play(play, device);
+   if play.start.is_some() && matches!(result, Err(Problem::NotFound | Problem::Failed(_))) {
+      // Somebody may have removed songs in the meantime.
+      log::info!("spotify player: could not start with a random song: {result:?}");
+      result = web.play(&Play { start: None, ..play.clone() }, device);
+   }
+   result.map_err(|problem| explain(&problem))
+}
+
+fn is_shuffled(web: &mut Web) -> bool {
+   let shown = player::current().and_then(|now| now.song().shuffle);
+   shown.or_else(|| web.is_shuffled()).unwrap_or(false)
+}
+
+fn explain(problem: &Problem) -> String {
+   log::info!("spotify player: could not play it: {problem:?}");
+   match problem {
+      Problem::NotFound => NO_DEVICE.to_owned(),
+      _ => problem.text().to_owned(),
+   }
+}
+
+/// Plays the song after the current one.
+fn queue_song(generation: u64, web: &mut Web, track: &Track) {
+   let result = if soloist::playing_here().is_some() {
+      soloist::queue_link(track.uri.clone());
+      Ok(())
+   } else {
+      web.queue(track)
+   };
+   let text = match result {
+      Ok(()) => "Added to queue".to_owned(),
+      Err(problem) => explain(&problem),
+   };
+   change(generation, |shelf| shelf.notice = Some(Notice::new(text)));
+}
+
+/// Tries both logins, because each one can see things that the other one can't.
+pub(super) fn either<T>(
+   first: &mut Web,
+   second: &mut Web,
+   ask: impl Fn(&mut Web) -> Result<T, Problem>,
+) -> Result<T, Problem> {
+   ask(first).or_else(|problem| ask(second).map_err(|_| problem))
+}
+
+fn load_covers(generation: u64, web: &Web, urls: Vec<String>) {
+   let agent = &web.agent;
+   let files: Vec<Option<String>> = std::thread::scope(|scope| {
+      let downloads: Vec<_> = urls
+         .iter()
+         .map(|url| scope.spawn(|| download(agent, url).ok()))
+         .collect();
+      let files = downloads.into_iter().map(|download| download.join().ok().flatten());
+      files.collect()
+   });
+   change(generation, |shelf| shelf.covers.extend(urls.into_iter().zip(files)));
+}

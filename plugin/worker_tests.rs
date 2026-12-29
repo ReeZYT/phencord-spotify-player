@@ -1,35 +1,10 @@
-use std::sync::Arc;
-
-use super::{
-   super::{
-      lyrics::tests::from_lrc,
-      state::{
-         Position,
-         Song,
-      },
-   },
-   *,
-};
+use super::*;
 
 #[test]
 fn updates_right_after_every_second() {
    assert_eq!(until_next_second(4_000), Duration::from_millis(1_020));
    assert_eq!(until_next_second(4_400), Duration::from_millis(620));
    assert_eq!(until_next_second(4_990), Duration::from_millis(200));
-}
-
-#[test]
-fn updates_when_the_next_word_starts() {
-   let song = Song {
-      is_playing: true,
-      duration_ms: 60_000,
-      position: Some(Position { ms: 4_100, at: 1 }),
-      lyrics: Some(Arc::new(from_lrc("[00:04.30]One"))),
-      ..Song::default()
-   };
-   let now = NowPlaying::update(None, song, 1);
-   assert_eq!(until_next_word(&now, 1), Some(Duration::from_millis(205)));
-   assert_eq!(until_next_word(&now, 301), None);
 }
 
 #[test]

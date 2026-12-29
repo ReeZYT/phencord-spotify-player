@@ -19,6 +19,7 @@ use crate::gpui::{
       CURSOR_POINTER,
       JUSTIFY_CENTER,
       OVERFLOW_HIDDEN,
+      OVERFLOW_SCROLL,
       POSITION_ABSOLUTE,
       POSITION_RELATIVE,
       StyleMut,
@@ -29,13 +30,16 @@ use crate::gpui::{
 use crate::{
    plugins::{
       api::{
+         MouseButton,
          Ui,
          UiColor,
       },
       spotify_player::{
          glyphs,
          parts::{
+            Glyph,
             GlyphButton,
+            Layer,
             Panel,
             Part,
          },
@@ -50,6 +54,11 @@ const REM: f32 = 16.0;
 const ICON_SCALE: f32 = 0.5625;
 const TRANSPARENT: u32 = 0x0000_0000;
 
+/// Discord only remembers the position of elements that it knows by name.
+fn scrolls(ui: &Ui) -> bool {
+   matches!(ui, Ui::SpotifyPart(part) if matches!(&**part, Part::Panel(panel) if panel.scroll.is_some()))
+}
+
 impl Builder {
    pub(super) fn ui_part(&self, part: &Part, plugin: usize) -> Option<RawDiv> {
       match part {
@@ -63,7 +72,13 @@ impl Builder {
             let (size, radius) = (LengthVal::Rem(size / REM), LengthVal::Rem(radius / REM));
             self.ui_file(id, path, size, radius)
          },
+         // Its dark colors would only look dirty in a light theme.
+         Part::Glow { path, size } if self.pal.modal_bg[2] < 0.5 => {
+            self.ui_file("phencord-player-glow", path, LengthVal::Rem(size / REM), LengthVal::DevicePx(0.0))
+         },
+         Part::Glow { .. } => None,
          Part::GlyphButton(button) => self.ui_glyph_button(button, plugin),
+         Part::Icon { glyph, size, color } => self.ui_glyph(*glyph, *size, *color),
       }
    }
 
@@ -77,8 +92,27 @@ impl Builder {
          hsla[3] *= opacity.clamp(0.0, 1.0);
          hsla
       };
+      if let Some(name) = &panel.scroll {
+         d = self.with_id(d, name);
+      }
+      if panel.layer.is_some() {
+         d = self.occlude(d);
+      }
       d = self.style_div(d, |s| {
          s.apply_element_style(&panel.look);
+         match panel.layer {
+            Some(Layer::Shade) => {
+               s.bg(self.pal.scrim_bg);
+            },
+            Some(Layer::Window) => {
+               s.bg(self.pal.modal_bg);
+               s.border_color(self.pal.modal_border);
+            },
+            Some(Layer::Clear) | None => {},
+         }
+         if panel.scroll.is_some() {
+            s.overflow(OVERFLOW_HIDDEN, OVERFLOW_SCROLL);
+         }
          if let Some(ground) = panel.ground {
             s.bg(shade(ground));
          }
@@ -91,19 +125,28 @@ impl Builder {
       });
       for child in &panel.children {
          // Skip what this version of Discord can't draw.
-         if let Some(child) = self.ui_div(child, plugin) {
-            d = self.push_div(d, child);
-         }
+         let Some(div) = self.ui_div(child, plugin) else {
+            continue;
+         };
+         d = if scrolls(child) {
+            self.push_stateful_div(d, div)
+         } else {
+            self.push_div(d, div)
+         };
       }
-      if let Some((action, inter_of)) = panel.press.zip(self.sym.div_interactivity) {
+      let clicks = [(MouseButton::Left, panel.press), (MouseButton::Right, panel.right_press)];
+      for (button, action) in clicks {
+         let Some((action, inter_of)) = action.zip(self.sym.div_interactivity) else {
+            continue;
+         };
          // SAFETY: `d` is a complete `Div` and not laid out yet.
          let inter = unsafe { inter_of(&raw mut d) };
          if !inter.is_null() {
             // SAFETY: `inter` belongs to `d`.
-            unsafe { crate::ui_tap::attach_press(inter, plugin, action) };
+            unsafe { crate::ui_tap::attach_press(inter, plugin, button, action) };
          }
       }
-      if panel.drag.is_none() && panel.hover.is_none() {
+      if panel.drag.is_none() && panel.hover.is_none() && panel.area.is_none() && !panel.tells_place {
          return d;
       }
       if let Some(inter_of) = self.sym.div_interactivity {
@@ -111,7 +154,7 @@ impl Builder {
          let inter = unsafe { inter_of(&raw mut d) };
          if !inter.is_null() {
             // SAFETY: `inter` belongs to `d`.
-            unsafe { crate::ui_tap::attach_mouse(inter, plugin, panel.drag, panel.hover) };
+            unsafe { crate::ui_tap::attach_mouse(inter, plugin, panel) };
          }
       }
       d
@@ -167,6 +210,12 @@ impl Builder {
       Some(out)
    }
 
+   fn ui_glyph(&self, glyph: Glyph, size: f32, color: UiColor) -> Option<RawDiv> {
+      let path = glyphs::file(glyph, hsla_to_rgba_u32(self.ui_color(color))?)?;
+      let size = LengthVal::DevicePx(size);
+      self.ui_file(glyphs::id(glyph), &path, size, LengthVal::DevicePx(0.0))
+   }
+
    /// Uses Discord's normal icon button for clicks, tooltip and keyboard, but makes
    /// its icon transparent and puts ours behind it.
    fn ui_glyph_button(&self, button: &GlyphButton, plugin: usize) -> Option<RawDiv> {
@@ -188,13 +237,8 @@ impl Builder {
          && self.sym.button_icon_only_off.is_some()
          && icon_id(button.icon).is_some();
       let glyph = can_hide
-         .then(|| hsla_to_rgba_u32(self.ui_color(button.color)))
-         .flatten()
-         .and_then(|rgba| glyphs::file(button.glyph, rgba))
-         .and_then(|path| {
-            let size = LengthVal::DevicePx(button.size * ICON_SCALE);
-            self.ui_file(glyphs::id(button.glyph), &path, size, LengthVal::DevicePx(0.0))
-         });
+         .then(|| self.ui_glyph(button.glyph, button.size * ICON_SCALE, button.color))
+         .flatten();
       let Some(glyph) = glyph else {
          return plain();
       };

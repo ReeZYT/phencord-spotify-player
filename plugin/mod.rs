@@ -1,19 +1,36 @@
 //! SpotifyPlayer: shows the current song above your own name.
 //!
 //! - `source` gets the song from Spotify, on this PC or on another device
+//! - `soloist` plays music without the Spotify app
 //! - `worker` does that on its own thread, about once a second
 //! - `state` holds the current song and keeps the time running in between
+//! - `library` has your playlists and the search, for the big player
+//! - `account` is a login of our own, only for changing playlists
 //! - `lyrics` finds the lyrics and knows which line is sung when
+//! - `keyboard` moves around in the big player
+//! - `scroll` knows how far its lists are scrolled
 //! - `view` is the layout, `parts` and `host` draw what Phencord can't
 
+#[cfg_attr(test, allow(dead_code))] mod account;
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))] mod cover;
+mod fade;
+#[cfg_attr(test, allow(dead_code))] mod files;
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))] mod glow;
 pub(crate) mod glyphs;
+mod keyboard;
+#[cfg_attr(test, allow(dead_code))] mod library;
 #[cfg_attr(test, allow(dead_code))] mod lyrics;
+mod overlay;
 pub(crate) mod parts;
+mod popup;
+mod scroll;
+#[cfg_attr(test, allow(dead_code))] mod soloist;
 #[cfg_attr(test, allow(dead_code))] mod source;
 mod state;
+mod suggestions;
 #[cfg(test)] mod tests;
 mod text;
+#[cfg_attr(test, allow(dead_code))] mod ticker;
 mod view;
 #[cfg_attr(test, allow(dead_code))] mod worker;
 
@@ -53,6 +70,9 @@ const OTHER_DEVICES: &str = "otherDevices";
 const LYRICS: &str = "lyrics";
 const VOLUME: &str = "volume";
 const LYRICS_ROWS: &str = "lyricsRows";
+const PLAY_HERE: &str = "playHere";
+const SOLOIST_KEY: &str = "soloistKey";
+const CLIENT_ID: &str = "spotifyClientId";
 const FOLDED: &str = "folded";
 
 pub const SPEC: PluginSpec = PluginSpec {
@@ -80,6 +100,33 @@ pub const SPEC: PluginSpec = PluginSpec {
          label:            "Volume slider",
          description:      "Changes the volume in Spotify, not the one in Windows. Needs Spotify Premium and the setting \"Other devices\"",
          kind:             SettingKind::Bool { default: true },
+         requires_restart: false,
+      },
+      SettingDef {
+         key:              PLAY_HERE,
+         label:            "Play without the Spotify app",
+         description:      "Discord becomes a Spotify device of its own. Downloads Spotify's player Soloist, needs Spotify Premium and a key",
+         kind:             SettingKind::Bool { default: false },
+         requires_restart: false,
+      },
+      SettingDef {
+         key:              SOLOIST_KEY,
+         label:            "Soloist key",
+         description:      "Create it at developer.spotify.com/dashboard/soloist. Click into the field and paste it with Ctrl+V. It's like a password, so don't share it",
+         kind:             SettingKind::String {
+            default:     "",
+            placeholder: "Paste your key here",
+         },
+         requires_restart: false,
+      },
+      SettingDef {
+         key:              CLIENT_ID,
+         label:            "Spotify client ID",
+         description:      "Only needed to add songs to your playlists and to remove them. The README explains how to get one",
+         kind:             SettingKind::String {
+            default:     "",
+            placeholder: "Paste your client ID here",
+         },
          requires_restart: false,
       },
       SettingDef {
@@ -122,6 +169,24 @@ pub const SPEC: PluginSpec = PluginSpec {
 static IS_FOLDED: AtomicBool = AtomicBool::new(false);
 static IS_VOLUME_OPEN: AtomicBool = AtomicBool::new(false);
 
+#[cfg_attr(not(target_os = "windows"), allow(unused_imports))]
+pub(crate) use overlay::{
+   give_up,
+   is_big,
+   is_big_visible,
+   on_typed,
+   on_wheel,
+   window as big,
+};
+#[cfg_attr(not(target_os = "windows"), allow(unused_imports))]
+pub(crate) use keyboard::on_key;
+#[cfg_attr(not(target_os = "windows"), allow(unused_imports))]
+pub(crate) use scroll::{
+   is_ready as knows_lists,
+   on_mouse,
+   on_window,
+};
+
 pub struct SpotifyPlayer;
 
 impl NativePlugin for SpotifyPlayer {
@@ -134,15 +199,29 @@ impl NativePlugin for SpotifyPlayer {
       IS_FOLDED.store(folded, Ordering::Relaxed);
       worker::set_wanted(wanted(ctx));
       #[cfg(not(test))]
-      worker::start();
+      {
+         worker::start();
+         soloist::configure(soloist_key(ctx));
+         account::configure(ctx.str(CLIENT_ID));
+      }
    }
 
    fn on_disable(&self, _ctx: &PluginContext<'_>) {
+      overlay::give_up();
       worker::stop();
+      library::stop();
+      suggestions::turn_off();
+      soloist::configure(None);
+      account::stop();
    }
 
    fn on_settings_changed(&self, ctx: &PluginContext<'_>) {
       worker::set_wanted(wanted(ctx));
+      #[cfg(not(test))]
+      {
+         soloist::configure(soloist_key(ctx));
+         account::configure(ctx.str(CLIENT_ID));
+      }
       worker::hurry();
    }
 
@@ -170,7 +249,9 @@ impl NativePlugin for SpotifyPlayer {
          album:       ctx.bool(SHOW_ALBUM),
          folded:      IS_FOLDED.load(Ordering::Relaxed),
          lyrics_rows: ctx.usize(LYRICS_ROWS),
-         volume_open: IS_VOLUME_OPEN.load(Ordering::Relaxed),
+         // Both players would react to the same slider otherwise.
+         volume_open: IS_VOLUME_OPEN.load(Ordering::Relaxed) && !library::is_open(),
+         big:         false,
       };
       if node.insert(0, &view::spacer(&now, looks)) {
          node.push(&view::pinned(&now, source::now_ms(), looks));
@@ -179,7 +260,8 @@ impl NativePlugin for SpotifyPlayer {
 
    fn on_ui_action(&self, action: UiAction, ctx: &PluginContext<'_>) {
       match action.key {
-         view::OPEN => source::open_spotify(),
+         view::OPEN => source::open(soloist::page().unwrap_or("spotify:")),
+         view::MOVE => soloist::play_here(),
          view::FOLD => {
             let folded = !IS_FOLDED.fetch_xor(true, Ordering::Relaxed);
             ctx.save_store_async(json!({ FOLDED: folded }));
@@ -189,6 +271,9 @@ impl NativePlugin for SpotifyPlayer {
             IS_VOLUME_OPEN.store(action.arg != 0, Ordering::Relaxed);
             worker::redraw(false);
          },
+         // Off, on, on with suggestions, and off again.
+         view::SHUFFLE if suggestions::turn_on() => worker::redraw(false),
+         _ if overlay::on_action(action) => {},
          _ => {
             let Some(command) = command_for(action) else {
                return;
@@ -199,6 +284,12 @@ impl NativePlugin for SpotifyPlayer {
          },
       }
    }
+}
+
+/// `None` if it's turned off.
+#[cfg_attr(test, allow(dead_code))]
+fn soloist_key<'a>(ctx: &'a PluginContext<'_>) -> Option<&'a str> {
+   ctx.bool(PLAY_HERE).then(|| ctx.str(SOLOIST_KEY))
 }
 
 fn wanted(ctx: &PluginContext<'_>) -> Wanted {
@@ -221,7 +312,10 @@ fn command_for(action: UiAction) -> Option<Command> {
             Some(Command::Toggle)
          })
       },
-      view::SHUFFLE => worker::change(|now| now.toggle_shuffle(time)).map(Command::Shuffle),
+      view::SHUFFLE => {
+         suggestions::turn_off();
+         worker::change(|now| now.toggle_shuffle(time)).map(Command::Shuffle)
+      },
       view::REPEAT => worker::change(|now| now.next_repeat(time)).map(Command::Repeat),
       view::SEEK => {
          worker::change(|now| {

@@ -15,13 +15,13 @@ use super::{
    },
    style::{
       FULL,
-      GREEN,
       boxed,
       edges,
       line,
       panel,
       px,
    },
+   tokens::GREEN,
 };
 use crate::plugins::api::{
    Ui,
@@ -33,7 +33,7 @@ const MAX_ROWS_PER_LINE: usize = 2;
 const ROW: f32 = 18.0;
 const FONT: f32 = 14.0;
 /// Width of the player when Discord's sidebar has its default width.
-const WIDTH: f32 = 312.0;
+pub(super) const WIDTH: f32 = 312.0;
 const MARGIN_TOP: f32 = 8.0;
 /// About as wide as a space in Discord's font.
 const SPACE: f32 = 3.5;
@@ -47,22 +47,23 @@ pub(super) fn height(max_rows: usize) -> f32 {
    MARGIN_TOP + max_rows as f32 * ROW
 }
 
-/// `None` if there are no lyrics for this song.
-pub(super) fn lyrics(now: &NowPlaying, time: u64, max_rows: usize) -> Option<Ui> {
+/// `None` if there are no lyrics for this song. A line continues in the next row if
+/// it's wider than `width`.
+pub(super) fn lyrics(now: &NowPlaying, time: u64, max_rows: usize, width: f32) -> Option<Ui> {
    let position = now.position(time);
    let lyrics = now.song().lyrics.as_ref()?;
    let current = lyrics.current(position);
    let mut rows = if current.is_empty() {
       vec![line(MUSIC.to_owned(), FONT, ROW, 600.0, UiColor::Strong)]
    } else {
-      current_line(current, position, max_rows)
+      current_line(current, position, max_rows, width)
    };
    for words in lyrics.following(position) {
       let left = max_rows - rows.len();
       if left == 0 {
          break;
       }
-      let new_rows = wrap(words, left).into_iter();
+      let new_rows = wrap(words, left, width).into_iter();
       rows.extend(new_rows.map(|row| line(row.concat(), FONT, ROW, 400.0, UiColor::Muted)));
    }
    let look = ElementStyle {
@@ -76,14 +77,14 @@ pub(super) fn lyrics(now: &NowPlaying, time: u64, max_rows: usize) -> Option<Ui>
    Some(boxed(panel(look, rows)))
 }
 
-fn wrap(words: &[Word], max_rows: usize) -> Vec<Vec<String>> {
+fn wrap(words: &[Word], max_rows: usize, width: f32) -> Vec<Vec<String>> {
    let words = words.iter().map(|word| word.text.as_str());
-   text::wrap(words, FONT, WIDTH, max_rows.min(MAX_ROWS_PER_LINE))
+   text::wrap(words, FONT, width, max_rows.min(MAX_ROWS_PER_LINE))
 }
 
 /// Every word is an element of its own, so nothing moves when the colors
 /// change.
-fn current_line(words: &[Word], position: u64, max_rows: usize) -> Vec<Ui> {
+fn current_line(words: &[Word], position: u64, max_rows: usize, width: f32) -> Vec<Ui> {
    let started = words.iter().filter(|word| word.at <= position).count();
    let color_of = |index: usize| {
       if index >= started {
@@ -113,7 +114,7 @@ fn current_line(words: &[Word], position: u64, max_rows: usize) -> Vec<Ui> {
       };
       boxed(panel(look, words))
    };
-   wrap(words, max_rows).into_iter().map(&mut row_of).collect()
+   wrap(words, max_rows, width).into_iter().map(&mut row_of).collect()
 }
 
 fn word(text: &str, color: UiColor) -> Ui {

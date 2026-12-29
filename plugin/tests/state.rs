@@ -39,6 +39,24 @@ fn clock_keeps_running_between_reports() {
 }
 
 #[test]
+fn waits_while_the_song_is_loading() {
+   let with_speed = |ms, at_ms, speed| {
+      Song {
+         position: at(ms, at_ms),
+         speed: Some(speed),
+         ..song()
+      }
+   };
+   let loading = NowPlaying::update(None, with_speed(0, T, 0), T);
+   assert!(!loading.is_moving() && loading.position(T + 3_000) == 0);
+   let started = NowPlaying::update(Some(&loading), with_speed(0, T + 3_000, 1_000), T + 3_000);
+   assert!(started.is_moving() && started.position(T + 4_000) == 1_000);
+   // Spotify mixes two songs, that one is a bit faster then.
+   let mixed = NowPlaying::update(Some(&started), with_speed(1_000, T + 4_000, 1_050), T + 4_000);
+   assert_eq!(mixed.position(T + 14_000), 11_500);
+}
+
+#[test]
 fn new_song_starts_at_zero() {
    let next = Song {
       title: "Second".to_owned(),

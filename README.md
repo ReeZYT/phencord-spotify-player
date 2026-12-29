@@ -2,11 +2,11 @@
 
 A Vencord-style Spotify player for Discord Phoenix. It sits right above your name and runs as a plugin for [Phencord](https://github.com/aerosstube/phencord).
 
-![The player, open and folded](docs/player.png)
+![The player, open and folded](docs/open-and-folded.png)
 
 Phencord already has SpotifyControls, but that's only three buttons in the settings and it never shows what's playing. I wanted the player I had in Vencord back.
 
-<img src="docs/window.png" width="620" alt="The whole Discord window with the player in the bottom left corner">
+![The whole Discord window with the player in the bottom left corner](docs/discord.png)
 
 ## Features
 
@@ -17,9 +17,11 @@ Phencord already has SpotifyControls, but that's only three buttons in the setti
 - Shuffle, previous, play/pause, next and repeat (green when on)
 - Fold it with the arrow, it stays folded after a restart
 - Click the cover to open Spotify
+- A [big player](#playlists-and-search) with your playlists, search, queue and the whole lyrics
 - Follows your Discord theme colors
 - Also works when Spotify runs on your phone or any other device
-- No extra login
+- Can play the music itself, so the Spotify app doesn't have to be open ([optional](#play-without-the-spotify-app))
+- No extra login for everything else
 
 ## Installation
 
@@ -40,9 +42,71 @@ Normally a Phencord update would throw it out. So `install.cmd` changes one valu
 
 If Phencord changes something the player needs, the build fails and you just stay on your version until it's fixed. You can see that under [Issues](https://github.com/ReeZYT/phencord-spotify-player/issues). If you don't want to wait, `uninstall.cmd` gets you the original Phencord and its updates back.
 
+## Play without the Spotify app
+
+Discord can be a Spotify device of its own. The music then comes from [Soloist](https://developer.spotify.com/documentation/soloist), that's Spotify's own player without a window. You need Spotify Premium for that. Without it just leave it off, everything else stays the same.
+
+1. Log in at [developer.spotify.com/dashboard/soloist](https://developer.spotify.com/dashboard/soloist) and create a key
+2. In the settings of the player, turn on **Play without the Spotify app** and paste it into **Soloist key**. Click into the field and press Ctrl+V, a right click does nothing there
+3. If the player says that the key looks wrong, check if it's complete. Otherwise wait until the player says `Pick "Discord" as device in Spotify`. If Windows asks whether Soloist may use the network, allow it
+4. Open Spotify on your phone or PC, both in the same network, and pick **Discord** in the list of devices. You only do this once
+
+After that you can close Spotify. Press play in Discord to go on with what you heard last, or pick a song on your phone or on [open.spotify.com](https://open.spotify.com) and choose **Discord** as the device. If something plays on your phone, the player still shows it, and the computer button on the left moves it to this PC.
+
+The key belongs to your account, so don't share it. It's saved in Phencord's `config.json` and in `%LOCALAPPDATA%\Phencord\plugin-data\spotify-player`, together with Soloist and its login. Soloist is downloaded directly from Spotify, about once a month because old versions stop working. It ends together with Discord.
+
+## Playlists and search
+
+The button with the two arrows next to the fold arrow opens the big player.
+
+![The big player with the playlists, the songs of one and the song that plays](docs/big-player.png)
+
+With **Play without the Spotify app** the music comes from Discord, otherwise from the device you used last. Playing needs Spotify Premium.
+
+- **Left:** your playlists, albums and artists. A click opens one, a double click plays all of it
+- **Middle:** the songs in it, or what the search found. A click on a song plays it, another one pauses it
+- **Right:** the song that plays with a large cover, its lyrics, the queue with what you heard before, or where the music comes from and how good it is. The buttons at the bottom right switch between them. A click on a line of the lyrics jumps there
+- The three dots or a right click on a song open its menu: add it to a playlist or the queue, go to the artist or album, copy the link
+- Put the mouse on the bar of the song to see the time you would jump to
+- In a playlist the shuffle button has a third state with a star: after every three songs it plays one that isn't in the playlist but fits to it
+- In a small window the left side only shows the covers, and the right side takes the place of the songs
+
+While it's open it gets all the keys:
+
+| Key | What it does |
+|---|---|
+| Space | play or pause |
+| Left, right | jump 5 seconds, or move the chosen bar |
+| M | mute |
+| Tab, Shift+Tab | go through everything, Enter or Space clicks it |
+| Up, down | stay in the same list |
+| Ctrl+A, C, X, V | in the search field |
+| Esc | closes the menu, then the window |
+
+Spotify doesn't let other apps reorder the queue, or change crossfade, Automix and the equalizer. You can only do that in the Spotify app.
+
+This also goes through the Spotify account you linked in Discord. What you type into the search is only sent to Spotify.
+
+## Editing playlists
+
+Spotify doesn't let Discord change your playlists or see the artists you follow, so this needs a small app of your own at Spotify. It takes two minutes:
+
+1. Open the [Spotify dashboard](https://developer.spotify.com/dashboard), sign in and click **Create app**. Name and description don't matter
+2. Enter `http://127.0.0.1:43821/callback` under **Redirect URIs**, tick **Web API** and save
+3. Copy the **Client ID** into **Spotify client ID** in the settings of the player. You don't need the client secret, so don't enter it anywhere
+4. Open the big player, click **Sign in to Spotify** at the bottom left and say yes in the browser
+
+Now every song has a plus, the one that plays has a heart for your liked songs, and you see the artists you follow. The plus is a green check mark if the song is in one of your playlists already. It opens the same window as in Spotify: check the playlists the song should be in, uncheck the others and click **Done**. **New playlist** makes a private one with this song. It's named like the song, or like what you typed into the search field above it. If a song is in a playlist twice, unchecking removes both.
+
+To know where the check marks go, the player reads the songs of your own playlists while it's open. With thousands of songs that takes a few seconds.
+
+The login is saved in `%LOCALAPPDATA%\Phencord\plugin-data\spotify-player\login.json` and only goes to Spotify. Delete that file, or remove the app in your [Spotify account](https://www.spotify.com/account/apps/), to sign out.
+
 ## Where the song comes from
 
-If Spotify is playing on your PC, the player reads the same media session Windows uses for its volume flyout. That's instant and needs no internet.
+If Discord plays the music itself, the player gets everything directly from Soloist.
+
+If the Spotify app is playing on your PC, the player reads the same media session Windows uses for its volume flyout. That's instant and needs no internet.
 
 For everything else it uses the Spotify account you linked in Discord (User Settings > Connections), like Vencord does. Discord hands out a token for it, the player keeps that in memory only and sends it to nobody but Spotify. Discord tells the player right away when the song on your phone changes. The buttons need Spotify Premium there, that's a limit of Spotify.
 
@@ -68,10 +132,15 @@ Not every song is in there. If there are no lyrics with times, the player looks 
 
 ## Settings
 
+<img src="docs/settings.png" width="420" alt="The settings of the player">
+
 | Setting | Default | What it does |
 |---|---|---|
 | Other devices | on | shows what plays on your phone and so on |
 | Volume slider | on | changes the volume in Spotify, needs Premium and **Other devices** |
+| Play without the Spotify app | off | Discord becomes a Spotify device, needs Premium and a key |
+| Soloist key | empty | the key for that, see [above](#play-without-the-spotify-app) |
+| Spotify client ID | empty | only for changing playlists and seeing your artists, see [above](#editing-playlists) |
 | Lyrics | on | shows the line that is sung right now and the next ones |
 | Lines of lyrics | 3 | how many lines you see at once, a long one can take up two |
 | Show the album | on | third line below the artist |
@@ -91,8 +160,16 @@ Then run `install.cmd` in `dist/`.
 | Path | What's in it |
 |---|---|
 | `plugin/source/` | gets the song: `windows.rs` from this PC, `connect.rs` from other devices |
+| `plugin/soloist/` | plays without the Spotify app: downloads, starts and controls Soloist |
+| `plugin/library/` | your playlists and the search for the big player |
+| `plugin/account/` | the login that is needed to change playlists |
+| `plugin/keyboard/` | the keys in the big player |
+| `plugin/popup.rs` | where the menu of a song and the window for playlists open |
+| `plugin/scroll.rs` | how far its lists are scrolled |
 | `plugin/lyrics/` | finds the lyrics and knows which line comes when |
 | `plugin/worker.rs` | background thread, asks for the song about once a second |
+| `plugin/ticker.rs` | redraws the lyrics for every word |
+| `plugin/files.rs` | where Soloist and the logins are saved |
 | `plugin/state.rs` | current song, keeps the time running in between |
 | `plugin/view/` | layout: cover and title, lyrics, progress bar, buttons, volume |
 | `plugin/host/` | draws what Phencord has no elements for, and notices the mouse on the volume |

@@ -10,6 +10,7 @@ use std::{
 
 use super::{
    super::{
+      soloist::DEVICE_NAME,
       state::{
          Repeat,
          Song,
@@ -65,6 +66,10 @@ pub(super) struct Connect {
    covers:      Covers,
 }
 
+pub(in super::super) fn agent() -> ureq::Agent {
+   ureq::AgentBuilder::new().timeout(TIMEOUT).redirects(0).build()
+}
+
 impl Connect {
    pub(super) fn new() -> Self {
       Self::with(API, Login::default())
@@ -73,7 +78,7 @@ impl Connect {
    fn with(api: &str, login: Login) -> Self {
       Self {
          api: api.to_owned(),
-         agent: ureq::AgentBuilder::new().timeout(TIMEOUT).redirects(0).build(),
+         agent: agent(),
          login,
          current: None,
          next_poll: 0,
@@ -193,7 +198,7 @@ impl Connect {
          .and_then(|url| self.covers.get(&self.agent, url, time));
       RemoteSong {
          song,
-         is_this_pc: playback.computer.is_some_and(|name| is_this_pc(&name)),
+         is_this_pc: playback.device.is_some_and(|name| is_this_pc(&name)),
       }
    }
 
@@ -293,9 +298,10 @@ const fn apply(command: Command, song: &mut Song) {
    }
 }
 
-/// Spotify names computers after their network name.
+/// Spotify names computers after their network name. Our own player counts too,
+/// or it would still be there as another device after Discord was restarted.
 fn is_this_pc(name: &str) -> bool {
-   std::env::var("COMPUTERNAME").is_ok_and(|pc| pc.eq_ignore_ascii_case(name))
+   name == DEVICE_NAME || std::env::var("COMPUTERNAME").is_ok_and(|pc| pc.eq_ignore_ascii_case(name))
 }
 
 #[cfg(test)]

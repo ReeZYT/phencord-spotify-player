@@ -34,12 +34,14 @@ pub(super) const OPEN: Looks = Looks {
    folded:      false,
    lyrics_rows: 3,
    volume_open: false,
+   big:         false,
 };
 const FOLDED: Looks = Looks {
    album:       true,
    folded:      true,
    lyrics_rows: 3,
    volume_open: false,
+   big:         false,
 };
 
 fn part(ui: &Ui) -> Option<&Part> {
@@ -87,12 +89,40 @@ pub(super) fn click_keys(ui: &Ui) -> Vec<u32> {
    keys
 }
 
+/// Keys of the buttons that Discord draws. It knows them by their key, so two with
+/// the same one share their colors and clicks.
+pub(super) fn discords_buttons(ui: &Ui) -> Vec<u32> {
+   let key_of = |ui: &Ui| {
+      match (part(ui), ui) {
+         (Some(Part::GlyphButton(button)), _) => Some(button.action.key),
+         (_, Ui::IconButton { action, .. }) => Some(action.key),
+         _ => None,
+      }
+   };
+   all(ui).into_iter().filter_map(key_of).collect()
+}
+
+/// The icon in a box that can be clicked.
+pub(super) fn glyph_of(ui: &Ui, key: u32) -> Option<Glyph> {
+   let is_button = |ui: &&Ui| matches!(part(ui), Some(Part::Panel(panel)) if panel.press.is_some_and(|press| press.key == key));
+   let icons = all(ui).into_iter().filter(is_button).flat_map(all);
+   icons.into_iter().find_map(|ui| {
+      match part(ui) {
+         Some(Part::Icon { glyph, .. }) => Some(*glyph),
+         _ => None,
+      }
+   })
+}
+
+/// Icons of the buttons in the bottom row.
 pub(super) fn icons(now: &NowPlaying) -> Vec<(Glyph, UiColor)> {
    all(&view::player(now, T, OPEN))
       .into_iter()
       .filter_map(|ui| {
          match part(ui) {
-            Some(Part::GlyphButton(button)) => Some((button.glyph, button.color)),
+            Some(Part::GlyphButton(button)) if button.glyph != Glyph::Expand => {
+               Some((button.glyph, button.color))
+            },
             _ => None,
          }
       })
@@ -112,6 +142,7 @@ fn shows_the_song_and_all_buttons() {
    ]);
    assert_eq!(click_keys(&ui), [
       view::OPEN,
+      view::EXPAND,
       view::FOLD,
       view::SEEK,
       view::SHUFFLE,
@@ -206,7 +237,7 @@ fn the_current_word_is_green() {
 fn folded_shows_only_the_song_and_play() {
    let ui = view::player(&playing(song()), T, FOLDED);
    assert_eq!(texts(&ui), ["Late Train Home", "The Paper Lanterns"]);
-   assert_eq!(click_keys(&ui), [view::OPEN, view::TOGGLE, view::FOLD]);
+   assert_eq!(click_keys(&ui), [view::OPEN, view::TOGGLE, view::EXPAND, view::FOLD]);
 }
 
 #[test]
@@ -222,6 +253,7 @@ fn hides_what_spotify_does_not_support() {
    };
    assert_eq!(click_keys(&view::player(&playing(limited), T, OPEN)), [
       view::OPEN,
+      view::EXPAND,
       view::FOLD,
       view::PREVIOUS,
       view::TOGGLE,
@@ -247,10 +279,12 @@ fn hides_buttons_that_would_do_nothing() {
    let now = playing(song);
    assert_eq!(click_keys(&view::player(&now, T, OPEN)), [
       view::OPEN,
+      view::EXPAND,
       view::FOLD
    ]);
    assert_eq!(click_keys(&view::player(&now, T, FOLDED)), [
       view::OPEN,
+      view::EXPAND,
       view::FOLD
    ]);
 }
@@ -288,4 +322,29 @@ fn bar_clicks_become_positions() {
    let middle = view::position_of(view::PARTS / 2, 222_000);
    assert!((110_000..114_000).contains(&middle), "{middle}");
    assert!(view::position_of(view::PARTS - 1, 222_000) < 222_000);
+}
+
+#[test]
+fn only_has_a_play_button_while_nothing_plays() {
+   let idle = playing(Song {
+      title: "Spotify".to_owned(),
+      artist: "Nothing is playing".to_owned(),
+      is_idle: true,
+      can_control: true,
+      ..Song::default()
+   });
+   let ui = view::player(&idle, T, OPEN);
+   assert_eq!(texts(&ui), ["Spotify", "Nothing is playing"]);
+   assert_eq!(click_keys(&ui), [view::OPEN, view::EXPAND, view::FOLD, view::TOGGLE]);
+}
+
+#[test]
+fn songs_from_the_phone_can_move_to_this_pc() {
+   let on_phone = playing(Song {
+      can_move: true,
+      ..song()
+   });
+   let ui = view::player(&on_phone, T, OPEN);
+   assert_eq!(click_keys(&ui)[4..6], [view::MOVE, view::SHUFFLE]);
+   assert!(!click_keys(&view::player(&on_phone, T, FOLDED)).contains(&view::MOVE));
 }

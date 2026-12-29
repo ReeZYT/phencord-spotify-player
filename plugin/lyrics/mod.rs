@@ -61,11 +61,21 @@ impl Lyrics {
          .filter(|words| !words.is_empty())
    }
 
+   /// Every line with words and when it starts.
+   pub(super) fn lines(&self) -> impl Iterator<Item = (u64, &[Word])> {
+      let lines = self.lines.iter().filter(|line| !line.words.is_empty());
+      lines.map(|line| (line.at, line.words.as_slice()))
+   }
+
    /// When the next word or line starts.
    pub(super) fn next_change(&self, position: u64) -> Option<u64> {
       let next_word = self.current(position).iter().map(|word| word.at);
-      let next_line = self.lines.get(self.next_line(position)).map(|line| line.at);
-      next_word.chain(next_line).filter(|&at| at > position).min()
+      next_word.chain(self.next_line_at(position)).filter(|&at| at > position).min()
+   }
+
+   /// When the next line starts.
+   pub(super) fn next_line_at(&self, position: u64) -> Option<u64> {
+      self.lines.get(self.next_line(position)).map(|line| line.at)
    }
 
    fn next_line(&self, position: u64) -> usize {
@@ -118,6 +128,7 @@ pub(super) mod tests {
       assert_eq!(lyrics.next_change(1_000), Some(1_400));
       assert_eq!(lyrics.next_change(1_400), Some(3_000));
       assert_eq!(lyrics.next_change(3_000), Some(3_100));
+      assert_eq!([0, 1_000, 3_000].map(|at| lyrics.next_line_at(at)), [Some(1_000), Some(3_000), None]);
       assert_eq!(lyrics.next_change(3_100), None);
    }
 }

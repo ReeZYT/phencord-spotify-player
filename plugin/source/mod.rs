@@ -5,11 +5,14 @@
 //! - `connect` is every other device, like your phone. It asks Spotify's web API
 //!   with the account that is linked to Discord. The volume always comes from
 //!   there, Windows only knows its own.
+//! - `soloist` (next to this module) plays without the Spotify app. If the music
+//!   comes from there nobody else has to be asked.
 //! - `presence` is the song in your Discord status. It says when to ask Spotify
 //!   again, and steps in if Discord doesn't give us access to the account.
 
 mod connect;
 mod covers;
+mod creators;
 mod login;
 mod playback;
 mod presence;
@@ -30,11 +33,22 @@ use std::{
 };
 
 use connect::Connect;
+pub(super) use connect::agent;
+use covers::Covers;
+use creators::Creators;
+pub(super) use covers::download;
+pub(super) use login::Login;
+pub(super) use playback::{
+   artists,
+   cover_url,
+   text,
+};
 pub(super) use presence::on_event;
-pub(super) use windows::open_spotify;
+pub(super) use windows::open;
 use windows::Windows;
 
 use super::{
+   soloist,
    state::Song,
    worker::{
       Command,
@@ -61,7 +75,10 @@ struct RemoteSong {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Shown {
+   /// The Spotify app.
    ThisPc,
+   /// Our own player, see `soloist`.
+   Discord,
    OtherDevice,
 }
 
@@ -72,6 +89,10 @@ pub(super) struct Source {
    connect:      Arc<Mutex<Connect>>,
    /// Volume of Spotify on this PC.
    volume:       Option<u8>,
+   /// Only for the songs of `soloist`, `connect` could be locked.
+   covers:       Covers,
+   creators:     Creators,
+   agent:        ureq::Agent,
    /// The last status we have seen, see `presence`.
    status:       u64,
    /// Clicks go to where the song came from.
@@ -85,6 +106,9 @@ impl Source {
          reconnect_at: 0,
          connect:      Arc::new(Mutex::new(Connect::new())),
          volume:       None,
+         covers:       Covers::default(),
+         creators:     Creators::new(),
+         agent:        connect::agent(),
          status:       0,
          shown:        Shown::ThisPc,
       }
@@ -92,6 +116,42 @@ impl Source {
 
    /// What's playing right now.
    pub(super) fn poll(&mut self, wanted: Wanted) -> Option<Song> {
+      let mut playing = match self.poll_discord() {
+         Some(mut song) => {
+            song.volume = song.volume.filter(|_| wanted.volume);
+            Some(song)
+         },
+         None => self.poll_elsewhere(wanted),
+      };
+      if let Some(song) = &mut playing {
+         song.can_move = self.shown == Shown::OtherDevice && soloist::is_ready();
+         match self.shown {
+            Shown::ThisPc => song.device = Some("Spotify on this PC".to_owned()),
+            Shown::Discord => song.device = Some("Discord on this PC".to_owned()),
+            Shown::OtherDevice => {},
+         }
+         return playing;
+      }
+      let idle = soloist::idle_song()?;
+      self.shown = Shown::Discord;
+      Some(idle)
+   }
+
+   fn poll_discord(&mut self) -> Option<Song> {
+      let live = soloist::playing_here()?;
+      let mut song = live.song?;
+      song.cover = live
+         .cover_url
+         .and_then(|url| self.covers.get(&self.agent, url, now_ms()));
+      if let Some(link) = song.link.as_ref().filter(|_| song.artist.is_empty()) {
+         song.artist = self.creators.get(&self.agent, link, now_ms()).unwrap_or_default();
+      }
+      self.shown = Shown::Discord;
+      Some(song)
+   }
+
+   /// The Spotify app or any other device.
+   fn poll_elsewhere(&mut self, wanted: Wanted) -> Option<Song> {
       let local = self.poll_windows();
       if !wanted.other_devices {
          self.shown = Shown::ThisPc;
@@ -174,6 +234,7 @@ impl Source {
 
    pub(super) fn run(&mut self, command: Command) {
       match (self.shown, &self.windows, command) {
+         (Shown::Discord, ..) => soloist::run(command),
          (Shown::OtherDevice, ..) | (_, _, Command::Volume(_)) => {
             lock(&self.connect).run(command, now_ms());
          },

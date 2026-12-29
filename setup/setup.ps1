@@ -123,6 +123,10 @@ if ($Uninstall) {
         Remove-Item $temp -Recurse -Force -ErrorAction SilentlyContinue
     }
     Set-UpdateSource $original
+    # spotify's player and its login, if it was turned on
+    foreach ($folder in 'Phencord/plugin-data/spotify-player', 'Phencord/spotify-player') {
+        Remove-Item (Join-Path $Root $folder) -Recurse -Force -ErrorAction SilentlyContinue
+    }
     Write-Host 'Done, this is the original Phencord again.' -ForegroundColor Green
     exit
 }

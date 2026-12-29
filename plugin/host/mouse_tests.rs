@@ -16,12 +16,14 @@ const SLIDER: Target = Target {
    plugin: 3,
    key:    9,
    // 10 wide
-   knob:   0.5,
+   size:   0.5,
+   is_vertical: false,
 };
 const BOX: Target = Target {
    plugin: 3,
    key:    11,
-   knob:   0.0,
+   size:   0.0,
+   is_vertical: false,
 };
 
 /// What is held and hovered is global.
@@ -133,4 +135,16 @@ fn discord_can_free_the_listeners() {
    }
    let (allocs, deallocs, live, mismatches) = guard.stats();
    assert_eq!((allocs, live, mismatches), (deallocs, 0, 0));
+}
+
+#[test]
+fn a_scrollbar_goes_from_top_to_bottom() {
+   let bar = Target {
+      size: 0.25,
+      is_vertical: true,
+      ..SLIDER
+   };
+   // 200 high, so the knob has a way of 150.
+   let at = |y| position([0.0, y], [10.0, 100.0, 6.0, 200.0], bar);
+   assert_eq!([at(0.0), at(125.0), at(200.0), at(275.0), at(900.0)], [0, 0, 5_000, 10_000, 10_000]);
 }

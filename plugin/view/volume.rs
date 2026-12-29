@@ -17,6 +17,7 @@ use super::{
       },
       state::NowPlaying,
    },
+   Looks,
    MUTE,
    VOLUME,
    VOLUME_HOVER,
@@ -45,13 +46,15 @@ const LINE: f32 = 3.0;
 const KNOB: f32 = 10.0;
 
 /// `None` if the volume of this device can't be changed.
-pub(super) fn volume(now: &NowPlaying, is_open: bool) -> Option<Ui> {
+pub(super) fn volume(now: &NowPlaying, looks: Looks) -> Option<Ui> {
    let percent = now.song().volume?;
+   let is_open = looks.volume_open;
    let speaker = if percent == 0 {
-      button(MUTE, Glyph::Muted, "Unmute", false, BUTTON)
+      button(MUTE, 0, Glyph::Muted, "Unmute", false, BUTTON)
    } else {
       button(
          MUTE,
+         0,
          Glyph::Volume,
          &format!("Mute ({percent}%)"),
          false,
@@ -69,14 +72,15 @@ pub(super) fn volume(now: &NowPlaying, is_open: bool) -> Option<Ui> {
       } else {
          Some(LengthVal::DevicePx(BUTTON))
       },
-      max_width: px(MAX_WIDTH),
+      max_width: if looks.big { None } else { px(MAX_WIDTH) },
       height: Some(LengthVal::DevicePx(BUTTON)),
       corner_radii: round(BUTTON / 2.0),
       ..ElementStyle::default()
    };
    Some(boxed(Panel {
-      ground: Some((UiColor::Muted, 0.18)),
-      hover: Some(VOLUME_HOVER),
+      ground: (!looks.big).then_some((UiColor::Muted, 0.18)),
+      // Always open in the big player.
+      hover: (!looks.big).then_some(VOLUME_HOVER),
       ..panel(look, parts)
    }))
 }
@@ -107,6 +111,7 @@ fn slider(volume: f32) -> Ui {
       drag: Some(Drag {
          key:  VOLUME,
          knob: KNOB / SLIDER,
+         is_vertical: false,
       }),
       ..panel(look, vec![
          line(volume, UiColor::Strong, 1.0),

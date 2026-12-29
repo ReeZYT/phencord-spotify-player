@@ -17,8 +17,7 @@ pub(super) struct Playback {
    /// Without the cover, that has to be downloaded first.
    pub(super) song:      Song,
    pub(super) cover_url: Option<String>,
-   /// Name of the device if it's a computer.
-   pub(super) computer:  Option<String>,
+   pub(super) device:    Option<String>,
 }
 
 /// `at` is when Spotify answered, in ms since 1970. Returns `None` for ads and
@@ -54,19 +53,23 @@ pub(super) fn parse(answer: &Value, at: u64) -> Option<Playback> {
       volume: volume(device),
       can_seek: is_allowed("seeking"),
       can_control: true,
+      link: text(&item["uri"]),
+      context: text(&answer["context"]["uri"]),
+      device: text(&device["name"]),
+      ..Song::default()
    };
    Some(Playback {
       song,
       cover_url: cover_url(images),
-      computer: text(&device["name"]).filter(|_| device["type"] == "Computer"),
+      device: text(&device["name"]),
    })
 }
 
-fn text(value: &Value) -> Option<String> {
+pub(in super::super) fn text(value: &Value) -> Option<String> {
    value.as_str().map(str::to_owned)
 }
 
-fn artists(list: &Value) -> String {
+pub(in super::super) fn artists(list: &Value) -> String {
    let names: Vec<&str> = list
       .as_array()
       .into_iter()
@@ -92,7 +95,7 @@ fn volume(device: &Value) -> Option<u8> {
 }
 
 /// The smallest image that's still sharp.
-fn cover_url(images: &Value) -> Option<String> {
+pub(in super::super) fn cover_url(images: &Value) -> Option<String> {
    let images = images.as_array()?;
    let width = |image: &&Value| image["width"].as_u64().unwrap_or(0);
    images
@@ -117,6 +120,7 @@ pub(super) mod tests {
          "shuffle_state": true,
          "repeat_state": "context",
          "progress_ms": 86_000,
+         "context": { "type": "playlist", "uri": "spotify:playlist:1" },
          "is_playing": true,
          "currently_playing_type": "track",
          "actions": { "disallows": { "resuming": true } },
@@ -142,13 +146,21 @@ pub(super) mod tests {
          is_playing:  true,
          duration_ms: 222_000,
          position:    Some(Position { ms: 86_000, at: 5 }),
+         speed:       None,
          shuffle:     Some(true),
+         is_smart:    false,
          repeat:      Some(Repeat::All),
          volume:      Some(65),
          can_seek:    true,
          can_control: true,
+         is_idle:     false,
+         can_move:    false,
+         link:        None,
+         context:     Some("spotify:playlist:1".to_owned()),
+         device:      Some("iPhone".to_owned()),
+         quality:     None,
       });
-      assert_eq!((playback.cover_url, playback.computer), (None, None));
+      assert_eq!((playback.cover_url, playback.device.as_deref()), (None, Some("iPhone")));
    }
 
    #[test]
@@ -209,12 +221,5 @@ pub(super) mod tests {
       assert_eq!(url(json!([image(64)])).as_deref(), Some("https://i.scdn.co/64"));
       assert_eq!(url(json!([{ "url": "http://example.com/1", "width": 300 }])), None);
       assert_eq!(url(json!([])), None);
-   }
-
-   #[test]
-   fn knows_when_it_is_a_computer() {
-      let mut answer = answer();
-      answer["device"] = json!({ "name": "DESKTOP-1", "type": "Computer" });
-      assert_eq!(parse(&answer, 0).unwrap().computer.as_deref(), Some("DESKTOP-1"));
    }
 }

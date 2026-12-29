@@ -1,4 +1,5 @@
-//! Top row: cover, title, artist, album and the fold arrow.
+//! Top row: cover, title, artist, album, the button for the big player and the fold
+//! arrow.
 
 use phencord_themes::{
    AlignVal,
@@ -11,12 +12,14 @@ use phencord_themes::{
 use super::{
    super::{
       parts::{
+         Glyph,
          Panel,
          Part,
       },
       state::NowPlaying,
       text,
    },
+   EXPAND,
    FOLD,
    Looks,
    OPEN,
@@ -40,8 +43,8 @@ use crate::plugins::api::{
 pub(super) const COVER: f32 = 48.0;
 pub(super) const SMALL_COVER: f32 = 32.0;
 /// Space for the title when Discord's sidebar has its default width.
-const TITLE_WIDTH: f32 = 232.0;
-const SMALL_TITLE_WIDTH: f32 = 208.0;
+const TITLE_WIDTH: f32 = 204.0;
+const SMALL_TITLE_WIDTH: f32 = 180.0;
 
 pub(super) fn head(now: &NowPlaying, looks: Looks) -> Ui {
    let side = if looks.folded { SMALL_COVER } else { COVER };
@@ -49,6 +52,7 @@ pub(super) fn head(now: &NowPlaying, looks: Looks) -> Ui {
    if looks.folded && now.song().can_control {
       parts.push(buttons::toggle(now));
    }
+   parts.push(buttons::button(EXPAND, 0, Glyph::Expand, "Playlists and search", false, 24.0));
    parts.push(fold_arrow(looks.folded));
    let row = ElementStyle {
       align_items: Some(AlignVal::Center),
