@@ -169,7 +169,7 @@ pub const SPEC: PluginSpec = PluginSpec {
 static IS_FOLDED: AtomicBool = AtomicBool::new(false);
 static IS_VOLUME_OPEN: AtomicBool = AtomicBool::new(false);
 
-#[cfg_attr(not(target_os = "windows"), allow(unused_imports))]
+#[cfg_attr(any(test, not(target_os = "windows")), allow(unused_imports))]
 pub(crate) use overlay::{
    give_up,
    is_big,
@@ -180,7 +180,7 @@ pub(crate) use overlay::{
 };
 #[cfg_attr(not(target_os = "windows"), allow(unused_imports))]
 pub(crate) use keyboard::on_key;
-#[cfg_attr(not(target_os = "windows"), allow(unused_imports))]
+#[cfg_attr(any(test, not(target_os = "windows")), allow(unused_imports))]
 pub(crate) use scroll::{
    is_ready as knows_lists,
    on_mouse,

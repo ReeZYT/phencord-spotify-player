@@ -141,7 +141,7 @@ pub(crate) fn on_wheel(steps: f32) -> bool {
 }
 
 /// A key was pressed in one of Phencord's text fields.
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[cfg_attr(any(test, not(target_os = "windows")), allow(dead_code))]
 pub(crate) fn on_typed() {
    let Some(shelf) = library::current() else {
       return;

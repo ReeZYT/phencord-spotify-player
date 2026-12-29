@@ -41,7 +41,7 @@ pub(super) unsafe fn add(layers: *mut RawVecAnyElement, window: *mut c_void) -> 
    if !crate::ui_tap::is_main_window(window) {
       return true;
    }
-   #[cfg(target_os = "windows")]
+   #[cfg(all(target_os = "windows", not(test)))]
    if let Some(size) = window_size() {
       spotify_player::on_window(size);
    }
@@ -54,7 +54,7 @@ pub(super) unsafe fn add(layers: *mut RawVecAnyElement, window: *mut c_void) -> 
 }
 
 /// Width and height of Discord's window, in the pixels that Discord uses.
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", not(test)))]
 fn window_size() -> Option<[f32; 2]> {
    #[link(name = "user32")]
    unsafe extern "system" {

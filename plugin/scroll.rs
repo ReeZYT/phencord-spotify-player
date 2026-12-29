@@ -188,7 +188,7 @@ pub(crate) fn on_mouse(index: usize, size: [f32; 2], mouse: Option<[f32; 2]>, wi
 }
 
 /// Discord is about to draw its window with this size.
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[cfg_attr(any(test, not(target_os = "windows")), allow(dead_code))]
 pub(crate) fn on_window(size: [f32; 2]) {
    *WINDOW.lock().unwrap_or_else(PoisonError::into_inner) = Some(size);
 }
