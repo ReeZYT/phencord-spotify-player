@@ -192,7 +192,8 @@ fn opens_and_closes() {
    assert!(texts(&overlay::window().unwrap()).iter().any(|text| text.starts_with("|Search")));
 
    click(view::CLOSE);
-   assert!(!overlay::is_big() && overlay::is_big_visible(), "it should fade out");
+   assert!(!overlay::is_big());
+   // It fades out first, but not if the animations are turned off in Windows.
    fade::finish();
    assert!(!overlay::is_big_visible() && overlay::window().is_none());
    click(view::EXPAND);

@@ -15,20 +15,28 @@ use std::sync::{
    PoisonError,
 };
 
-use super::state::{
-   NowPlaying,
-   Position,
-   Repeat,
-   Song,
+use super::{
+   keyboard,
+   overlay,
+   state::{
+      NowPlaying,
+      Position,
+      Repeat,
+      Song,
+   },
 };
 
 /// Start of the test song, in ms since 1970.
 const T: u64 = 1_800_000_000_000;
 
 /// The current song is global, so tests that change it can't run in parallel.
+/// Also forgets what the last test has chosen or typed into.
 pub(super) fn lock() -> MutexGuard<'static, ()> {
    static LOCK: Mutex<()> = Mutex::new(());
-   LOCK.lock().unwrap_or_else(PoisonError::into_inner)
+   let guard = LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+   overlay::type_or_not(false);
+   keyboard::choose(None);
+   guard
 }
 
 /// 3:42 long and at 1:26 when it's [`T`].

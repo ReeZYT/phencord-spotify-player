@@ -68,6 +68,9 @@ pub(super) fn server(respond: fn(&str) -> (u16, Value)) -> (Web, Receiver<String
          } else {
             respond(&request)
          };
+         // Before the answer, the test may look for it right after that.
+         let body = String::from_utf8(body).unwrap();
+         let is_over = sender.send(format!("{request} {body}").trim_end().to_owned()).is_err();
          let answer = if answer.is_null() { String::new() } else { answer.to_string() };
          write!(
             stream,
@@ -75,8 +78,7 @@ pub(super) fn server(respond: fn(&str) -> (u16, Value)) -> (Web, Receiver<String
             answer.len()
          )
          .unwrap();
-         let body = String::from_utf8(body).unwrap();
-         if sender.send(format!("{request} {body}").trim_end().to_owned()).is_err() {
+         if is_over {
             return;
          }
       }
