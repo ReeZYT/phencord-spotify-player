@@ -13,7 +13,7 @@ use super::{
 pub(super) enum Job {
    /// The playlists and liked songs.
    LoadLists,
-   /// Your albums or artists.
+   /// Your albums, artists or podcasts.
    LoadMine(Kind),
    LoadQueue(queue::Moment),
    LoadTracks { list: List, offset: u64 },
@@ -33,12 +33,15 @@ pub(super) enum Job {
    /// Adds the song to these lists, or removes it from the ones that have it.
    Save { track: Track, lists: Vec<List> },
    Create { name: String, track: Track },
+   /// Finds out whether it's in your library, or changes that. See `keep`.
+   CheckKept(List),
+   Keep { list: List, is_kept: bool },
    /// Writes the recent searches into their file.
    SaveHistory,
 }
 
 /// Something that was clicked to be played.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Play {
    /// Link of the playlist or album, so that it goes on with the next song.
    pub(super) context: Option<String>,
@@ -52,4 +55,6 @@ pub(super) struct Play {
    /// When the song has started, if it should be in step with somebody else. In ms
    /// since 1970.
    pub(super) since:   Option<u64>,
+   /// Where to start in it, for podcasts that somebody has started before.
+   pub(super) at_ms:   Option<u64>,
 }

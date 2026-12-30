@@ -209,12 +209,11 @@ fn explains_why_something_does_not_work() {
       context: None,
       tracks:  vec!["spotify:track:1".to_owned()],
       length:  0,
-      start:   None,
-      since:   None,
+      ..Play::default()
    };
    assert_eq!(web.playlists(), Err(Problem::NotAllowed));
    assert_eq!(web.play(&song, None), Err(Problem::PremiumRequired));
-   assert_eq!(web.search("a"), Err(Problem::TooManyRequests));
+   assert_eq!(web.search("a"), Err(Problem::TooManyRequests(Duration::from_mins(1))));
    assert!(matches!(web.devices(), Err(Problem::Failed(_))));
 }
 

@@ -80,8 +80,11 @@ use super::{
       song_row,
       words,
    },
+   podcast::{
+      second_line,
+      texts,
+   },
    profile,
-   recent,
    scroller::{
       Row,
       scroller,
@@ -116,7 +119,6 @@ pub(super) fn songs(scene: &Scene<'_>) -> Ui {
          ]
       },
       (Page::Opened, Some((list, tracks))) => opened(scene, list, tracks),
-      (Page::Recent, _) => recent::recent(scene),
       (Page::Profile, _) => vec![profile::profile(scene)],
       _ => vec![home::home(scene)],
    };
@@ -145,7 +147,7 @@ fn found(scene: &Scene<'_>) -> Ui {
       rows.push(Row::new(HEADING, move |_| heading("Songs", width)));
       rows.extend(track_rows(scene).into_iter().take(count));
    }
-   for part in [Filter::Artists, Filter::Albums, Filter::Playlists] {
+   for part in [Filter::Artists, Filter::Albums, Filter::Playlists, Filter::Podcasts] {
       if filter == Filter::All || filter == part {
          rows.extend(result_rows(scene, part));
       }
@@ -175,6 +177,7 @@ fn result_rows<'a>(scene: &'a Scene<'a>, part: Filter) -> Vec<Row<'a>> {
    let title = match part {
       Filter::Artists => "Artists",
       Filter::Albums => "Albums",
+      Filter::Podcasts => "Podcasts",
       _ => "Playlists",
    };
    let title = (!rows.is_empty()).then(|| Row::new(HEADING, move |_| heading(title, width)));
@@ -221,7 +224,7 @@ fn fixed(width: f32, side: JustifyVal, child: Ui) -> Ui {
 
 /// What the columns below are.
 fn columns(scene: &Scene<'_>) -> Ui {
-   let [title, album] = scene.room.texts();
+   let [title, album] = texts(scene);
    let mut parts = vec![
       fixed(NUMBER, JustifyVal::Center, muted("#", NUMBER)),
       column(vec![muted(say("Title"), title)]),
@@ -268,7 +271,7 @@ fn track_rows<'a>(scene: &'a Scene<'a>) -> Vec<Row<'a>> {
 /// `current` is there if this is the song that plays or is paused.
 fn song(scene: &Scene<'_>, track: &Track, index: u64, current: Option<&Song>, is_hovered: bool) -> Ui {
    let shelf = scene.shelf;
-   let [title, album] = scene.room.texts();
+   let [title, album] = texts(scene);
    let (color, sign_color) = match current {
       Some(_) => (GREEN, GREEN),
       None => (UiColor::Strong, UiColor::Muted),
@@ -285,7 +288,7 @@ fn song(scene: &Scene<'_>, track: &Track, index: u64, current: Option<&Song>, is
       cover(shelf.cover(track.cover_url.as_ref()), COVER),
       column(vec![
          words(&track.title, Font::TITLE, title, color),
-         muted(&track.artist, title),
+         muted(&second_line(scene, track), title),
       ]),
    ];
    if album > 0.0 {

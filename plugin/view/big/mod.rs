@@ -21,11 +21,13 @@ mod menu;
 mod picker;
 mod pieces;
 mod playing;
+mod podcast;
 mod profile;
 mod recent;
 mod room;
 mod scroller;
 mod search;
+mod shortcuts;
 mod side;
 mod songs;
 mod states;
@@ -40,7 +42,6 @@ use phencord_themes::{
    OverflowVal,
    PositionVal,
 };
-pub(in super::super) use devices::devices_alone;
 pub(super) use devices::tooltip as devices_tooltip;
 pub(in super::super) use room::{
    Opened,
@@ -144,6 +145,7 @@ pub(in super::super) fn big(scene: &Scene<'_>) -> Ui {
    let progress = scene.progress;
    let opacity = (progress < 1.0).then_some(progress);
    let middle = ElementStyle {
+      position: Some(PositionVal::Relative),
       flex_grow: Some(1.0),
       flex_shrink: Some(1.0),
       column_gap: px(BETWEEN),
@@ -156,6 +158,9 @@ pub(in super::super) fn big(scene: &Scene<'_>) -> Ui {
       panes.push(songs::songs(scene));
    }
    panes.extend(side::side(scene));
+   if scene.shelf.shows_recent() {
+      panes.extend(recent::recent(scene));
+   }
    let middle = panel(middle, panes);
    let mut rows = vec![search::top_row(scene), boxed(middle)];
    rows.extend(scene.now.map(|now| playing::playing(scene, now)));
@@ -207,6 +212,14 @@ pub(in super::super) fn big(scene: &Scene<'_>) -> Ui {
       layers.extend(devices::window(devices));
    }
    boxed(panel(look, layers))
+}
+
+/// What the small player has opened, without the big one behind it.
+pub(in super::super) fn popup_alone(scene: &Scene<'_>) -> Ui {
+   let shelf = scene.shelf;
+   let picker = shelf.picker.iter().flat_map(|picker| picker::picker(scene, picker));
+   let devices = shelf.devices.iter().flat_map(devices::window);
+   boxed(panel(over_everything(), picker.chain(devices).collect()))
 }
 
 fn over_everything() -> ElementStyle {

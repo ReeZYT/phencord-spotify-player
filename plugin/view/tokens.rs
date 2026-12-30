@@ -47,6 +47,8 @@ pub(super) struct Font {
 impl Font {
    pub(super) const HUGE: Self = Self::new(32.0, 42.0, 800.0);
    pub(super) const LARGE: Self = Self::new(20.0, 26.0, 700.0);
+   /// The title in the small player.
+   pub(super) const SONG: Self = Self::new(16.0, 19.0, 600.0);
    pub(super) const HEADING: Self = Self::new(16.0, 20.0, 700.0);
    pub(super) const TITLE: Self = Self::new(15.0, 20.0, 500.0);
    pub(super) const TEXT: Self = Self::new(14.0, 18.0, 400.0);

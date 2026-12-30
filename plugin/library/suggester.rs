@@ -70,7 +70,7 @@ impl Suggester {
    pub(super) fn similar(&mut self, web: &mut Web, song: &Track) -> Result<Vec<Track>, Problem> {
       if !self.no_recommendations {
          match web.recommendations(song) {
-            Err(problem @ (Problem::NoAccess | Problem::TooManyRequests)) => return Err(problem),
+            Err(problem @ (Problem::NoAccess | Problem::TooManyRequests(_))) => return Err(problem),
             Err(problem) => {
                log::info!("spotify player: no recommendations, using the artists: {problem:?}");
                self.no_recommendations = true;

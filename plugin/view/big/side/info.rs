@@ -1,5 +1,4 @@
-//! Where the music comes out and how it sounds. What only Spotify's own apps can
-//! do is there too, with the reason.
+//! Where the music comes out and how it sounds.
 
 use phencord_themes::{
    ElementStyle,
@@ -43,15 +42,7 @@ use crate::plugins::api::{
 
 const HEADING: f32 = 40.0;
 const FACT: f32 = 48.0;
-const MISSING: f32 = 76.0;
-
-/// Things that somebody could look for here.
-const NOT_POSSIBLE: [(&str, &str); 4] = [
-   ("Canvas and videos", "Spotify only shows them in its own apps"),
-   ("Crossfade and Automix", "Turn them on in the Spotify app. Other apps can't change them"),
-   ("Equalizer", "Spotify plays the sound itself, so nobody else can change it"),
-   ("Play in a voice channel", "Only you can hear it. Spotify doesn't allow playing it for others"),
-];
+const HINT: f32 = 76.0;
 
 pub(super) fn info(scene: &Scene<'_>) -> Ui {
    let width = scene.room.side;
@@ -62,11 +53,9 @@ pub(super) fn info(scene: &Scene<'_>) -> Ui {
          both(name, UiColor::Muted, value)
       })
    }));
-   rows.push(Row::new(HEADING, move |_| heading("Not possible here", width - 16.0)));
-   rows.extend(NOT_POSSIBLE.map(|(name, why)| {
-      Row::new(MISSING, move |_| {
-         both(name, UiColor::Muted, paragraph(why, Font::TINY, width - 40.0, UiColor::Muted))
-      })
+   rows.push(Row::new(HINT, move |_| {
+      let hint = "Turn them on in the Spotify app. Other apps can't change them";
+      both("Crossfade and Automix", UiColor::Muted, paragraph(hint, Font::TINY, width - 40.0, UiColor::Muted))
    }));
    scroller(scene, scroll::SIDE, width, "phencord-player-info", &rows)
 }

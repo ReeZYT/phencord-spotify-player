@@ -20,10 +20,10 @@ impl Play {
       Some(Self {
          context: Some(list.uri()?),
          tracks:  Vec::new(),
-         // Spotify can't start in the middle of an artist.
-         length:  list.count.filter(|_| list.kind != Kind::Artist).unwrap_or(0),
-         start:   None,
-         since:   None,
+         // Spotify can't start in the middle of an artist, and podcasts are never
+         // shuffled.
+         length:  list.count.filter(|_| !matches!(list.kind, Kind::Artist | Kind::Show)).unwrap_or(0),
+         ..Play::default()
       })
    }
 
@@ -33,8 +33,7 @@ impl Play {
          context: None,
          tracks:  tracks.iter().map(|track| track.uri.clone()).collect(),
          length:  tracks.len() as u64,
-         start:   None,
-         since:   None,
+         ..Play::default()
       }
    }
 
@@ -43,9 +42,8 @@ impl Play {
       Self {
          context: track.album_id.as_ref().map(|id| format!("spotify:album:{id}")),
          tracks:  vec![track.uri.clone()],
-         length:  0,
-         start:   None,
-         since:   None,
+         at_ms:   track.resume_ms(),
+         ..Self::default()
       }
    }
 
@@ -127,8 +125,7 @@ pub(in super::super) fn play_link(link: String) {
       context: None,
       tracks:  vec![link],
       length:  0,
-      start:   None,
-      since:   None,
+      ..Play::default()
    }));
 }
 
@@ -139,9 +136,8 @@ pub(in super::super) fn play_along(link: &str, since: u64) {
    shared.add(Job::Play(Play {
       context: None,
       tracks:  vec![link.to_owned()],
-      length:  0,
-      start:   None,
       since:   Some(since),
+      ..Play::default()
    }));
    shared.start_thread();
 }
@@ -164,8 +160,7 @@ pub(in super::super) fn play_queued(index: u64, context: Option<String>) {
       context: context.filter(|link| is_from_list && !link.starts_with("spotify:artist:")),
       tracks:  vec![track.uri.clone()],
       length:  0,
-      start:   None,
-      since:   None,
+      ..Play::default()
    };
    shared.add(Job::Play(play));
 }
@@ -194,6 +189,7 @@ fn what_to_play(shelf: &Shelf, index: Option<u64>) -> Option<Play> {
    }
    let tracks = shelf.tracks().get(index.unwrap_or(0) as usize..)?;
    let first = tracks.first()?;
+   let at_ms = index.and_then(|_| first.resume_ms());
    let context = if shelf.is_searching() {
       Play::song(first).context
    } else {
@@ -211,7 +207,7 @@ fn what_to_play(shelf: &Shelf, index: Option<u64>) -> Option<Play> {
       context,
       tracks: tracks.iter().take(count).map(|track| track.uri.clone()).collect(),
       length: if index.is_none() { count as u64 } else { 0 },
-      start: None,
-      since: None,
+      at_ms,
+      ..Play::default()
    })
 }

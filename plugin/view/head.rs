@@ -1,5 +1,5 @@
 //! Top row: cover, title, artist, album, the button for the big player and the fold
-//! arrow.
+//! arrow. Below those two are the heart and the plus if somebody is signed in.
 
 use phencord_themes::{
    AlignVal,
@@ -20,8 +20,10 @@ use super::{
       state::NowPlaying,
       text,
    },
+   ADD_PLAYING,
    EXPAND,
    FOLD,
+   LIKE,
    Looks,
    OPEN,
    buttons,
@@ -34,6 +36,8 @@ use super::{
       px,
       round,
    },
+   title::title,
+   tokens::Font,
 };
 use crate::plugins::api::{
    Ui,
@@ -43,6 +47,8 @@ use crate::plugins::api::{
 
 pub(super) const COVER: f32 = 48.0;
 pub(super) const SMALL_COVER: f32 = 32.0;
+/// Two of them are as high as the cover.
+const BUTTON: f32 = 24.0;
 /// Space for the title when Discord's sidebar has its default width.
 const TITLE_WIDTH: f32 = 204.0;
 const SMALL_TITLE_WIDTH: f32 = 180.0;
@@ -53,8 +59,7 @@ pub(super) fn head(now: &NowPlaying, looks: Looks) -> Ui {
    if looks.folded && now.song().can_control {
       parts.push(buttons::toggle(now));
    }
-   parts.push(buttons::button(EXPAND, 0, Glyph::Expand, "Playlists and search", false, 24.0));
-   parts.push(fold_arrow(looks.folded));
+   parts.push(corner(looks));
    let row = ElementStyle {
       align_items: Some(AlignVal::Center),
       column_gap: px(8.0),
@@ -64,6 +69,46 @@ pub(super) fn head(now: &NowPlaying, looks: Looks) -> Ui {
       ..ElementStyle::default()
    };
    boxed(panel(row, parts))
+}
+
+/// The buttons on the right.
+fn corner(looks: Looks) -> Ui {
+   let expand = buttons::button(EXPAND, 0, Glyph::Expand, "Playlists and search", false, BUTTON);
+   let mut rows = vec![pair([expand, fold_arrow(looks.folded)])];
+   // The folded player is only high enough for one row.
+   if let Some(saved) = looks.saved.filter(|_| !looks.folded) {
+      let (heart, about) = match saved.is_liked {
+         Some(true) => (Glyph::Heart, "Remove from Liked Songs"),
+         Some(false) => (Glyph::HeartLine, "Save to Liked Songs"),
+         None => (Glyph::HeartLine, "Still reading your songs"),
+      };
+      let plus = if saved.is_in_playlist { Glyph::CheckCircle } else { Glyph::PlusCircle };
+      let plus = Panel {
+         tells_place: true,
+         ..panel(ElementStyle::default(), vec![
+            buttons::button(ADD_PLAYING, 0, plus, "Add to playlist", saved.is_in_playlist, BUTTON),
+         ])
+      };
+      rows.push(pair([
+         buttons::button(LIKE, 0, heart, about, saved.is_liked == Some(true), BUTTON),
+         boxed(plus),
+      ]));
+   }
+   let look = ElementStyle {
+      flex_direction: Some(FlexDir::Column),
+      flex_shrink: Some(0.0),
+      ..ElementStyle::default()
+   };
+   boxed(panel(look, rows))
+}
+
+fn pair(buttons: [Ui; 2]) -> Ui {
+   let look = ElementStyle {
+      align_items: Some(AlignVal::Center),
+      column_gap: px(4.0),
+      ..ElementStyle::default()
+   };
+   boxed(panel(look, buttons.into()))
 }
 
 /// The album cover, a click on it opens Spotify.
@@ -97,8 +142,7 @@ fn cover(now: &NowPlaying, side: f32) -> Ui {
 fn words(now: &NowPlaying, looks: Looks) -> Ui {
    let song = now.song();
    let width = if looks.folded { SMALL_TITLE_WIDTH } else { TITLE_WIDTH };
-   let title = text::fit(&song.title, 16.0, width);
-   let mut lines = vec![line(title, 16.0, 19.0, 600.0, UiColor::Strong)];
+   let mut lines = vec![title(&song.title, Font::SONG, width)];
    let mut add_small = |text: &str| {
       if !text.is_empty() {
          let text = text::fit(text, 12.0, width);
@@ -130,7 +174,7 @@ fn fold_arrow(folded: bool) -> Ui {
       icon,
       fallback,
       tooltip: say(tooltip).to_owned(),
-      size: 24.0,
+      size: BUTTON,
       color: None,
       action: UiAction::new(FOLD, 0),
    }

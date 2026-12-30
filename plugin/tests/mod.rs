@@ -5,6 +5,7 @@ mod effects;
 mod pages;
 mod plugin;
 mod side;
+mod small;
 mod state;
 mod suggestions;
 mod text;

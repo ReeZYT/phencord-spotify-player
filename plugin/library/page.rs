@@ -20,8 +20,6 @@ pub(in super::super) enum Page {
    Opened,
    /// What the search has found.
    Found,
-   /// What you have searched for before.
-   Recent,
    Profile,
 }
 
@@ -33,19 +31,21 @@ pub(in super::super) enum Filter {
    Playlists,
    Albums,
    Artists,
+   Podcasts,
 }
 
 impl Filter {
    /// In the order of their buttons.
-   pub(in super::super) const OWN: [Self; 3] = [Self::Playlists, Self::Albums, Self::Artists];
-   pub(in super::super) const FOUND: [Self; 5] =
-      [Self::All, Self::Songs, Self::Artists, Self::Albums, Self::Playlists];
+   pub(in super::super) const OWN: [Self; 4] = [Self::Playlists, Self::Albums, Self::Artists, Self::Podcasts];
+   pub(in super::super) const FOUND: [Self; 6] =
+      [Self::All, Self::Songs, Self::Artists, Self::Albums, Self::Playlists, Self::Podcasts];
 
    /// Those are only loaded when somebody wants to see them.
    pub(super) const fn kind_to_load(self) -> Option<Kind> {
       match self {
          Self::Albums => Some(Kind::Album),
          Self::Artists => Some(Kind::Artist),
+         Self::Podcasts => Some(Kind::Show),
          _ => None,
       }
    }
@@ -57,6 +57,7 @@ impl Filter {
          Self::Playlists => matches!(kind, Kind::Playlist | Kind::Liked),
          Self::Albums => kind == Kind::Album,
          Self::Artists => kind == Kind::Artist,
+         Self::Podcasts => kind == Kind::Show,
       }
    }
 }
@@ -100,6 +101,11 @@ impl Shelf {
       }
    }
 
+   /// The recent searches are only there while the search field is empty.
+   pub(in super::super) fn shows_recent(&self) -> bool {
+      self.is_recent_open && !self.is_searching()
+   }
+
    /// Whether the music comes from this list, also if it's paused.
    pub(in super::super) fn is_source(&self, list: &List, song: &Song) -> bool {
       if list.kind != Kind::Liked {
@@ -134,6 +140,7 @@ impl Shelf {
    pub(super) fn leave(&mut self) {
       self.query.clear();
       self.on_top = None;
+      self.is_recent_open = false;
       self.notice = None;
    }
 }
@@ -160,15 +167,21 @@ pub(in super::super) fn show_profile() {
 /// Somebody clicked into the search field.
 pub(in super::super) fn show_recent() {
    if let Some(shelf) = shared().shelf.as_mut().filter(|shelf| shelf.picker.is_none()) {
-      shelf.on_top = Some(Page::Recent);
+      shelf.is_recent_open = true;
    }
 }
 
 /// Returns `false` if the recent searches weren't there.
 pub(in super::super) fn leave_recent() -> bool {
    let mut shared = shared();
-   let shelf = shared.shelf.as_mut().filter(|shelf| shelf.page() == Page::Recent);
-   shelf.is_some_and(|shelf| shelf.on_top.take().is_some())
+   let shelf = shared.shelf.as_mut().filter(|shelf| shelf.shows_recent());
+   shelf.is_some_and(|shelf| std::mem::take(&mut shelf.is_recent_open))
+}
+
+/// Whether the recent searches lie over the lists right now.
+pub(in super::super) fn covers_lists() -> bool {
+   let shared = shared();
+   shared.is_open && shared.shelf.as_ref().is_some_and(Shelf::shows_recent)
 }
 
 /// Shows everything in this part of the home page, or only the first ones again.

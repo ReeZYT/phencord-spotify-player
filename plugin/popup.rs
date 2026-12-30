@@ -1,6 +1,6 @@
 //! The small windows on top of everything else: the menu of a song, the picker that
-//! asks for playlists, and the list of your devices. The small player has that one
-//! too. This decides where they open.
+//! asks for playlists, and the list of your devices. The small player has the last
+//! two as well. This decides where they open.
 
 use super::{
    library::{
@@ -27,18 +27,14 @@ const SPACE: f32 = 8.0;
 /// Left, top, width and height in pixels.
 type Place = [f32; 4];
 
-pub(super) fn is_picking() -> bool {
-   library::current().is_some_and(|shelf| shelf.picker.is_some())
-}
-
 /// Whether one of them is open.
 pub(crate) fn is_open() -> bool {
-   let is_menu = library::current().is_some_and(|shelf| shelf.picker.is_some() || shelf.menu.is_some());
-   is_menu || library::is_choosing_device()
+   let is_menu = library::current().is_some_and(|shelf| shelf.menu.is_some());
+   is_menu || library::is_picking() || library::is_choosing_device()
 }
 
 pub(super) fn close() {
-   if is_picking() {
+   if library::is_picking() {
       overlay::type_or_not(false);
    }
    library::close_picker();
@@ -81,6 +77,8 @@ fn above([left, top, ..]: Place) -> Corner {
 /// keyboard, then they open in the middle.
 pub(super) fn on_action(action: UiAction, place: Option<Place>) -> bool {
    let at = |is_at_bottom| place.map(|place| corner(place, is_at_bottom));
+   // The small player is at the bottom too, but on the left.
+   let at_bottom = |is_at_bottom| if overlay::is_big() { at(is_at_bottom) } else { place.map(above) };
    let playing = worker::current();
    let playing = playing.as_ref().map(|now| now.song());
    // The song that plays has its buttons twice, only the lower ones are at the
@@ -93,7 +91,7 @@ pub(super) fn on_action(action: UiAction, place: Option<Place>) -> bool {
       },
       view::ADD_PLAYING => {
          if let Some(song) = playing {
-            library::pick_playing(song, at(is_at_bottom));
+            library::pick_playing(song, at_bottom(is_at_bottom));
             type_in_picker();
          }
       },
@@ -114,7 +112,7 @@ pub(super) fn on_action(action: UiAction, place: Option<Place>) -> bool {
       },
       view::DEVICES => {
          overlay::type_or_not(false);
-         library::open_devices(if overlay::is_big() { at(true) } else { place.map(above) });
+         library::open_devices(at_bottom(true));
       },
       view::MOVE_TO => library::choose_device(action.arg),
       view::CANCEL | view::CLOSE_MENU => close(),
@@ -139,7 +137,11 @@ fn open_menu(target: Target<'_>, corner: Option<Corner>) {
 
 /// Its text field is ready right away.
 fn type_in_picker() {
-   if is_picking() {
+   if library::is_picking() {
+      // The big player has other lists.
+      if !overlay::is_big() {
+         scroll::forget();
+      }
       overlay::type_or_not(false);
       overlay::type_or_not(true);
    }

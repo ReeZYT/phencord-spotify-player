@@ -24,18 +24,18 @@ use super::{
    Shelf,
    Track,
    WAKE_UP,
+   contents,
    devices::{
       self,
       Device,
    },
-   edit::{
-      self,
-      Reader,
-   },
+   edit,
    history,
    home,
+   keep,
    load,
    queue,
+   reader::Reader,
    shelf::Notice,
    shared,
    suggester::Suggester,
@@ -72,11 +72,12 @@ enum Next {
    Covers(Vec<String>),
    /// Find out which songs are in it.
    Read(List),
+   SaveContents,
 }
 
 /// Waits for something to do. `None` means the plugin was turned off.
 /// `is_covers_turn` is there so that the home page and the covers take turns.
-fn wait(generation: u64, may_read: bool, is_covers_turn: bool) -> Option<Next> {
+fn wait(generation: u64, reader: &Reader, is_covers_turn: bool) -> Option<Next> {
    let mut shared = shared();
    loop {
       if shared.generation != generation {
@@ -95,7 +96,8 @@ fn wait(generation: u64, may_read: bool, is_covers_turn: bool) -> Option<Next> {
       if let Some(part) = part.filter(|_| shared.is_open && (covers.is_empty() || !is_covers_turn)) {
          return Some(Next::Home(part));
       }
-      if shared.is_open && !covers.is_empty() {
+      let is_visible = shared.is_open || shelf.is_some_and(|shelf| shelf.picker.is_some());
+      if is_visible && !covers.is_empty() {
          covers.truncate(COVERS_AT_ONCE);
          return Some(Next::Covers(covers));
       }
@@ -108,12 +110,18 @@ fn wait(generation: u64, may_read: bool, is_covers_turn: bool) -> Option<Next> {
          shared = self::shared();
          continue;
       }
-      let unread = shared.shelf.as_ref().and_then(Shelf::unread);
-      if let Some(list) = unread.filter(|_| may_read && shared.is_open) {
-         return Some(Next::Read(list.clone()));
+      if shared.shelf.as_mut().is_some_and(|shelf| std::mem::take(&mut shelf.knows_more)) {
+         return Some(Next::SaveContents);
       }
+      let mut rest = None;
+      match shared.shelf.as_ref().and_then(|shelf| reader.next(shelf)) {
+         Some((Duration::ZERO, list)) => return Some(Next::Read(list)),
+         Some((pause, _)) => rest = Some(pause),
+         None => {},
+      }
+      let pause = time_left.into_iter().chain(until_devices).chain(rest).min().unwrap_or(FOREVER);
       shared = WAKE_UP
-         .wait_timeout(shared, time_left.into_iter().chain(until_devices).min().unwrap_or(FOREVER))
+         .wait_timeout(shared, pause)
          .unwrap_or_else(std::sync::PoisonError::into_inner)
          .0;
    }
@@ -137,7 +145,7 @@ pub(super) fn run(generation: u64, mut web: Web, mut own: Web) {
    let mut suggester = Suggester::default();
    let mut reader = Reader::default();
    let mut is_covers_turn = false;
-   while let Some(next) = wait(generation, !reader.has_stopped, is_covers_turn) {
+   while let Some(next) = wait(generation, &reader, is_covers_turn) {
       is_covers_turn = matches!(next, Next::Home(_));
       match next {
          Next::Home(part) => home::load(generation, &mut web, &mut own, &mut suggester, part),
@@ -145,7 +153,7 @@ pub(super) fn run(generation: u64, mut web: Web, mut own: Web) {
          Next::Job(Job::MoveTo(device)) => devices::move_music(generation, &mut web, &mut own, &device),
          Next::Job(Job::LoadLists) => {
             load::playlists(generation, &mut web, &mut own);
-            reader.has_stopped = false;
+            reader.try_all_again();
          },
          Next::Job(Job::LoadTracks { list, offset }) => {
             load::songs(generation, &mut web, &mut own, &list, offset);
@@ -179,11 +187,17 @@ pub(super) fn run(generation: u64, mut web: Web, mut own: Web) {
          Next::Job(Job::Save { track, lists }) => edit::save(generation, &mut own, &track, &lists),
          Next::Job(Job::Remove { track, list }) => edit::remove(generation, &mut own, &track, &list),
          Next::Job(Job::Create { name, track }) => edit::create(generation, &mut own, &name, &track),
+         Next::Job(Job::CheckKept(list)) => keep::check(generation, &mut own, &list),
+         Next::Job(Job::Keep { list, is_kept }) => keep::save(generation, &mut own, list, is_kept),
          Next::Job(Job::SaveHistory) => {
             let history = shared().shelf.as_ref().map(|shelf| shelf.history.clone());
             history::save(&history.unwrap_or_default());
          },
-         Next::Read(list) => reader.read_page(generation, &mut own, list),
+         Next::SaveContents => {
+            let known = shared().shelf.as_ref().map(|shelf| shelf.known.clone());
+            contents::save(&known.unwrap_or_default());
+         },
+         Next::Read(list) => reader.read_page(generation, &mut own, &mut web, &list),
          Next::Covers(urls) => load_covers(generation, &web, urls),
       }
    }

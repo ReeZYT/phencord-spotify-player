@@ -144,6 +144,8 @@ fn only_uses_the_volume_of_this_pc() {
    assert_eq!(connect.volume_here(&local("Late Train Home")), None, "not asked yet");
    connect.poll(T);
    assert_eq!(connect.volume_here(&local("Late Train Home")), Some(65));
+   assert_eq!(connect.link_here(&local("Late Train Home")).as_deref(), Some("spotify:track:1"));
+   assert_eq!(connect.link_here(&local("Other")), None);
    // Something else plays on the phone.
    assert_eq!(connect.volume_here(&local("Other")), None);
    connect.current.as_mut().unwrap().is_this_pc = true;

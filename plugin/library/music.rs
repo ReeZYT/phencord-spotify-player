@@ -18,6 +18,8 @@ pub(in super::super) enum Kind {
    Album,
    /// The most popular songs, and the albums below them.
    Artist,
+   /// A podcast, its episodes are treated like songs.
+   Show,
 }
 
 /// Anything with songs in it.
@@ -73,6 +75,7 @@ impl List {
          Kind::Playlist => Some(format!("spotify:playlist:{}", self.id)),
          Kind::Album => Some(format!("spotify:album:{}", self.id)),
          Kind::Artist => Some(format!("spotify:artist:{}", self.id)),
+         Kind::Show => Some(format!("spotify:show:{}", self.id)),
       }
    }
 }
@@ -88,6 +91,19 @@ pub(in super::super) struct Track {
    pub(super) album_id:               Option<String>,
    pub(in super::super) duration_ms: u64,
    pub(in super::super) cover_url:   Option<String>,
+   /// Only for podcasts.
+   #[serde(default)]
+   pub(in super::super) episode:     Option<Episode>,
+}
+
+/// What an episode of a podcast has and a song doesn't.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(in super::super) struct Episode {
+   /// Like `2026-12-30`.
+   pub(in super::super) released:    String,
+   /// How far you got, 0 also if Spotify doesn't tell us.
+   pub(in super::super) heard_ms:    u64,
+   pub(in super::super) is_finished: bool,
 }
 
 impl Track {
@@ -103,7 +119,14 @@ impl Track {
          album_id:    None,
          duration_ms: song.duration_ms,
          cover_url:   None,
+         episode:     None,
       })
+   }
+
+   /// Where to go on in a podcast.
+   pub(super) fn resume_ms(&self) -> Option<u64> {
+      let episode = self.episode.as_ref().filter(|episode| !episode.is_finished)?;
+      Some(episode.heard_ms).filter(|&ms| ms > 0)
    }
 
    /// How sure it is that this is the song, `None` if it's another one. Spotify
@@ -136,6 +159,7 @@ impl Track {
          album_id:    None,
          duration_ms: 222_000,
          cover_url:   None,
+         episode:     None,
       }
    }
 }

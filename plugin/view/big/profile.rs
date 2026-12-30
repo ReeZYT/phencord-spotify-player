@@ -63,6 +63,7 @@ use super::{
       Row,
       scroller,
    },
+   shortcuts,
    side::info::quality,
    states::{
       button,
@@ -145,6 +146,10 @@ pub(super) fn profile(scene: &Scene<'_>) -> Ui {
          };
          boxed(panel(look, vec![paragraph(text, Font::TINY, width - 48.0, UiColor::Muted)]))
       }),
+      title("Shortcuts"),
+   ];
+   rows.extend(shortcuts::rows(preferences.shortcuts, width));
+   rows.extend([
       title("Language"),
       Row::new(SETTING, move |_| {
          let names = [&["Automatic"][..], &Language::ALL.map(Language::name)].concat();
@@ -155,7 +160,7 @@ pub(super) fn profile(scene: &Scene<'_>) -> Ui {
          };
          boxed(panel(look, vec![choices(&names, Some(chosen), LANGUAGE)]))
       }),
-   ];
+   ]);
    if scene.shelf.profile.is_some() {
       rows.push(title("Account"));
       rows.push(Row::new(SETTING, |_| account(scene.shelf.account)));
@@ -208,7 +213,7 @@ fn library(scene: &Scene<'_>) -> String {
 }
 
 /// Name and explanation on the left, and something to change it on the right.
-fn setting(name: &str, about: &str, control: Ui, width: f32) -> Ui {
+pub(super) fn setting(name: &str, about: &str, control: Ui, width: f32) -> Ui {
    let look = ElementStyle {
       align_items: Some(AlignVal::Center),
       column_gap: px(SPACE),
@@ -224,11 +229,12 @@ fn setting(name: &str, about: &str, control: Ui, width: f32) -> Ui {
       flex_shrink: Some(0.0),
       ..ElementStyle::default()
    };
+   let mut texts_of = vec![words(say(name), Font::TITLE, texts, UiColor::Strong)];
+   if !about.is_empty() {
+      texts_of.push(paragraph(about, Font::TINY, texts, UiColor::Muted));
+   }
    boxed(panel(look, vec![
-      boxed(panel(lines, vec![
-         words(say(name), Font::TITLE, texts, UiColor::Strong),
-         paragraph(about, Font::TINY, texts, UiColor::Muted),
-      ])),
+      boxed(panel(lines, texts_of)),
       rest(Some(control), JustifyVal::End),
    ]))
 }

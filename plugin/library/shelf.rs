@@ -2,7 +2,6 @@
 
 use std::{
    collections::HashMap,
-   sync::Arc,
    time::{
       Duration,
       Instant,
@@ -16,6 +15,7 @@ use super::{
       language::say,
       state::Song,
    },
+   contents::Known,
    devices::Devices,
    home::{
       self,
@@ -62,16 +62,6 @@ impl Notice {
    }
 }
 
-/// The songs of one list.
-#[derive(Clone, Debug, Default)]
-pub(in super::super) struct Contents {
-   /// See [`List::version`].
-   pub(super) version: String,
-   /// The link that is played, and the one that Spotify saved in the list. Both
-   /// are in here as keys. Shared, because the shelf is copied for every frame.
-   pub(super) songs:   Arc<HashMap<String, String>>,
-}
-
 /// The window that asks which playlists a song should be in.
 #[derive(Clone, Debug)]
 pub(in super::super) struct Picker {
@@ -97,13 +87,18 @@ pub(in super::super) struct Corner {
 pub(in super::super) struct Shelf {
    /// Your playlists and the liked songs.
    pub(in super::super) lists:  Load<Vec<List>>,
-   /// Your albums and artists, `None` if nobody wanted to see them yet.
+   /// Your albums, artists and podcasts, `None` if nobody wanted to see them yet.
    pub(in super::super) albums:  Option<Load<Vec<List>>>,
    pub(in super::super) artists: Option<Load<Vec<List>>>,
+   pub(in super::super) shows:   Option<Load<Vec<List>>>,
+   /// Whether an album is saved, or an artist or podcast followed, by its link.
+   pub(in super::super) kept:    HashMap<String, bool>,
    /// One of [`Filter::OWN`].
    pub(in super::super) shown: Filter,
-   /// The recent searches or your profile, on top of the opened list.
+   /// Your profile, instead of the opened list.
    pub(in super::super) on_top: Option<Page>,
+   /// The window below the search field, see [`Self::shows_recent`].
+   pub(in super::super) is_recent_open: bool,
    pub(in super::super) home: Home,
    /// The part of the home page that shows everything.
    pub(in super::super) expanded: Option<home::Part>,
@@ -133,9 +128,10 @@ pub(in super::super) struct Shelf {
    pub(in super::super) profile: Option<Profile>,
    /// Id of the account that is signed in.
    pub(in super::super) me: Option<String>,
-   /// Which songs are in your lists, by the id of the list. Reading them takes a
-   /// while, so some can be missing.
-   pub(in super::super) contents: HashMap<String, Contents>,
+   /// Which songs are in your lists.
+   pub(in super::super) known: Known,
+   /// Whether that has to be saved.
+   pub(in super::super) knows_more: bool,
    /// Only there while you choose playlists for a song.
    pub(in super::super) picker: Option<Picker>,
    /// The menu of a song.
@@ -152,8 +148,11 @@ impl Shelf {
          lists:  Load::Loading,
          albums: None,
          artists: None,
+         shows: None,
+         kept: HashMap::new(),
          shown: Filter::Playlists,
          on_top: None,
+         is_recent_open: false,
          home: Home::default(),
          expanded: None,
          history: Vec::new(),
@@ -170,7 +169,8 @@ impl Shelf {
          account: account::Status::Off,
          profile: None,
          me: None,
-         contents: HashMap::new(),
+         known: Known::default(),
+         knows_more: false,
          picker: None,
          menu: None,
          devices: None,
@@ -187,28 +187,8 @@ impl Shelf {
       match list.kind {
          Kind::Liked => self.me.is_some(),
          Kind::Playlist => self.me.as_ref() == Some(&list.owner),
-         Kind::Album | Kind::Artist => false,
+         Kind::Album | Kind::Artist | Kind::Show => false,
       }
-   }
-
-   /// `None` if we haven't read this list yet.
-   pub(in super::super) fn is_in(&self, list: &List, link: &str) -> Option<bool> {
-      Some(self.contents.get(&list.id)?.songs.contains_key(link))
-   }
-
-   /// Whether the song is in any of your lists.
-   pub(in super::super) fn is_saved(&self, link: &str) -> bool {
-      self.contents.values().any(|contents| contents.songs.contains_key(link))
-   }
-
-   /// The next list whose songs we don't know, the short ones first.
-   pub(super) fn unread(&self) -> Option<&List> {
-      let lists = self.lists.ready().into_iter().flatten();
-      let is_unread = |list: &&List| {
-         let known = self.contents.get(&list.id);
-         self.can_change(list) && known.is_none_or(|known| known.version != list.version)
-      };
-      lists.filter(is_unread).min_by_key(|list| list.count)
    }
 
    pub(in super::super) fn is_searching(&self) -> bool {
@@ -220,6 +200,7 @@ impl Shelf {
       let other = match self.shown {
          Filter::Albums => &self.albums,
          Filter::Artists => &self.artists,
+         Filter::Podcasts => &self.shows,
          _ => return &self.lists,
       };
       other.as_ref().unwrap_or(&Load::Loading)
@@ -249,11 +230,11 @@ impl Shelf {
 
    /// Songs and lists on the home page and in the recent searches.
    fn items(&self) -> Vec<&Item> {
-      match self.page() {
-         Page::Home => self.home.parts().flat_map(|(.., items)| items).collect(),
-         Page::Recent => self.history.iter().chain(self.home.items(home::Part::Recent)).collect(),
-         _ => Vec::new(),
-      }
+      let is_home = self.page() == Page::Home;
+      let recent = self.history.iter().chain(self.home.items(home::Part::Recent));
+      let recent = recent.filter(|_| self.shows_recent());
+      let at_home = self.home.parts().flat_map(|(.., items)| items).filter(|_| is_home);
+      recent.chain(at_home).collect()
    }
 
    /// Position of the song in [`Self::tracks`].

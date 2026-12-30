@@ -270,6 +270,7 @@ fn run(generation: u64) {
       }
       set(now.clone());
       library::follow(now.as_ref().map(NowPlaying::song));
+      library::keep_up();
       together::check(now.as_ref(), time);
       redraw_if_needed(before.as_ref(), now.as_ref(), time, &mut last_full_redraw);
    }

@@ -58,6 +58,10 @@ impl<'a> Row<'a> {
       }
    }
 
+   pub(super) const fn height(&self) -> f32 {
+      self.height
+   }
+
    fn boxed(&self, is_hovered: bool) -> Ui {
       let look = ElementStyle {
          width: FULL,

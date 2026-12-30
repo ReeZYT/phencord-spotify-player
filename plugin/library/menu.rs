@@ -192,8 +192,8 @@ impl Shelf {
                _ => "Sign in on the left first",
             })
          },
+         Choice::Like | Choice::Artist | Choice::Album if is_podcast => Some("Only for songs"),
          Choice::Like if self.is_liked(&menu.track.uri).is_none() => Some("Still reading your songs"),
-         Choice::Artist | Choice::Album if is_podcast => Some("Only for songs"),
          _ => None,
       }
    }

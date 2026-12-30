@@ -18,6 +18,7 @@ use std::{
 use super::{
    ATTACHED_HWND,
    GetCurrentThreadId,
+   GetKeyState,
    Msg,
    PostMessageW,
    WM_KEYDOWN,
@@ -26,16 +27,18 @@ use super::{
    has_any_focus,
 };
 use crate::plugins::spotify_player::{
-   has_popup,
-   is_big,
    knows_lists,
    on_wheel,
+   shortcuts::{
+      self,
+      Keys,
+   },
+   takes_keys,
 };
 
 const WM_OUR_KEY: u32 = 0x8000 + 0x0420; // WM_APP + 0x420
 const WH_GETMESSAGE: i32 = 3;
 const PM_REMOVE: usize = 1;
-const VK_ESCAPE: usize = 0x1B;
 const WM_NULL: u32 = 0;
 const WM_MOUSEMOVE: u32 = 0x0200;
 const WM_MOUSEWHEEL: u32 = 0x020A;
@@ -86,21 +89,37 @@ unsafe extern "system" fn on_message(code: i32, wparam: usize, lparam: isize) ->
 }
 
 fn new_name(message: &Msg) -> u32 {
-   if matches!(message.message, WM_KEYDOWN | WM_MOUSEWHEEL) && is_big() && !knows_lists() {
+   if matches!(message.message, WM_KEYDOWN | WM_MOUSEWHEEL) && takes_keys() && !knows_lists() {
       pretend_to_move(message.hwnd);
    }
    match message.message {
-      WM_KEYDOWN if is_big() || (has_any_focus() && ensure_settings_open_for_key_event()) => WM_OUR_KEY,
-      // The list of devices can be open without the big player.
-      WM_KEYDOWN if message.wparam == VK_ESCAPE && has_popup() => WM_OUR_KEY,
+      WM_KEYDOWN | WM_SYSKEYDOWN if shortcuts::is_recording() => {
+         let is_held = message.lparam & (1 << 30) != 0;
+         if !is_held {
+            shortcuts::on_recorded(Keys {
+               held: held_keys(),
+               key:  message.wparam as u8,
+            });
+         }
+         WM_NULL
+      },
+      WM_KEYDOWN if takes_keys() || (has_any_focus() && ensure_settings_open_for_key_event()) => WM_OUR_KEY,
       // Alt and an arrow would change the channel. Alt F4 still has to work.
-      WM_SYSKEYDOWN if is_big() && message.wparam != VK_F4 => WM_NULL,
+      WM_SYSKEYDOWN if takes_keys() && message.wparam != VK_F4 => WM_NULL,
       WM_MOUSEWHEEL => {
          let steps = f32::from((message.wparam >> 16) as i16) / WHEEL_DELTA;
          if on_wheel(steps) { WM_NULL } else { WM_MOUSEWHEEL }
       },
       name => name,
    }
+}
+
+/// Ctrl, Alt and Shift as far as they are held right now.
+fn held_keys() -> u8 {
+   let keys = [(0x10, shortcuts::SHIFT), (0x11, shortcuts::CTRL), (0x12, shortcuts::ALT)];
+   // SAFETY: has no requirements.
+   let is_held = |key| unsafe { GetKeyState(key) } < 0;
+   keys.into_iter().filter(|(key, _)| is_held(*key)).fold(0, |held, (_, bit)| held | bit)
 }
 
 /// The lists only know their size after the mouse has moved, see `scroll`.

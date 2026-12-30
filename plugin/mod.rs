@@ -10,7 +10,7 @@
 //! - `friends` is what your friends in Discord listen to, `together` plays the same
 //! - `language` has the German texts, `preferences` is what you chose in the player
 //! - `effects` moves the bar of the song with the music
-//! - `keyboard` moves around in the big player
+//! - `keyboard` moves around in the big player, `shortcuts` work everywhere
 //! - `scroll` knows how far its lists are scrolled
 //! - `view` is the layout, `parts` and `host` draw what Phencord can't
 
@@ -27,6 +27,7 @@ mod keyboard;
 mod language;
 #[cfg_attr(test, allow(dead_code))] mod library;
 #[cfg_attr(test, allow(dead_code))] mod lyrics;
+mod marquee;
 mod overlay;
 mod pages;
 pub(crate) mod parts;
@@ -34,6 +35,7 @@ mod popup;
 mod preferences;
 mod scroll;
 mod settings;
+pub(crate) mod shortcuts;
 #[cfg_attr(test, allow(dead_code))] mod soloist;
 #[cfg_attr(test, allow(dead_code))] mod source;
 mod state;
@@ -87,15 +89,13 @@ static IS_VOLUME_OPEN: AtomicBool = AtomicBool::new(false);
 pub(crate) use overlay::{
    give_up,
    has_window,
-   is_big,
    on_typed,
    on_wheel,
+   takes_keys,
    window as big,
 };
 #[cfg_attr(not(target_os = "windows"), allow(unused_imports))]
 pub(crate) use keyboard::on_key;
-#[cfg_attr(not(target_os = "windows"), allow(unused_imports))]
-pub(crate) use popup::is_open as has_popup;
 #[cfg_attr(any(test, not(target_os = "windows")), allow(unused_imports))]
 pub(crate) use scroll::{
    is_ready as knows_lists,
@@ -112,6 +112,7 @@ impl NativePlugin for SpotifyPlayer {
 
    fn on_enable(&self, ctx: &PluginContext<'_>) {
       preferences::load(&ctx.load_store());
+      shortcuts::apply();
       worker::set_wanted(wanted(ctx));
       #[cfg(not(test))]
       {
@@ -123,6 +124,7 @@ impl NativePlugin for SpotifyPlayer {
 
    fn on_disable(&self, _ctx: &PluginContext<'_>) {
       overlay::give_up();
+      shortcuts::stop();
       worker::stop();
       library::stop();
       suggestions::turn_off();
@@ -173,6 +175,7 @@ impl NativePlugin for SpotifyPlayer {
          volume_open: IS_VOLUME_OPEN.load(Ordering::Relaxed) && !library::is_open(),
          big:         false,
          bar:         preferences::current().bar,
+         saved:       library::saved(now.song()),
       };
       if node.insert(0, &view::spacer(&now, looks)) {
          node.push(&view::pinned(&now, source::now_ms(), looks));
@@ -187,6 +190,7 @@ impl NativePlugin for SpotifyPlayer {
          view::OPEN => source::open(soloist::page().unwrap_or("spotify:")),
          _ if preferences::on_action(action) => {
             keyboard::choose(None);
+            shortcuts::stop_recording();
             ctx.save_store_async(preferences::current().to_json());
             #[cfg(not(test))]
             soloist::configure(soloist_key(ctx), preferences::current().sound);

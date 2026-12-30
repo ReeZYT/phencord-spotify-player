@@ -110,7 +110,7 @@ pub(crate) fn on_key(key: usize, has_shift: bool, is_held: bool) -> bool {
 }
 
 /// The same as a click on this button at the bottom.
-fn run(key: u32) {
+pub(super) fn run(key: u32) {
    if together::is_ended_by(key) {
       together::stop();
    }
@@ -143,18 +143,28 @@ fn step(is_forward: bool) {
          })
       },
       Some(view::VOLUME) => {
-         worker::change(|now| {
-            let percent = now.song().volume?;
-            let percent = if is_forward {
-               percent.saturating_add(STEP_PERCENT).min(100)
-            } else {
-               percent.saturating_sub(STEP_PERCENT)
-            };
-            now.set_volume(percent, time).map(Command::Volume)
-         })
+         change_volume(is_forward);
+         None
       },
       _ => None,
    };
+   if let Some(command) = command {
+      worker::send(command);
+      worker::redraw(true);
+   }
+}
+
+/// One step louder or quieter.
+pub(super) fn change_volume(is_louder: bool) {
+   let command = worker::change(|now| {
+      let percent = now.song().volume?;
+      let percent = if is_louder {
+         percent.saturating_add(STEP_PERCENT).min(100)
+      } else {
+         percent.saturating_sub(STEP_PERCENT)
+      };
+      now.set_volume(percent, now_ms()).map(Command::Volume)
+   });
    if let Some(command) = command {
       worker::send(command);
       worker::redraw(true);

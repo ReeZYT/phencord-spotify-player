@@ -147,7 +147,8 @@ fn remembers_what_was_clicked_in_the_search() {
    assert_eq!(current().unwrap().page(), Page::Opened);
    play(Some(0));
    show_recent();
-   assert_eq!(current().unwrap().page(), Page::Recent);
+   // It only lies over the list.
+   assert!(covers_lists() && current().unwrap().page() == Page::Opened);
    // The one that was clicked comes to the top.
    let before = plays_for_tests();
    open_item(place(0, 1));

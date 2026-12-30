@@ -59,7 +59,7 @@ use crate::plugins::api::{
 };
 
 const HINT: &str = "Search songs, artists, albums and playlists";
-const WIDTH: f32 = 460.0;
+pub(super) const WIDTH: f32 = 460.0;
 const HEIGHT: f32 = 42.0;
 const AVATAR: f32 = 32.0;
 

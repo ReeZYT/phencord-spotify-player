@@ -34,8 +34,7 @@ fn starts_with_a_random_song() {
       context: Some("spotify:playlist:party".to_owned()),
       tracks:  Vec::new(),
       length:  40,
-      start:   None,
-      since:   None,
+      ..Play::default()
    };
    let starts: HashSet<_> = (0..200)
       .map(|_| {
@@ -52,8 +51,7 @@ fn starts_with_a_random_song() {
       context: None,
       tracks:  songs.clone(),
       length:  60,
-      start:   None,
-      since:   None,
+      ..Play::default()
    };
    liked.shuffle();
    assert_ne!(liked.tracks, songs);

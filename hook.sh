@@ -92,15 +92,20 @@ mod spotify_rest_fix;
 EOF
 fi
 
-# clicks on the cover and the bar, dragging and hovering the volume
+# clicks on the cover and the bar, dragging and hovering the volume, shortcuts
 cat >> $host/src/ui_tap/listen.rs <<EOF
 
 #[path = "$player/host/press.rs"]
 pub(crate) mod spotify_press;
 #[path = "$player/host/mouse.rs"]
 pub(crate) mod spotify_mouse;
+#[cfg(all(target_os = "windows", not(test)))]
+#[path = "$player/host/hotkeys.rs"]
+pub(crate) mod spotify_hotkeys;
 EOF
-echo 'pub(crate) use listen::{spotify_mouse::{attach_mouse, take_pressed}, spotify_press::{attach_press, is_main_window}};' >> $host/src/ui_tap/mod.rs
+echo 'pub(crate) use listen::{spotify_mouse::{attach_mouse, take_pressed}, spotify_press::{attach_press, is_main_window}};
+#[cfg(all(target_os = "windows", not(test)))]
+pub(crate) use listen::spotify_hotkeys::set_hotkeys;' >> $host/src/ui_tap/mod.rs
 
 # the big player, over everything else
 detours=$host/src/settings/detours.rs
@@ -123,7 +128,7 @@ swap $host/src/gpui/cache.rs '      InputField::PluginSearch => {' \
 swap $host/src/gpui/dispatch.rs '            InputField::PluginSearch => "",' \
   '            InputField::PluginSearch | InputField::SpotifySearch => "",'
 swap $input/state.rs '   if !crate::settings::is_open() {' \
-  '   if !crate::settings::is_open() && !crate::plugins::spotify_player::is_big() {'
+  '   if !crate::settings::is_open() && !crate::plugins::spotify_player::takes_keys() {'
 after $input/state.rs '      crate::settings::refresh_cached_ui();' \
   '      crate::plugins::spotify_player::on_typed();'
 swap $input/windows.rs '            if !has_any_focus() {' \

@@ -1,10 +1,7 @@
-//! Knows which songs are in your lists and changes them. Runs on the thread of
-//! `worker`, the clicks for it are in `picker`.
+//! Changes which songs are in your lists. Runs on the thread of `worker`, the
+//! clicks for it are in `picker`.
 
-use std::{
-   collections::HashMap,
-   sync::Arc,
-};
+use std::sync::Arc;
 
 use super::{
    super::language::say_with,
@@ -13,11 +10,9 @@ use super::{
    Load,
    Shelf,
    Track,
+   contents::Contents,
    shared,
-   shelf::{
-      Contents,
-      Notice,
-   },
+   shelf::Notice,
    web::{
       Problem,
       Web,
@@ -25,56 +20,13 @@ use super::{
    worker::change,
 };
 
-/// Reads all songs of your lists, one page at a time so that clicks don't have to
-/// wait for it.
-#[derive(Default)]
-pub(super) struct Reader {
-   current:                Option<(List, u64)>,
-   songs:                  HashMap<String, String>,
-   /// Spotify didn't want to anymore.
-   pub(super) has_stopped: bool,
-}
-
-impl Reader {
-   pub(super) fn read_page(&mut self, generation: u64, own: &mut Web, list: List) {
-      let is_same = |(current, _): &(List, u64)| *current == list && current.version == list.version;
-      let offset = self.current.take_if(|current| is_same(current)).map(|(_, offset)| offset);
-      if offset.is_none() {
-         self.songs.clear();
-      }
-      let page = match own.links(&list, offset.unwrap_or(0)) {
-         Ok(page) => page,
-         Err(problem) => {
-            log::info!("spotify player: could not read which songs are in a playlist: {problem:?}");
-            self.has_stopped = true;
-            return;
-         },
-      };
-      for track in page.items {
-         self.songs.insert(track.saved_as.clone(), track.saved_as.clone());
-         self.songs.insert(track.uri, track.saved_as);
-      }
-      if let Some(next) = page.next {
-         self.current = Some((list, next));
-         return;
-      }
-      let contents = Contents {
-         version: list.version,
-         songs:   Arc::new(std::mem::take(&mut self.songs)),
-      };
-      change(generation, |shelf| {
-         shelf.contents.insert(list.id, contents);
-      });
-   }
-}
-
 /// Adds the song to these lists, or removes it from the ones that have it.
 pub(super) fn save(generation: u64, own: &mut Web, track: &Track, lists: &[List]) {
    let mut done = Vec::new();
    for list in lists {
       let saved_as = {
          let shared = shared();
-         let contents = shared.shelf.as_ref().and_then(|shelf| shelf.contents.get(&list.id));
+         let contents = shared.shelf.as_ref().and_then(|shelf| shelf.known.lists.get(&list.id));
          contents.and_then(|contents| contents.songs.get(&track.uri).cloned())
       };
       let result = match &saved_as {
@@ -124,7 +76,7 @@ pub(super) fn create(generation: u64, own: &mut Web, name: &str, track: &Track) 
       Ok(list) => {
          let new = list.clone();
          change(generation, |shelf| {
-            shelf.contents.insert(new.id.clone(), Contents {
+            shelf.known.lists.insert(new.id.clone(), Contents {
                version: new.version.clone(),
                ..Contents::default()
             });
@@ -152,7 +104,8 @@ impl Shelf {
       removed: Option<&str>,
       version: Option<String>,
    ) {
-      if let Some(contents) = self.contents.get_mut(&list.id) {
+      if let Some(contents) = self.known.lists.get_mut(&list.id) {
+         self.knows_more = true;
          let songs = Arc::make_mut(&mut contents.songs);
          if let Some(link) = removed {
             songs.retain(|_, saved_as| saved_as != link);

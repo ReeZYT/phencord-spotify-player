@@ -37,7 +37,7 @@ use super::{
       },
    },
    Scene,
-   chips::chips,
+   chips::small_chips,
    pane,
    pieces::{
       centered,
@@ -111,7 +111,7 @@ pub(super) fn lists(scene: &Scene<'_>) -> Ui {
          ..ElementStyle::default()
       };
       parts.push(boxed(panel(title, vec![heading("Your Library", room.lists)])));
-      parts.push(chips(&Filter::OWN, shelf.shown, OWN_FILTER));
+      parts.push(small_chips(&Filter::OWN, shelf.shown, OWN_FILTER));
    }
    parts.push(content);
    parts.extend(login(shelf.account).filter(|_| !room.is_narrow));
@@ -128,6 +128,7 @@ fn nothing(shown: Filter, width: f32) -> Ui {
    match shown {
       Filter::Albums => empty(Glyph::Disc, "No albums", "Albums you save in Spotify show up here", width),
       Filter::Artists => empty(Glyph::Person, "No artists", "Artists you follow in Spotify show up here", width),
+      Filter::Podcasts => empty(Glyph::Headphones, "No podcasts", "Podcasts you follow in Spotify show up here", width),
       _ => empty(Glyph::Queue, "No playlists", "Playlists you make in Spotify show up here", width),
    }
 }
@@ -186,6 +187,7 @@ pub(super) fn entry(
       Kind::Liked | Kind::Playlist => "Playlist",
       Kind::Album => "Album",
       Kind::Artist => "Artist",
+      Kind::Show => "Podcast",
    };
    let about = if list.by.is_empty() { kind.to_owned() } else { format!("{kind} · {}", list.by) };
    let is_playing = scene.is_playing(list);

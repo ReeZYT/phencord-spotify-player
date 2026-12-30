@@ -1,4 +1,4 @@
-//! Requests for albums and artists, and for what you listen to.
+//! Requests for albums, artists and podcasts, and for what you listen to.
 
 use serde_json::Value;
 
@@ -24,17 +24,26 @@ const MAX_SONGS: u64 = 50;
 impl Web {
    /// The albums with a heart.
    pub(super) fn saved_albums(&mut self) -> Result<Vec<List>, Problem> {
-      let mut albums = Vec::new();
+      self.all_pages("/me/albums", answers::albums)
+   }
+
+   /// The podcasts that you follow.
+   pub(super) fn saved_shows(&mut self) -> Result<Vec<List>, Problem> {
+      self.all_pages("/me/shows", answers::shows)
+   }
+
+   fn all_pages(&mut self, path: &str, read: fn(&Value) -> Vec<List>) -> Result<Vec<List>, Problem> {
+      let mut lists = Vec::new();
       let mut offset = Some(0);
       for _ in 0..MAX_PAGES {
          let Some(start) = offset else {
             break;
          };
-         let page = self.page("/me/albums", start)?;
-         albums.extend(answers::albums(&page));
+         let page = self.page(path, start)?;
+         lists.extend(read(&page));
          offset = answers::next(&page);
       }
-      Ok(albums)
+      Ok(lists)
    }
 
    pub(super) fn followed_artists(&mut self) -> Result<Vec<List>, Problem> {

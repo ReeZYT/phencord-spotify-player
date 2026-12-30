@@ -41,7 +41,6 @@ use super::{
          radius,
       },
    },
-   over_everything,
    picker::at_corner,
    pieces::{
       column,
@@ -66,11 +65,6 @@ const ICON: f32 = 20.0;
 const TEXT: f32 = 232.0;
 /// More would be higher than a small window.
 const MAX_ROWS: usize = 7;
-
-/// Without the big player behind it.
-pub(in super::super::super) fn devices_alone(devices: &Devices) -> Ui {
-   boxed(panel(over_everything(), window(devices).into()))
-}
 
 pub(super) fn window(devices: &Devices) -> [Ui; 2] {
    let mut rows = Vec::new();

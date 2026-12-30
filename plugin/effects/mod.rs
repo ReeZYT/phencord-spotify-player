@@ -6,7 +6,7 @@
 //! - `pretend` makes something up when there is nothing to hear, for example when
 //!   the music comes from your phone
 //! - `frame` is what everything looks like at one moment, and how it goes on
-//! - this file asks Discord to draw the next frame
+//! - this file asks Discord to draw the next frame, also for `marquee`
 
 #[cfg(all(target_os = "windows", not(test)))] mod listen;
 mod frame;
@@ -37,6 +37,7 @@ use phencord_backdrop::prefers_less_motion;
 
 use super::{
    library,
+   marquee,
    preferences,
    source::now_ms,
    worker,
@@ -161,7 +162,10 @@ pub(super) fn run(generation: u64) {
       let frame = lock(&CURRENT).as_ref().map_or(Frame::STILL, Moving::now);
       if position.is_none() && frame.is_still() {
          started = None;
-         sleep(WHILE_STILL);
+         match marquee::pause() {
+            Some(Duration::ZERO) => draw(generation),
+            pause => sleep(pause.unwrap_or(WHILE_STILL).min(WHILE_STILL)),
+         }
          continue;
       }
       let toward = position.map(|position| {

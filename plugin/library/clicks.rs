@@ -8,7 +8,6 @@ use super::{
    Filter,
    Item,
    Job,
-   Kind,
    Load,
    Page,
    Shared,
@@ -111,10 +110,11 @@ pub(in super::super) fn filter_own(index: u64) {
       return;
    };
    shelf.shown = filter;
-   let (place, kind) = match filter {
-      Filter::Albums => (&mut shelf.albums, Kind::Album),
-      Filter::Artists => (&mut shelf.artists, Kind::Artist),
-      _ => return,
+   let Some(kind) = filter.kind_to_load() else {
+      return;
+   };
+   let Some(place) = shelf.mine(kind) else {
+      return;
    };
    // The old ones stay there until the new ones are loaded.
    if place.as_ref().is_none_or(|place| place.ready().is_none()) {

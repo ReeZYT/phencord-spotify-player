@@ -48,11 +48,11 @@ fn adds_and_removes_songs() {
    let notice = |shelf: &Shelf| shelf.notice.as_ref().map(|notice| notice.text.clone());
 
    // The songs of our lists are read by themselves, but not the ones of others.
-   let knows = |shelf: &Shelf| shelf.contents.contains_key("party") && shelf.contents.contains_key("");
+   let knows = |shelf: &Shelf| shelf.known.lists.contains_key("party") && shelf.known.lists.contains_key("");
    until(|shelf| shelf.lists.ready().is_some());
    open_own(0);
    let shelf = until(|shelf| titles(shelf) == ["liked", "too"] && knows(shelf));
-   assert_eq!(shelf.contents.len(), 2);
+   assert_eq!(shelf.known.lists.len(), 2);
    assert!(shelf.is_saved("spotify:track:a") && shelf.is_saved("spotify:track:liked"));
    assert!(!shelf.is_saved("spotify:track:x"));
 

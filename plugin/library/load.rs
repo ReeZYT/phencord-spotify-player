@@ -2,6 +2,7 @@
 //! `worker`.
 
 use super::{
+   super::account,
    Kind,
    List,
    Load,
@@ -62,8 +63,14 @@ pub(super) fn playlists(generation: u64, web: &mut Web, own: &mut Web) {
       liked.into_iter().chain(playlists).collect::<Vec<_>>()
    });
    change(generation, |shelf| {
-      shelf.me = me;
-      shelf.profile = profile;
+      if let Some((me, lists)) = me.as_ref().zip(lists.as_ref().ok()) {
+         shelf.known.keep(me, lists);
+      }
+      // Without internet it's still the same account.
+      if me.is_some() || !account::is_signed_in() {
+         shelf.me = me;
+      }
+      shelf.profile = profile.or_else(|| shelf.profile.take());
       match lists {
          Ok(lists) => {
             shelf.lists = Load::Ready(lists);
@@ -91,7 +98,7 @@ pub(super) fn songs(generation: u64, web: &mut Web, own: &mut Web, list: &List, 
    let is_mine = {
       let shared = shared();
       let mut shelf = shared.shelf.iter();
-      shelf.any(|shelf| shelf.can_change(list) || (list.kind == Kind::Liked && shelf.me.is_some()))
+      shelf.any(|shelf| shelf.can_change(list) || (matches!(list.kind, Kind::Liked | Kind::Show) && shelf.me.is_some()))
    };
    let loaded = tracks_of(web, own, list, offset, is_mine);
    if let Err(problem) = &loaded {
@@ -126,16 +133,22 @@ pub(super) fn play_liked(generation: u64, web: &mut Web, own: &mut Web, liked: &
    }
 }
 
-/// Your albums or artists.
+/// Your albums, artists or podcasts.
 pub(super) fn mine(generation: u64, web: &mut Web, own: &mut Web, kind: Kind) {
    let lists = either(own, web, |web| {
-      if kind == Kind::Album { web.saved_albums() } else { web.followed_artists() }
+      match kind {
+         Kind::Album => web.saved_albums(),
+         Kind::Show => web.saved_shows(),
+         _ => web.followed_artists(),
+      }
    });
    if let Err(problem) = &lists {
       log::info!("spotify player: no {kind:?}: {problem:?}");
    }
    change(generation, |shelf| {
-      let place = if kind == Kind::Album { &mut shelf.albums } else { &mut shelf.artists };
+      let Some(place) = shelf.mine(kind) else {
+         return;
+      };
       match lists {
          Ok(lists) => *place = Some(Load::Ready(lists)),
          Err(_) if place.as_ref().is_some_and(|old| old.ready().is_some()) => {},

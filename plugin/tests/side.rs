@@ -103,9 +103,9 @@ fn the_right_side_shows_lyrics_queue_and_info() {
    let position = worker::current().unwrap().position(now_ms());
    assert!((10_000..11_000).contains(&position), "{position}");
    click(view::SIDE + 4, 0);
-   assert!(has("iPhone") && has("Equalizer"));
+   assert!(has("iPhone") && has("Crossfade and Automix"));
    click(view::SIDE + 4, 0);
-   assert!(!has("Equalizer"));
+   assert!(!has("Crossfade and Automix"));
    worker::set(None);
    library::stop();
 }

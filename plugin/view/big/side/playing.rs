@@ -35,6 +35,7 @@ use super::super::{
          px,
          round,
       },
+      title,
       tokens::{
          Font,
          GAP,
@@ -130,7 +131,7 @@ fn title(scene: &Scene<'_>, now: &NowPlaying, width: f32) -> Ui {
    }
    let width = width - buttons.len() as f32 * (SMALL_BUTTON + 4.0) - GAP;
    let lines = column(vec![
-      words(&song.title, Font::LARGE, width, UiColor::Strong),
+      title::title(&song.title, Font::LARGE, width),
       words(&song.artist, Font::TEXT, width, UiColor::Muted),
       words(&song.album, Font::TINY, width, UiColor::Muted),
    ]);

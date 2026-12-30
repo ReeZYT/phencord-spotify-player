@@ -16,6 +16,9 @@ Phencord already has SpotifyControls, but that's only three buttons in the setti
 - Three [effects for the bar](#effects-for-the-bar), two of them move with the music
 - Volume of Spotify itself, the one in Windows stays as it is. Click the speaker to mute, put the mouse on it for the slider
 - Shuffle, previous, play/pause, next and repeat (green when on)
+- Titles that are too long move, in the big player too. Not if animations are turned off in Windows
+- A heart and a plus for the song that plays, if you are [signed in](#editing-playlists)
+- Your own [shortcuts](#shortcuts), they also work while a game is in front
 - Fold it with the arrow, it stays folded after a restart
 - Click the cover to open Spotify
 - A [big player](#playlists-and-search) with a home page, your playlists, search, queue and the whole lyrics
@@ -75,10 +78,12 @@ The button with the two arrows next to the fold arrow opens the big player.
 
 With **Play without the Spotify app** the music comes from Discord, unless you [moved it](#move-the-music-to-another-device), otherwise from the device you used last. Playing needs Spotify Premium.
 
-- **Left:** your playlists, albums and artists. A click opens one, a double click plays all of it. Put the mouse on one and its cover becomes a button for play and pause
+- **Left:** your playlists, albums, artists and podcasts. A click opens one, a double click plays all of it. Put the mouse on one and its cover becomes a button for play and pause
 - **Middle:** the [home page](#home-page), the songs of what you opened, or what the search found. A click on a song plays it, another one pauses it
-- **Top:** the house goes back to the home page, your picture opens your [profile](#profile-look-sound-and-language). A click into the empty search field shows your last searches
+- **Top:** the house goes back to the home page, your picture opens your [profile](#profile-look-sound-and-language). A click into the empty search field shows your last searches below it
 - **Right:** the song that plays with a large cover, its lyrics, the queue with what you heard before, your friends, or where the music comes from and how good it is. The buttons at the bottom right switch between them. A click on a line of the lyrics jumps there
+- An opened album has a heart that saves it, and you can follow an artist or a podcast there. Needs you to be [signed in](#editing-playlists)
+- Podcasts go on where you stopped, and you see how much of an episode is left
 - The three dots or a right click on a song open its menu: add it to a playlist or the queue, go to the artist or album, copy the link
 - Put the mouse on the bar of the song to see the time you would jump to
 - In a playlist the shuffle button has a third state with a star: after every three songs it plays one that isn't in the playlist but fits to it
@@ -113,6 +118,15 @@ Spotify keeps its own home page to itself, so the player makes one out of what i
 - your top artists and songs of the last month, only if you are [signed in](#editing-playlists)
 
 Parts that are empty aren't shown. It's loaded again every ten minutes.
+
+### Shortcuts
+
+Click your picture at the top right and choose keys for play or pause, the next and previous song, louder and quieter. None of them are set at first. They work everywhere in Windows, also while another program or a game is in front.
+
+- Letters and numbers need Ctrl or Alt with them, the F keys work alone. F12 belongs to Windows
+- Windows gives the keys only to the player then, so take ones that you don't need anywhere else. On many keyboards Ctrl+Alt is the same as AltGr, so Ctrl+Alt+Q can be the one for @
+- If another program already has the same keys, the list says so
+- Some games don't let any other program have shortcuts while you play
 
 ### Profile, look, sound and language
 
@@ -155,13 +169,15 @@ Spotify doesn't let Discord change your playlists or see the artists you follow,
 3. Copy the **Client ID** into **Spotify client ID** in the settings of the player. You don't need the client secret, so don't enter it anywhere
 4. Open the big player, click **Sign in to Spotify** at the bottom left and say yes in the browser
 
-Now every song has a plus, the one that plays has a heart for your liked songs, you see the artists you follow, and your top artists and songs on the home page. The plus is a green check mark if the song is in one of your playlists already. It opens the same window as in Spotify: check the playlists the song should be in, uncheck the others and click **Done**. **New playlist** makes a private one with this song. It's named like the song, or like what you typed into the search field above it. If a song is in a playlist twice, unchecking removes both.
+Now every song has a plus, the one that plays has a heart for your liked songs, you can save albums, you see and follow artists and podcasts, and your top artists and songs on the home page. The plus is a green check mark if the song is in one of your playlists already. It opens the same window as in Spotify: check the playlists the song should be in, uncheck the others and click **Done**. **New playlist** makes a private one with this song. It's named like the song, or like what you typed into the search field above it. If a song is in a playlist twice, unchecking removes both.
 
-To know where the check marks go, the player reads the songs of your own playlists while it's open. With thousands of songs that takes a few seconds.
+The heart and the plus are in the small player too, right of the title. They aren't there while it's folded.
+
+To know where the check marks go, the player reads the songs of your own playlists. With thousands of songs that takes a while the first time, because Spotify only answers a few requests. It remembers them in `playlist-songs.json` next to the login, goes on there after a restart, and later only reads the playlists that have changed. Signing out deletes that file.
 
 The login is saved in `%LOCALAPPDATA%\Phencord\plugin-data\spotify-player\login.json` and only goes to Spotify. To sign out, click **Sign out** in your profile. You can also remove the app in your [Spotify account](https://www.spotify.com/account/apps/).
 
-If you signed in with an older version, everything still works, but the top artists and songs need you to sign in again.
+If you signed in with an older version, everything still works, but the top artists and songs, following artists and going on in a podcast need you to sign in again.
 
 ## Where the song comes from
 
@@ -225,6 +241,7 @@ Then run `install.cmd` in `dist/`.
 | `plugin/library/` | your playlists, the search and the home page for the big player |
 | `plugin/account/` | the login that is needed to change playlists |
 | `plugin/keyboard/` | the keys in the big player |
+| `plugin/shortcuts.rs` | the keys that work everywhere |
 | `plugin/language/` | the German texts |
 | `plugin/friends.rs` | what your friends listen to |
 | `plugin/together.rs` | listening along with one of them |
@@ -235,6 +252,7 @@ Then run `install.cmd` in `dist/`.
 | `plugin/worker.rs` | background thread, asks for the song about once a second |
 | `plugin/ticker.rs` | redraws the lyrics for every word |
 | `plugin/effects/` | moves the bar of the song, and listens to the music for that |
+| `plugin/marquee.rs` | moves the title of the song if it is too long |
 | `plugin/files.rs` | where Soloist and the logins are saved |
 | `plugin/state.rs` | current song, keeps the time running in between |
 | `plugin/view/` | layout: cover and title, lyrics, progress bar, buttons, volume |

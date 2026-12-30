@@ -37,6 +37,7 @@ pub(super) const OPEN: Looks = Looks {
    volume_open: false,
    big:         false,
    bar:         BarStyle::Normal,
+   saved:       None,
 };
 const FOLDED: Looks = Looks {
    album:       true,
@@ -45,6 +46,7 @@ const FOLDED: Looks = Looks {
    volume_open: false,
    big:         false,
    bar:         BarStyle::Normal,
+   saved:       None,
 };
 
 pub(super) fn part(ui: &Ui) -> Option<&Part> {

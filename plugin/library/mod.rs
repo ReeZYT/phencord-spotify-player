@@ -5,9 +5,11 @@
 //! - `shelf` is what the big player shows, `music` are the songs and lists in it
 //! - `picker` is the window that asks for playlists, `edit` and `change` do what
 //!   was chosen there
+//! - `reader` finds out which songs are in your lists, `contents` remembers it, `small` tells the small player
 //! - `job` is what the thread can do, `load` gets what is shown, `browse` are the requests for albums and artists
 //! - `home` is the start page, `history` are the recent searches, `profile` is you
 //! - `devices` is where the music comes out, and moves it
+//! - `keep` saves albums and follows artists and podcasts
 //! - `queue` is what plays next, `menu` is the one of a song
 //! - `clicks` changes what is shown, `page` says what that is
 
@@ -15,14 +17,17 @@ mod answers;
 mod browse;
 #[cfg(test)] mod browse_tests;
 #[cfg(test)] mod play_tests;
+#[cfg(test)] mod podcast_tests;
 mod change;
 mod clicks;
+mod contents;
 mod devices;
 mod edit;
 mod history;
 pub(super) mod home;
 #[cfg(test)] mod edit_tests;
 mod job;
+mod keep;
 mod load;
 mod menu;
 mod music;
@@ -31,7 +36,9 @@ mod picker;
 mod play;
 mod profile;
 mod queue;
+mod reader;
 mod shelf;
+mod small;
 mod suggester;
 #[cfg(test)] mod tests;
 mod web;
@@ -45,6 +52,7 @@ use std::{
       MutexGuard,
       PoisonError,
    },
+   time::Instant,
 };
 
 pub(super) use clicks::{
@@ -68,6 +76,7 @@ pub(super) use devices::{
    is_choosing_device,
    open_devices,
 };
+pub(super) use keep::toggle_kept;
 pub(super) use menu::{
    Choice,
    Menu,
@@ -79,6 +88,7 @@ pub(super) use menu::{
    open_menu,
 };
 pub(super) use music::{
+   Episode,
    Found,
    Item,
    Kind,
@@ -91,6 +101,7 @@ pub(super) use page::{
    Filter,
    Page,
    Side,
+   covers_lists,
    forget,
    go_home,
    is_searched,
@@ -125,6 +136,12 @@ pub(super) use shelf::{
    Picker,
    Shelf,
 };
+pub(super) use small::{
+   Saved,
+   is_picking,
+   keep_up,
+   saved,
+};
 #[cfg(test)] pub(super) use profile::Profile;
 pub(super) use web::Access;
 
@@ -149,6 +166,8 @@ struct Shared {
    shelf:      Option<Shelf>,
    /// What the queue on the shelf belongs to.
    queue_for:  Option<queue::Moment>,
+   /// When your lists were loaded for the last time.
+   asked_at:   Option<Instant>,
    jobs:       VecDeque<Job>,
 }
 
@@ -158,6 +177,7 @@ static SHARED: Mutex<Shared> = Mutex::new(Shared {
    is_running: false,
    shelf:      None,
    queue_for:  None,
+   asked_at:   None,
    jobs:       VecDeque::new(),
 });
 static WAKE_UP: Condvar = Condvar::new();
@@ -193,12 +213,14 @@ impl Shared {
       self.shelf.get_or_insert_with(|| {
          Shelf {
             history: history::load(),
+            known: contents::load(),
             ..Shelf::empty()
          }
       })
    }
 
    fn load_lists(&mut self) {
+      self.asked_at = Some(Instant::now());
       if !self.jobs.contains(&Job::LoadLists) {
          self.add(Job::LoadLists);
       }
@@ -223,10 +245,17 @@ impl Shared {
       let Some(shelf) = &mut self.shelf else {
          return;
       };
+      let can_keep = shelf.can_add() && list.kind.can_be_kept();
       shelf.query.clear();
       shelf.opened = Some((list.clone(), Load::Loading));
-      self.jobs.retain(|job| !matches!(job, Job::Search(_) | Job::LoadTracks { .. }));
-      self.add(Job::LoadTracks { list, offset: 0 });
+      self.jobs.retain(|job| !matches!(job, Job::Search(_) | Job::LoadTracks { .. } | Job::CheckKept(_)));
+      self.add(Job::LoadTracks {
+         list: list.clone(),
+         offset: 0,
+      });
+      if can_keep {
+         self.add(Job::CheckKept(list));
+      }
    }
 }
 
@@ -260,6 +289,7 @@ pub(super) fn set_open(is_open: bool) {
    let shelf = shared.shelf_or_new();
    shelf.notice = None;
    shelf.on_top = None;
+   shelf.is_recent_open = false;
    // Try the ones again that didn't work.
    shelf.covers.retain(|_, file| file.is_some());
    shelf.home.load_if_old();
@@ -276,9 +306,20 @@ pub(super) fn reload() {
    if let Some(shelf) = &mut shared.shelf {
       shelf.home.load_again();
    }
+   shared.asked_at = None;
    if shared.is_open {
       shared.load_lists();
    }
+}
+
+/// Nothing about the playlists stays on this PC.
+pub(super) fn signed_out() {
+   if let Some(shelf) = &mut shared().shelf {
+      shelf.me = None;
+      shelf.known = contents::Known::default();
+   }
+   contents::delete();
+   reload();
 }
 
 /// Something else is on the screen now. The thread sleeps while there is nothing to do,
@@ -313,6 +354,7 @@ pub(super) fn stop() {
    shared.is_running = false;
    shared.shelf = None;
    shared.queue_for = None;
+   shared.asked_at = None;
    shared.jobs.clear();
    WAKE_UP.notify_all();
 }

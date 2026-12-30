@@ -59,7 +59,7 @@ pub(super) fn show() {
 
 /// Redraws the field twice per second, as long as somebody can type there.
 fn run() {
-   while overlay::is_big() && overlay::is_typing() {
+   while overlay::takes_keys() && overlay::is_typing() {
       std::thread::sleep(until_next(elapsed()));
       worker::redraw(true);
    }

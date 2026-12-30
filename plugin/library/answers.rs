@@ -13,6 +13,7 @@ use super::{
    },
    Device,
    DeviceKind,
+   Episode,
    Found,
    Kind,
    List,
@@ -102,6 +103,21 @@ pub(super) fn albums(page: &Value) -> Vec<List> {
    items(page).filter_map(read).collect()
 }
 
+/// Podcasts, or entries that each have one in them.
+pub(super) fn shows(page: &Value) -> Vec<List> {
+   let read = |entry: &Value| show(if entry["show"].is_object() { &entry["show"] } else { entry });
+   items(page).filter_map(read).collect()
+}
+
+fn show(show: &Value) -> Option<List> {
+   Some(List {
+      by: text(&show["publisher"]).unwrap_or_default(),
+      cover_url: cover_url(&show["images"]),
+      count: show["total_episodes"].as_u64(),
+      ..List::new(Kind::Show, text(&show["id"])?, text(&show["name"])?)
+   })
+}
+
 pub(super) fn followed(answer: &Value) -> Vec<List> {
    artists_of(&answer["artists"])
 }
@@ -110,7 +126,7 @@ pub(super) fn artists_of(page: &Value) -> Vec<List> {
    items(page).filter_map(artist).collect()
 }
 
-/// Songs of `list`. The ones of an album don't say which album that is.
+/// Songs of `list`. The ones of an album or podcast don't say which one that is.
 pub(super) fn tracks(page: &Value, list: &List) -> Tracks {
    let read = |entry: &Value| {
       let wrapped = [&entry["item"], &entry["track"]].into_iter().find(|item| item.is_object());
@@ -118,6 +134,10 @@ pub(super) fn tracks(page: &Value, list: &List) -> Tracks {
       if list.kind == Kind::Album {
          track.album.clone_from(&list.name);
          track.cover_url.clone_from(&list.cover_url);
+      }
+      if list.kind == Kind::Show {
+         track.artist.clone_from(&list.name);
+         track.cover_url = track.cover_url.or_else(|| list.cover_url.clone());
       }
       Some(track)
    };
@@ -147,6 +167,14 @@ fn track(item: &Value) -> Option<Track> {
       album_id:    text(&album["id"]),
       duration_ms: item["duration_ms"].as_u64().unwrap_or(0),
       cover_url:   cover_url(if is_podcast { &item["images"] } else { &album["images"] }),
+      episode:     is_podcast.then(|| {
+         let heard = &item["resume_point"];
+         Episode {
+            released:    text(&item["release_date"]).unwrap_or_default(),
+            heard_ms:    heard["resume_position_ms"].as_u64().unwrap_or(0),
+            is_finished: heard["fully_played"] == true,
+         }
+      }),
    })
 }
 
@@ -157,7 +185,7 @@ pub(super) fn found(answer: &Value) -> Found {
    let playlists = items(&answer["playlists"]).filter_map(playlist);
    Found {
       tracks: items(&answer["tracks"]).filter_map(track).collect(),
-      lists:  artists.chain(albums).chain(playlists).collect(),
+      lists:  artists.chain(albums).chain(playlists).chain(shows(&answer["shows"])).collect(),
    }
 }
 

@@ -83,6 +83,12 @@ fn shorten(row: &mut Vec<String>, room: f32) {
    }
 }
 
+/// About how wide it really is, so without being careful. The longest titles that we
+/// looked at in Discord were 0.86 times as wide as `width_of` says.
+pub(super) fn real_width(text: &str, font_size: f32) -> f32 {
+   0.87 * width_of_text(text) * font_size
+}
+
 fn width_of_text(text: &str) -> f32 {
    text.chars().map(width_of).sum()
 }

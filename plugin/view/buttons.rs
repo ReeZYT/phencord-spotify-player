@@ -175,8 +175,9 @@ const fn stand_in(glyph: Glyph) -> (&'static str, &'static str) {
       Glyph::Info => ("CircleInformation", "i"),
       Glyph::Home => ("Menu", "⌂"),
       Glyph::Friends => ("Menu", "☺"),
-      // The other ones are only used without a button of Discord.
-      Glyph::Plus | Glyph::PlusCircle => ("Plus", "+"),
-      _ => ("Check", "✓"),
+      Glyph::Heart => ("Star", "♥"),
+      Glyph::HeartLine => ("StarOutline", "♡"),
+      Glyph::Plus | Glyph::PlusCircle => ("PlusSmall", "+"),
+      _ => ("CheckmarkSmall", "✓"),
    }
 }

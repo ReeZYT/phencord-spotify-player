@@ -1,7 +1,8 @@
 //! Layout of the player, the big one is in `big`.
 //!
 //! ```text
-//! head     cover | title, artist, album | fold arrow
+//! head     cover | title, artist, album | big player, fold arrow
+//!                                       | heart, plus
 //! lyrics   the current line and the next ones
 //! bar      ------o---------------------
 //! times    1:26                    3:42
@@ -18,6 +19,7 @@ mod effects;
 mod head;
 mod lyrics;
 mod style;
+mod title;
 mod tokens;
 mod volume;
 
@@ -31,7 +33,7 @@ pub(super) use big::{
    Scene,
    Typing,
    big,
-   devices_alone,
+   popup_alone,
    room_for,
 };
 use phencord_themes::{
@@ -52,6 +54,7 @@ use style::{
 
 use super::{
    effects::BarStyle,
+   library::Saved,
    parts::Panel,
    state::NowPlaying,
 };
@@ -148,6 +151,12 @@ pub(super) const OPEN_PROFILE: u32 = 75;
 pub(super) const SIGN_OUT: u32 = 76;
 /// What the bar of the song looks like.
 pub(super) const BAR_STYLE: u32 = 80;
+/// Waits for the keys of this shortcut.
+pub(super) const SHORTCUT: u32 = 81;
+/// For its argument see `shortcuts::choose`.
+pub(super) const SET_SHORTCUT: u32 = 82;
+/// Saves the opened album, or follows the artist or podcast. Also takes that back.
+pub(super) const KEEP: u32 = 83;
 // Your friends, the argument is their id.
 /// Plays the song that a friend has heard.
 pub(super) const PLAY_HEARD: u32 = 77;
@@ -169,6 +178,8 @@ pub(super) struct Looks {
    /// Whether it's for the big player.
    pub(super) big:         bool,
    pub(super) bar:         BarStyle,
+   /// `None` if nobody is signed in.
+   pub(super) saved:       Option<Saved>,
 }
 
 /// `time` is now in ms since 1970, it decides how far the bar is.

@@ -18,6 +18,11 @@ use super::{
       self,
       Language,
    },
+   shortcuts::{
+      self,
+      Chosen,
+      Keys,
+   },
    source,
    view,
 };
@@ -63,6 +68,7 @@ pub(super) struct Preferences {
    pub(super) language:  Option<Language>,
    pub(super) sound:     Sound,
    pub(super) bar:       BarStyle,
+   pub(super) shortcuts: Chosen,
 }
 
 static CURRENT: Mutex<Preferences> = Mutex::new(Preferences::DEFAULT);
@@ -84,11 +90,13 @@ impl Preferences {
          is_exclusive: false,
       },
       bar:       BarStyle::Normal,
+      shortcuts: [None; _],
    };
 
    fn from_json(json: &Value) -> Self {
       let loudness = json["loudness"].as_str();
       let bar = json["bar"].as_str();
+      let keys = |index: usize| Keys::from_number(json["shortcuts"][index].as_u64()?);
       Self {
          is_folded: json["folded"] == true,
          language:  json["language"].as_str().and_then(Language::from_code),
@@ -97,6 +105,7 @@ impl Preferences {
             is_exclusive: json["exclusive"] == true,
          },
          bar:       BarStyle::ALL.into_iter().find(|one| Some(one.code()) == bar).unwrap_or(BarStyle::Normal),
+         shortcuts: std::array::from_fn(keys),
       }
    }
 
@@ -107,6 +116,7 @@ impl Preferences {
          "loudness": self.sound.loudness.map(Loudness::code),
          "exclusive": self.sound.is_exclusive,
          "bar": self.bar.code(),
+         "shortcuts": self.shortcuts.map(|keys| keys.map_or(0, Keys::number)),
       })
    }
 
@@ -120,6 +130,7 @@ impl Preferences {
          view::LOUDNESS => self.sound.loudness = Loudness::ALL.get(index).copied(),
          view::EXCLUSIVE => self.sound.is_exclusive = index == 1,
          view::BAR_STYLE => self.bar = BarStyle::ALL.get(index).copied().unwrap_or(BarStyle::Normal),
+         view::SET_SHORTCUT => shortcuts::change(&mut self.shortcuts, action.arg),
          _ => return false,
       }
       true
@@ -157,13 +168,14 @@ mod tests {
    fn remembers_everything() {
       let mut preferences = Preferences::from_json(&Value::Null);
       assert_eq!(preferences, Preferences::DEFAULT);
-      let clicks = [(view::FOLD, 0), (view::LANGUAGE, 2), (view::LOUDNESS, 1), (view::EXCLUSIVE, 1), (view::BAR_STYLE, 2)];
+      let clicks = [(view::FOLD, 0), (view::LANGUAGE, 2), (view::LOUDNESS, 1), (view::EXCLUSIVE, 1), (view::BAR_STYLE, 2), (view::SET_SHORTCUT, 0x0001_0250)];
       for (key, arg) in clicks {
          assert!(preferences.change(UiAction::new(key, arg)));
       }
       assert!(preferences.is_folded && preferences.sound.is_exclusive);
       assert_eq!(preferences.language, Some(Language::German));
       assert_eq!(preferences.bar, BarStyle::Pulse);
+      assert_eq!(preferences.shortcuts[1].unwrap().name(), "Ctrl + P");
       assert_eq!(preferences.sound.loudness, Some(Loudness::Quiet));
       assert_eq!(Preferences::from_json(&preferences.to_json()), preferences);
       preferences.change(UiAction::new(view::LANGUAGE, 0));

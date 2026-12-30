@@ -36,6 +36,7 @@ use super::{
       on_key,
       overlay,
       preferences,
+      scroll,
       state::Song,
       together,
       view::{
@@ -140,7 +141,18 @@ fn a_click_into_the_empty_search_shows_the_last_ones() {
    });
    click(view::FOCUS, 0);
    assert!(has("Recent searches") && has("Mix") && has("Wannsee"));
-   click(view::FORGET, place(0, 0));
+   assert!(has("Late Train Home"), "the opened playlist is still behind it");
+   // The lists behind it don't react to the mouse.
+   scroll::on_mouse(scroll::SONGS, [400.0, 400.0], Some([10.0, 10.0]), 0.0);
+   assert_eq!(scroll::visible(scroll::SONGS, "a", [50.0].into_iter(), None).unwrap().hovered, None);
+   scroll::on_mouse(scroll::RECENT, [400.0, 400.0], Some([10.0, 10.0]), 0.0);
+   assert_eq!(scroll::visible(scroll::RECENT, "a", [50.0].into_iter(), None).unwrap().hovered, Some(0));
+   scroll::forget();
+   click(view::OPEN_ITEM, place(0, 1));
+   assert!(!has("Recent searches") && !overlay::is_typing(), "it's gone after a song was chosen");
+   click(view::FOCUS, 0);
+   // That song is the first one now.
+   click(view::FORGET, place(0, 1));
    assert!(!has("Mix") && has("Wannsee"));
    click(view::LEAVE_RECENT, 0);
    assert!(!has("Recent searches") && !overlay::is_typing());

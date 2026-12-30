@@ -94,6 +94,10 @@ pub(super) fn status() -> Status {
    shared().status
 }
 
+pub(super) fn is_signed_in() -> bool {
+   matches!(status(), Status::SignedIn | Status::Outdated)
+}
+
 /// Uses the client id from the settings, an empty one turns it off.
 pub(super) fn configure(client_id: &str) {
    let client_id = client_id.trim();
@@ -139,7 +143,7 @@ pub(super) fn sign_out() {
    if let Some(Err(e)) = file().map(fs::remove_file) {
       log::warn!("spotify player: could not delete the login: {e}");
    }
-   library::reload();
+   library::signed_out();
 }
 
 /// The login from last time, if it was made with the same app. The other one is

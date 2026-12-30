@@ -16,7 +16,10 @@ use std::{
    },
 };
 
-use super::worker;
+use super::{
+   library,
+   worker,
+};
 
 // Which list it is.
 pub(super) const LISTS: usize = 0;
@@ -24,9 +27,11 @@ pub(super) const SONGS: usize = 1;
 pub(super) const PICKER: usize = 2;
 /// The right side.
 pub(super) const SIDE: usize = 3;
+/// The recent searches, they lie over the other ones.
+pub(super) const RECENT: usize = 4;
 /// Not a list, this is the bar of the song.
-pub(super) const BAR: usize = 4;
-const COUNT: usize = 5;
+pub(super) const BAR: usize = 5;
+const COUNT: usize = 6;
 
 /// For one step of the mouse wheel.
 const WHEEL: f32 = 100.0;
@@ -167,6 +172,8 @@ pub(super) fn visible(
 /// the list would be without zoom, or 0 if that depends on the window.
 #[cfg_attr(test, allow(dead_code))]
 pub(crate) fn on_mouse(index: usize, size: [f32; 2], mouse: Option<[f32; 2]>, width: f32) {
+   let is_covered = matches!(index, LISTS | SONGS | SIDE) && library::covers_lists();
+   let mouse = mouse.filter(|_| !is_covered);
    let mut areas = areas();
    if width > 0.0 {
       areas.iter_mut().for_each(|area| area.zoom = size[0] / width);
@@ -225,16 +232,23 @@ pub(super) fn leave() {
    areas().iter_mut().for_each(|area| area.mouse = None);
 }
 
-/// Whether we know the size of the lists already.
+/// Whether we know the size of the lists already. The small player can only open the
+/// one with your playlists.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) fn is_ready() -> bool {
-   areas()[LISTS].size.is_some()
+   let areas = areas();
+   areas[LISTS].size.is_some() || areas[PICKER].size.is_some()
 }
 
 /// Scrolls what is under the mouse, up if `steps` is positive.
 pub(super) fn on_wheel(steps: f32, is_picking: bool) {
+   let is_covered = library::covers_lists();
    let mut areas = areas();
-   let candidates: &[usize] = if is_picking { &[PICKER] } else { &[LISTS, SONGS, SIDE] };
+   let candidates: &[usize] = match (is_picking, is_covered) {
+      (true, _) => &[PICKER],
+      (false, true) => &[RECENT],
+      (false, false) => &[LISTS, SONGS, SIDE],
+   };
    let below_mouse = candidates.iter().find(|&&area| areas[area].mouse.is_some());
    if let Some(&area) = below_mouse {
       let offset = areas[area].offset - steps * WHEEL;

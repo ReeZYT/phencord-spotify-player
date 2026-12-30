@@ -1,10 +1,11 @@
-//! What you have searched for before. It's there while the search field is empty
-//! and somebody has clicked into it. Below that is what you played, because Spotify
-//! does tell that for all devices.
+//! What you have searched for before, in a window below the search field. It's there
+//! while the field is empty and somebody has clicked into it. Below that is what you
+//! played, because Spotify does tell that for all devices.
 
 use phencord_themes::{
    AlignVal,
    ElementStyle,
+   FlexDir,
    JustifyVal,
 };
 
@@ -19,7 +20,11 @@ use super::{
             is_searched,
             place,
          },
-         parts::Glyph,
+         parts::{
+            Glyph,
+            Layer,
+            Panel,
+         },
          scroll,
       },
       FORGET,
@@ -34,14 +39,17 @@ use super::{
          edges,
          panel,
          px,
+         round,
       },
       tokens::{
          Font,
          GREEN,
+         ground,
          radius,
       },
    },
    Scene,
+   over_everything,
    pieces::{
       centered,
       column,
@@ -49,10 +57,10 @@ use super::{
       ground_of,
       heading,
       icon,
+      line_around,
       list_cover,
       picture,
       playable_cover,
-      rest,
       row,
       small_button,
       song_row,
@@ -62,7 +70,7 @@ use super::{
       Row,
       scroller,
    },
-   search::cross,
+   search::WIDTH,
    states::{
       button,
       paragraph,
@@ -77,39 +85,75 @@ use crate::plugins::api::{
 const COVER: f32 = 44.0;
 const ROW: f32 = COVER + 12.0;
 const FOOTER: f32 = 64.0;
-const HEADING: f32 = 48.0;
+const HEADING: f32 = 40.0;
+const SPACE: f32 = 6.0;
+/// Of everything in it, the rest can be scrolled.
+const HIGHEST: f32 = 460.0;
 
-pub(super) fn recent(scene: &Scene<'_>) -> Vec<Ui> {
+/// A window below the search field, over everything else. A click next to it closes
+/// it.
+pub(super) fn recent(scene: &Scene<'_>) -> [Ui; 2] {
+   let behind = Panel {
+      layer: Some(Layer::Clear),
+      press: Some(UiAction::new(LEAVE_RECENT, 0)),
+      ..panel(over_everything(), Vec::new())
+   };
+   let rows = rows(scene);
+   let height: f32 = rows.iter().map(Row::height).sum();
+   let list = scroller(scene, scroll::RECENT, 0.0, "phencord-player-recent", &rows);
+   let look = ElementStyle {
+      flex_direction: Some(FlexDir::Column),
+      width: FULL,
+      height: FULL,
+      padding: edges(SPACE, 0.0, SPACE, 0.0),
+      corner_radii: round(radius::PANE),
+      ..ElementStyle::default()
+   };
+   // A bit brighter than what is behind it.
+   let content = boxed(Panel {
+      ground: Some((UiColor::Muted, ground::FIELD)),
+      ..panel(look, vec![list])
+   });
+   let look = ElementStyle {
+      width: px(WIDTH),
+      height: px(height.min(HIGHEST) + 2.0 * SPACE + 2.0),
+      max_height: FULL,
+      corner_radii: round(radius::PANE),
+      border_widths: line_around(),
+      ..ElementStyle::default()
+   };
+   let window = boxed(Panel {
+      layer: Some(Layer::Window),
+      ..panel(look, vec![content])
+   });
+   // In the middle, exactly like the search field.
+   let place = ElementStyle {
+      align_items: Some(AlignVal::Start),
+      justify_content: Some(JustifyVal::Center),
+      ..over_everything()
+   };
+   [boxed(behind), boxed(panel(place, vec![window]))]
+}
+
+fn rows<'a>(scene: &'a Scene<'a>) -> Vec<Row<'a>> {
    let shelf = scene.shelf;
-   let width = scene.room.songs;
-   let mut rows = entries(scene, 0, &shelf.history);
-   if rows.is_empty() {
-      rows.push(Row::new(FOOTER, move |_| {
+   let mut rows = vec![Row::new(HEADING, |_| heading("Recent searches", WIDTH - 32.0))];
+   if shelf.history.is_empty() {
+      rows.push(Row::new(FOOTER, |_| {
          let about = "Nothing here yet. What you search for in this player shows up here";
-         footer(paragraph(about, Font::SMALL, width - 60.0, UiColor::Muted))
+         footer(paragraph(about, Font::SMALL, WIDTH - 60.0, UiColor::Muted))
       }));
    } else {
+      rows.extend(entries(scene, 0, &shelf.history));
       rows.push(Row::new(FOOTER, |_| footer(button("Clear recent searches", UiAction::new(FORGET_ALL, 0)))));
    }
    let played = shelf.home.items(Part::Recent);
    if !played.is_empty() {
       let part = Part::ALL.iter().position(|part| *part == Part::Recent).unwrap_or(0);
-      rows.push(Row::new(HEADING, move |_| heading("Recently played on all your devices", width - 16.0)));
+      rows.push(Row::new(HEADING, |_| heading("Recently played on all your devices", WIDTH - 32.0)));
       rows.extend(entries(scene, part + 1, played));
    }
-   let head = ElementStyle {
-      align_items: Some(AlignVal::Center),
-      width: FULL,
-      height: px(HEADING),
-      padding: edges(0.0, 8.0, 0.0, 8.0),
-      flex_shrink: Some(0.0),
-      ..ElementStyle::default()
-   };
-   let head = boxed(panel(head, vec![
-      heading("Recent searches", width - 80.0),
-      rest(Some(cross("Close", LEAVE_RECENT, 0, 28.0)), JustifyVal::End),
-   ]));
-   vec![head, scroller(scene, scroll::SONGS, 0.0, "phencord-player-recent", &rows)]
+   rows
 }
 
 /// For `row` see [`place`].
@@ -153,13 +197,14 @@ fn entry(scene: &Scene<'_>, item: &Item, place: u64, is_hovered: bool) -> Ui {
          let kind = match list.kind {
             Kind::Album => "Album",
             Kind::Artist => "Artist",
+            Kind::Show => "Podcast",
             Kind::Liked | Kind::Playlist => "Playlist",
          };
          (list.title(), kind, list.by.as_str())
       },
       Item::Search(words) => (words.as_str(), say("Search"), ""),
    };
-   let width = scene.room.songs - 150.0;
+   let width = WIDTH - 150.0;
    let about = if by.is_empty() { kind.to_owned() } else { format!("{kind} · {by}") };
    let color = if scene.comes_from(item) { GREEN } else { UiColor::Strong };
    let mut parts = vec![

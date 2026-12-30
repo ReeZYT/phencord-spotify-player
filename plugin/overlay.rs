@@ -12,6 +12,7 @@ use super::{
    pages,
    popup,
    scroll,
+   shortcuts,
    source::now_ms,
    state::NowPlaying,
    ticker,
@@ -39,6 +40,13 @@ pub(crate) fn is_big() -> bool {
    library::is_open()
 }
 
+/// Whether the keys and the mouse wheel are for us. The window that asks for
+/// playlists also exists without the big player.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub(crate) fn takes_keys() -> bool {
+   is_big() || popup::is_open()
+}
+
 /// Also while it fades out.
 fn is_big_visible() -> bool {
    is_big() || fade::progress() > 0.0
@@ -46,41 +54,43 @@ fn is_big_visible() -> bool {
 
 /// Whether there is anything over the rest of Discord.
 pub(crate) fn has_window() -> bool {
-   is_big_visible() || library::is_choosing_device()
+   is_big_visible() || popup::is_open()
 }
 
-/// The big player, or only the list of your devices. `None` while there's nothing.
+/// The big player, or only a window that the small one has opened. `None` while
+/// there's nothing.
 pub(crate) fn window() -> Option<Ui> {
-   if !is_big_visible() {
-      return library::last_shown()?.devices.as_ref().map(view::devices_alone);
-   }
-   effects::was_drawn();
-   if library::shows_lyrics() {
-      ticker::was_drawn();
+   if is_big_visible() {
+      effects::was_drawn();
+      if library::shows_lyrics() {
+         ticker::was_drawn();
+      }
    }
    content(false).map(keyboard::mark)
 }
 
 /// Without what the keyboard has chosen. For `all_rows` see [`view::Scene`].
 pub(super) fn content(all_rows: bool) -> Option<Ui> {
-   let shelf = library::last_shown().filter(|_| is_big_visible())?;
+   let shelf = library::last_shown().filter(|_| has_window())?;
    let has_focus = is_typing();
    let typing = view::Typing {
       text: native_input::display_value(SEARCH, typed_text(&shelf)),
       has_focus,
       all_selected: has_focus && native_input::is_select_all(SEARCH),
    };
+   let now = worker::current();
    let screen = scroll::window().map(|[width, _]| width);
-   Some(view::big(&view::Scene {
+   let scene = view::Scene {
       shelf: &shelf,
       typing: &typing,
-      now: worker::current().as_ref(),
+      now: now.as_ref(),
       time: now_ms(),
       progress: fade::progress(),
       all_rows,
       screen,
       room: view::room_for(&shelf, screen),
-   }))
+   };
+   Some(if is_big_visible() { view::big(&scene) } else { view::popup_alone(&scene) })
 }
 
 /// What is in the text field. The picker has its own one, but there is never more
@@ -103,7 +113,7 @@ pub(super) fn type_or_not(is_typing: bool) {
 }
 
 fn focus() {
-   if let Some(shelf) = library::current() {
+   if let Some(shelf) = library::last_shown().filter(|_| takes_keys()) {
       native_input::focus(SEARCH, typed_text(&shelf));
       library::show_recent();
       caret::show();
@@ -141,6 +151,7 @@ fn blur() {
 fn close_big() {
    if is_big() {
       blur();
+      shortcuts::stop_recording();
       library::set_open(false);
       scroll::forget();
       fade::start(false);
@@ -150,7 +161,7 @@ fn close_big() {
 
 /// For when it can't be drawn. It would keep taking the keyboard otherwise.
 pub(crate) fn give_up() {
-   library::close_devices();
+   popup::close();
    close_big();
    fade::finish();
 }
@@ -170,7 +181,7 @@ pub(super) fn on_escape() {
 /// The mouse wheel was turned. Returns whether nobody else should get it.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) fn on_wheel(steps: f32) -> bool {
-   if !is_big() || !scroll::is_ready() {
+   if !takes_keys() || !scroll::is_ready() {
       return false;
    }
    scroll::on_wheel(steps, popup::is_open());
@@ -182,7 +193,7 @@ pub(crate) fn on_wheel(steps: f32) -> bool {
 /// A key was pressed in one of Phencord's text fields.
 #[cfg_attr(any(test, not(target_os = "windows")), allow(dead_code))]
 pub(crate) fn on_typed() {
-   let Some(shelf) = library::current() else {
+   let Some(shelf) = library::last_shown().filter(|_| takes_keys()) else {
       return;
    };
    caret::show();
@@ -229,6 +240,9 @@ fn follow() {
 /// Returns `false` if the click is not for the big player.
 pub(super) fn on_action(action: UiAction) -> bool {
    keyboard::choose(None);
+   if action.key != view::SHORTCUT {
+      shortcuts::stop_recording();
+   }
    let place = take_pressed();
    if popup::on_action(action, place) {
       worker::redraw(true);
@@ -240,6 +254,8 @@ pub(super) fn on_action(action: UiAction) -> bool {
          fade::start(true);
       },
       view::CLOSE => close_big(),
+      view::SHORTCUT => shortcuts::record(action.arg as usize),
+      view::KEEP => library::toggle_kept(),
       view::FOCUS => focus(),
       view::CLEAR => empty_search(true),
       view::SIGN_IN => account::start_sign_in(),
@@ -271,7 +287,7 @@ pub(super) fn on_action(action: UiAction) -> bool {
          };
          seek((f64::from(part) * now.song().duration_ms as f64) as u64);
       },
-      key if (view::SCROLL..view::SCROLL + 4).contains(&key) => {
+      key if (view::SCROLL..=view::SCROLL + scroll::RECENT as u32).contains(&key) => {
          scroll::on_bar((key - view::SCROLL) as usize, action.arg);
          library::load_more_at_end();
       },

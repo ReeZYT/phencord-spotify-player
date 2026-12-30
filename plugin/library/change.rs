@@ -1,5 +1,5 @@
 //! The requests that change your lists, and the one that reads all of their songs.
-//! They only work with a login of our own, see `account`.
+//! Changing them only works with a login of our own, see `account`.
 
 use serde_json::{
    Value,
@@ -20,7 +20,8 @@ use super::{
 };
 
 /// Without the rest it's a lot faster.
-const ONLY_LINKS: &str = "next,offset,limit,items(item(type,name,uri,linked_from(uri)))";
+const ONLY_LINKS: &str =
+   "next,offset,limit,items(item(type,name,uri,linked_from(uri)),track(type,name,uri,linked_from(uri)))";
 
 impl Web {
    /// Returns the new [`List::version`] if Spotify tells us.
@@ -62,16 +63,18 @@ impl Web {
       if list.kind != Kind::Playlist {
          return self.tracks(list, offset);
       }
-      let page = self.request(
-         "GET",
-         &format!("/playlists/{}/items", list.id),
-         &[
-            ("limit", &PAGE.to_string()),
-            ("offset", &offset.to_string()),
-            ("fields", ONLY_LINKS),
-         ],
-         None,
-      )?;
-      Ok(answers::tracks(&page, list))
+      Ok(answers::tracks(&self.playlist_page(list, offset, Some(ONLY_LINKS))?, list))
+   }
+
+   /// Everything about the songs, or only these `fields`.
+   pub(super) fn playlist_page(&mut self, list: &List, offset: u64, fields: Option<&str>) -> Result<Value, Problem> {
+      let (limit, offset) = (PAGE.to_string(), offset.to_string());
+      let mut query = vec![("limit", limit.as_str()), ("offset", offset.as_str())];
+      query.extend(fields.map(|fields| ("fields", fields)));
+      // The new name first, the old one still works for some apps.
+      match self.get(&format!("/playlists/{}/items", list.id), &query) {
+         Err(Problem::NotFound | Problem::NotAllowed) => self.get(&format!("/playlists/{}/tracks", list.id), &query),
+         result => result,
+      }
    }
 }

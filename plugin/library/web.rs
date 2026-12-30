@@ -1,6 +1,9 @@
 //! Requests to Spotify's web API, with the account that is linked to Discord.
 
-use std::io::Read as _;
+use std::{
+   io::Read as _,
+   time::Duration,
+};
 
 use serde_json::{
    Value,
@@ -40,7 +43,8 @@ pub(super) enum Problem {
    NotAllowed,
    PremiumRequired,
    NotFound,
-   TooManyRequests,
+   /// Spotify wants to be left alone for this long.
+   TooManyRequests(Duration),
    Failed(String),
 }
 
@@ -52,11 +56,14 @@ impl Problem {
          Self::NotAllowed => "Spotify doesn't let Discord see this. It works after signing in",
          Self::PremiumRequired => "Spotify only allows this with Premium",
          Self::NotFound => "Spotify can't find this",
-         Self::TooManyRequests => "Too many requests, try again in a minute",
+         Self::TooManyRequests(_) => "Too many requests, try again in a minute",
          Self::Failed(_) => "Spotify didn't answer, try again",
       }
    }
 }
+
+/// If Spotify doesn't say how long to wait.
+const PAUSE: Duration = Duration::from_mins(1);
 
 /// Where the token comes from.
 pub(in super::super) trait Access {
@@ -179,18 +186,8 @@ impl Web {
          Kind::Artist => return self.songs_of(list, offset),
          Kind::Liked => self.page("/me/tracks", offset),
          Kind::Album => self.page(&format!("/albums/{}/tracks", list.id), offset),
-         Kind::Playlist => {
-            // The new name first, the old one still works for some apps.
-            self.page(&format!("/playlists/{}/items", list.id), offset)
-               .or_else(|problem| {
-                  match problem {
-                     Problem::NotFound | Problem::NotAllowed => {
-                        self.page(&format!("/playlists/{}/tracks", list.id), offset)
-                     },
-                     _ => Err(problem),
-                  }
-               })
-         },
+         Kind::Show => self.page(&format!("/shows/{}/episodes", list.id), offset),
+         Kind::Playlist => self.playlist_page(list, offset, None),
       }?;
       Ok(answers::tracks(&page, list))
    }
@@ -198,7 +195,7 @@ impl Web {
    pub(super) fn search(&mut self, query: &str) -> Result<Found, Problem> {
       let answer = self.get("/search", &[
          ("q", query),
-         ("type", "track,album,artist,playlist"),
+         ("type", "track,album,artist,playlist,show"),
          ("limit", SEARCH_LIMIT),
       ])?;
       let mut found = answers::found(&answer);
@@ -260,8 +257,8 @@ impl Web {
             json!({ "uris": tracks })
          },
       };
-      if let Some(since) = play.since {
-         body["position_ms"] = now_ms().saturating_sub(since).into();
+      if let Some(ms) = play.since.map(|since| now_ms().saturating_sub(since)).or(play.at_ms) {
+         body["position_ms"] = ms.into();
       }
       let query: Vec<_> = device.map(|id| ("device_id", id)).into_iter().collect();
       self
@@ -294,7 +291,14 @@ fn problem(error: ureq::Error) -> Problem {
          }
       },
       ureq::Error::Status(404 | 410, _) => Problem::NotFound,
-      ureq::Error::Status(429, _) => Problem::TooManyRequests,
+      ureq::Error::Status(429, answer) => {
+         let pause = answer.header("Retry-After").and_then(|seconds| seconds.trim().parse().ok());
+         let pause = pause.map_or(PAUSE, Duration::from_secs);
+         let answer = read(answer).unwrap_or_default();
+         // There is one limit for many requests at once, and a longer one for all of them.
+         log::info!("spotify player: too many requests, wait {} s ({})", pause.as_secs(), answer["error"]["reason"]);
+         Problem::TooManyRequests(pause)
+      },
       ureq::Error::Status(status, _) => Problem::Failed(format!("status {status}")),
       ureq::Error::Transport(e) => Problem::Failed(e.kind().to_string()),
    }

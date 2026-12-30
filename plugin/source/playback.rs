@@ -127,6 +127,7 @@ pub(super) mod tests {
          "item": {
             "type": "track",
             "name": "Late Train Home",
+            "uri": "spotify:track:1",
             "duration_ms": 222_000,
             "artists": [{ "name": "The Paper Lanterns" }, { "name": "Somebody" }],
             "album": { "name": "Maps of Nowhere", "images": [] },
@@ -156,7 +157,7 @@ pub(super) mod tests {
          is_idle:     false,
          can_move:    false,
          is_elsewhere: false,
-         link:        None,
+         link:        Some("spotify:track:1".to_owned()),
          context:     Some("spotify:playlist:1".to_owned()),
          device:      Some("iPhone".to_owned()),
          quality:     None,

@@ -39,6 +39,7 @@ use super::{
          panel,
          px,
       },
+      title,
       tokens::{
          Font,
          GAP,
@@ -137,7 +138,7 @@ fn title(scene: &Scene<'_>, now: &NowPlaying) -> Ui {
    let mut parts = vec![
       cover(song.cover.as_ref(), COVER),
       boxed(panel(lines, vec![
-         words(&song.title, Font::BUTTON, space, UiColor::Strong),
+         title::title(&song.title, Font::BUTTON, space),
          words(&song.artist, Font::TINY, space, UiColor::Muted),
       ])),
    ];
@@ -199,6 +200,7 @@ fn right(scene: &Scene<'_>, now: &NowPlaying) -> Ui {
       volume_open: !is_narrow,
       big:         true,
       bar:         BarStyle::Normal,
+      saved:       None,
    };
    if let Some(volume) = volume(now, looks) {
       let look = ElementStyle {

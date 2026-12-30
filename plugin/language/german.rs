@@ -47,6 +47,8 @@ pub(super) fn german(text: &str) -> Option<&'static str> {
       "Artists you follow in Spotify show up here" => "Hier stehen Artists, denen du in Spotify folgst",
       "No playlists" => "Keine Playlists",
       "Playlists you make in Spotify show up here" => "Hier stehen Playlists, die du in Spotify erstellst",
+      "No podcasts" => "Keine Podcasts",
+      "Podcasts you follow in Spotify show up here" => "Hier stehen Podcasts, denen du in Spotify folgst",
       "The client ID looks wrong" => "Die Client-ID stimmt nicht",
       "Sign in to Spotify" => "Bei Spotify anmelden",
       "Sign in again to see more" => "Neu anmelden für mehr",
@@ -58,6 +60,18 @@ pub(super) fn german(text: &str) -> Option<&'static str> {
       "Spotify didn't give the permission. Go back to Discord to try it again." => {
          "Spotify hat die Erlaubnis nicht gegeben. Versuch es in Discord nochmal."
       },
+
+      // The buttons of an opened album, artist or podcast.
+      "Follow" => "Folgen",
+      "Following" => "Folge ich",
+      "Saved {}" => "{} gespeichert",
+      "{} isn't saved anymore" => "{} ist nicht mehr gespeichert",
+      "You follow {} now" => "Du folgst jetzt {}",
+      "You don't follow {} anymore" => "Du folgst {} nicht mehr",
+      "Sign in again on the left first" => "Melde dich erst links neu an",
+      "{} episodes" => "{} Folgen",
+      "Played" => "Gehört",
+      "{} min left" => "noch {} Min.",
 
       // Songs and search results.
       "Title" => "Titel",
@@ -123,6 +137,31 @@ pub(super) fn german(text: &str) -> Option<&'static str> {
          "Dafür muss „Play without the Spotify app“ in den Einstellungen an sein"
       },
       "The music stops for a moment when you change this" => "Beim Ändern setzt die Musik kurz aus",
+      "Shortcuts" => "Tastenkürzel",
+      "They work everywhere, also while a game is in front. Other programs don't get these keys anymore" => {
+         "Sie gehen überall, auch wenn ein Spiel vorne ist. Andere Programme bekommen diese Tasten dann nicht mehr"
+      },
+      "Play or pause" => "Abspielen oder Pause",
+      "Next song" => "Nächster Song",
+      "Previous song" => "Vorheriger Song",
+      "Louder" => "Lauter",
+      "Quieter" => "Leiser",
+      "Choose keys" => "Tasten wählen",
+      "Press the keys" => "Drück die Tasten",
+      "Remove" => "Entfernen",
+      "Esc cancels, Del removes it" => "Esc bricht ab, Entf löscht es",
+      "Another program already uses these keys" => "Ein anderes Programm benutzt diese Tasten schon",
+      "This key doesn't work, try another one" => "Diese Taste geht nicht, nimm eine andere",
+      "Hold Ctrl or Alt as well, or take one of the F keys" => "Halte Strg oder Alt dazu oder nimm eine F-Taste",
+      "Ctrl" => "Strg",
+      "Shift" => "Umschalt",
+      "Space" => "Leertaste",
+      "Page up" => "Bild auf",
+      "Page down" => "Bild ab",
+      "End" => "Ende",
+      "Home key" => "Pos 1",
+      "Insert" => "Einfg",
+      "Delete" => "Entf",
       "Language" => "Sprache",
       "Automatic" => "Automatisch",
       "Account" => "Konto",
@@ -157,20 +196,10 @@ pub(super) fn german(text: &str) -> Option<&'static str> {
       "Repeat" => "Wiederholen",
       "Everything" => "Alles",
       "This song" => "Diesen Song",
-      "Not possible here" => "Geht hier nicht",
       "Crossfade and Automix" => "Crossfade und Automix",
       "Turn them on in the Spotify app. Other apps can't change them" => {
          "Schalte sie in der Spotify-App ein. Andere Apps können sie nicht ändern"
       },
-      "Spotify plays the sound itself, so nobody else can change it" => {
-         "Den Ton spielt Spotify selbst ab, deshalb kann ihn niemand sonst ändern"
-      },
-      "Play in a voice channel" => "Im Sprachkanal abspielen",
-      "Only you can hear it. Spotify doesn't allow playing it for others" => {
-         "Nur du hörst es. Spotify erlaubt nicht, es für andere abzuspielen"
-      },
-      "Canvas and videos" => "Canvas und Videos",
-      "Spotify only shows them in its own apps" => "Zeigt Spotify nur in den eigenen Apps",
 
       // Friends.
       "Nobody is listening" => "Gerade hört niemand",

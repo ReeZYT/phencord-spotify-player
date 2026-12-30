@@ -112,6 +112,12 @@ impl Connect {
       current.song.volume.filter(|_| is_here)
    }
 
+   /// Link of the song on this PC, Windows doesn't know it.
+   pub(super) fn link_here(&self, local: &Song) -> Option<String> {
+      let song = &self.current.as_ref()?.song;
+      song.link.clone().filter(|_| song.title == local.title)
+   }
+
    /// Something changed, so ask right away and once more a moment later.
    pub(super) const fn poll_now(&mut self, time: u64) {
       self.next_poll = self.blocked;

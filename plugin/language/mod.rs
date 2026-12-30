@@ -65,6 +65,15 @@ pub(super) fn say(text: &str) -> &str {
    }
 }
 
+/// A day like `2026-12-30`, the way it's usually written in that language.
+pub(super) fn date(day: &str) -> String {
+   let parts: Vec<_> = day.split('-').collect();
+   match (current(), parts.as_slice()) {
+      (Language::German, [year, month, day]) => format!("{day}.{month}.{year}"),
+      _ => day.to_owned(),
+   }
+}
+
 /// The same for a text with `{}` in it, `value` goes there.
 pub(super) fn say_with(text: &str, value: impl std::fmt::Display) -> String {
    say(text).replacen("{}", &value.to_string(), 1)

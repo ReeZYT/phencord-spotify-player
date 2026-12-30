@@ -25,7 +25,12 @@ fn is_loaded(place: u64) -> bool {
 fn open_item(place: u64) {
    let item = library::current().and_then(|shelf| shelf.item(place).cloned());
    match item {
-      Some(Item::Song(_)) => play(place),
+      Some(Item::Song(_)) => {
+         play(place);
+         if library::leave_recent() {
+            overlay::type_or_not(false);
+         }
+      },
       Some(Item::Search(words)) => overlay::search_for(&words),
       Some(Item::List(_)) => {
          overlay::type_or_not(false);

@@ -58,6 +58,7 @@ pub(super) use windows::{
 use windows::Windows;
 
 use super::{
+   account,
    library,
    soloist,
    state::Song,
@@ -100,6 +101,8 @@ pub(super) struct Source {
    connect:      Arc<Mutex<Connect>>,
    /// Volume of Spotify on this PC.
    volume:       Option<u8>,
+   /// Title and link of the last song there.
+   link:         Option<(String, String)>,
    /// Only for the songs of `soloist`, `connect` could be locked.
    covers:       Covers,
    creators:     Creators,
@@ -119,6 +122,7 @@ impl Source {
          reconnect_at: 0,
          connect:      Arc::new(Mutex::new(Connect::new())),
          volume:       None,
+         link:         None,
          covers:       Covers::default(),
          creators:     Creators::new(),
          agent:        connect::agent(),
@@ -193,18 +197,22 @@ impl Source {
       };
       self.shown = shown;
       if let Some(song) = &mut song {
-         if !wanted.volume {
-            song.volume = None;
-         } else if shown == Shown::ThisPc {
+         // The heart and the plus need the link, even without the volume.
+         if shown == Shown::ThisPc && (wanted.volume || account::is_signed_in()) {
             self.update_volume(song);
             song.volume = self.volume;
+            let link = self.link.as_ref().filter(|(title, _)| *title == song.title);
+            song.link = link.map(|(_, link)| link.clone());
+         }
+         if !wanted.volume {
+            song.volume = None;
          }
       }
       song
    }
 
-   /// Asks Spotify for the volume on a thread of its own, because the lyrics
-   /// would stutter if they had to wait for the answer.
+   /// Asks Spotify for the volume and the link of the song on a thread of its own,
+   /// because the lyrics would stutter if they had to wait for the answer.
    fn update_volume(&mut self, local: &Song) {
       let time = now_ms();
       // It's locked while the thread is still waiting, then the old volume stays.
@@ -213,6 +221,9 @@ impl Source {
       };
       follow_status(&mut self.status, &mut connect, time);
       self.volume = connect.volume_here(local);
+      if let Some(link) = connect.link_here(local) {
+         self.link = Some((local.title.clone(), link));
+      }
       let is_due = connect.is_due(time);
       drop(connect);
       if is_due {
