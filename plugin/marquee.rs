@@ -45,9 +45,12 @@ fn title() -> MutexGuard<'static, Option<Title>> {
 /// How far the title has moved, from 0 to 1. Then it's back at the start. `None` if
 /// it fits into `width`, or without animations in Windows' settings.
 pub(super) fn progress(text: &str, font_size: f32, width: f32) -> Option<f32> {
-   if text::real_width(text, font_size) <= width || prefers_less_motion() {
-      return None;
-   }
+   let moves = text::real_width(text, font_size) > width && !prefers_less_motion();
+   moves.then(|| draw(text))
+}
+
+/// The same for a title that is too long.
+fn draw(text: &str) -> f32 {
    let mut title = title();
    let shown = match &mut *title {
       Some(shown) if shown.text == text => shown,
@@ -60,7 +63,7 @@ pub(super) fn progress(text: &str, font_size: f32, width: f32) -> Option<f32> {
       },
    };
    shown.unseen = 0;
-   Some(moved(shown.since.elapsed(), way(text)).unwrap_or(0.0))
+   moved(shown.since.elapsed(), way(text)).unwrap_or(0.0)
 }
 
 /// How long it takes until the title is at the start again.
@@ -109,11 +112,12 @@ mod tests {
       assert_eq!(progress("Late Train Home", 16.0, 204.0), None);
       assert_eq!(pause(), None);
       let long = "The Unbearably Long Name of a Song That Does Not End";
-      assert_eq!(progress(long, 16.0, 204.0), Some(0.0));
+      // Not `progress`, animations can be turned off where the tests run.
+      assert_eq!(draw(long), 0.0);
       assert!(pause().is_some_and(|pause| pause > Duration::from_secs(3)));
       let earlier = Instant::now().checked_sub(REST + Duration::from_secs(1)).unwrap();
       title().as_mut().unwrap().since = earlier;
-      assert!(progress(long, 16.0, 204.0).is_some_and(|part| part > 0.0));
+      assert!(draw(long) > 0.0);
       // Now another song is shown, or the player is gone.
       let pauses: Vec<_> = (0..6).map(|_| pause()).collect();
       assert_eq!(pauses, [[Some(Duration::ZERO); 5].as_slice(), &[None]].concat());
