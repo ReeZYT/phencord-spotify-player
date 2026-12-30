@@ -11,11 +11,13 @@ use phencord_themes::{
 use super::{
    super::{
       super::{
+         effects::BarStyle,
          parts::{
             Area,
             Glyph,
             Panel,
          },
+         preferences,
          scroll,
          state::NowPlaying,
          text,
@@ -27,7 +29,7 @@ use super::{
       bar::bar_with_mouse,
       buttons::{
          controls,
-         to_this_pc,
+         devices,
       },
       style::{
          FULL,
@@ -151,6 +153,7 @@ fn title(scene: &Scene<'_>, now: &NowPlaying) -> Ui {
 
 /// The bar with the current time and the length next to it.
 fn time_row(now: &NowPlaying, time: u64) -> Ui {
+   let style = preferences::current().bar;
    let label = |ms, side| {
       let look = ElementStyle {
          justify_content: Some(side),
@@ -179,7 +182,7 @@ fn time_row(now: &NowPlaying, time: u64) -> Ui {
             index: scroll::BAR,
             width: 0.0,
          }),
-         ..panel(middle, vec![bar_with_mouse(now, time, scroll::pointer())])
+         ..panel(middle, vec![bar_with_mouse(now, time, style, scroll::pointer())])
       }),
       label(now.song().duration_ms, JustifyVal::Start),
    ]))
@@ -187,7 +190,7 @@ fn time_row(now: &NowPlaying, time: u64) -> Ui {
 
 fn right(scene: &Scene<'_>, now: &NowPlaying) -> Ui {
    let is_narrow = scene.room.is_narrow;
-   let mut parts: Vec<Ui> = to_this_pc(now).into_iter().collect();
+   let mut parts: Vec<Ui> = devices(now).into_iter().collect();
    parts.extend(switches(scene));
    let looks = Looks {
       album:       false,
@@ -195,6 +198,7 @@ fn right(scene: &Scene<'_>, now: &NowPlaying) -> Ui {
       lyrics_rows: 1,
       volume_open: !is_narrow,
       big:         true,
+      bar:         BarStyle::Normal,
    };
    if let Some(volume) = volume(now, looks) {
       let look = ElementStyle {

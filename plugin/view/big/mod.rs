@@ -13,6 +13,7 @@
 //! `view::tokens`.
 
 mod chips;
+mod devices;
 mod head;
 mod home;
 mod lists;
@@ -39,6 +40,8 @@ use phencord_themes::{
    OverflowVal,
    PositionVal,
 };
+pub(in super::super) use devices::devices_alone;
+pub(super) use devices::tooltip as devices_tooltip;
 pub(in super::super) use room::{
    Opened,
    Room,
@@ -199,6 +202,9 @@ pub(in super::super) fn big(scene: &Scene<'_>) -> Ui {
    }
    if let Some(menu) = &scene.shelf.menu {
       layers.extend(menu::menu(scene, menu));
+   }
+   if let Some(devices) = &scene.shelf.devices {
+      layers.extend(devices::window(devices));
    }
    boxed(panel(look, layers))
 }

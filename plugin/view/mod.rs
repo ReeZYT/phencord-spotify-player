@@ -5,7 +5,7 @@
 //! lyrics   the current line and the next ones
 //! bar      ------o---------------------
 //! times    1:26                    3:42
-//! buttons  move  shuffle  <<  ||  >>  repeat  volume
+//! buttons  devices  shuffle  <<  ||  >>  repeat  volume
 //! ```
 //!
 //! If nothing is playing it's only the head and a play button. Folded it's only
@@ -14,6 +14,7 @@
 mod bar;
 mod big;
 mod buttons;
+mod effects;
 mod head;
 mod lyrics;
 mod style;
@@ -30,6 +31,7 @@ pub(super) use big::{
    Scene,
    Typing,
    big,
+   devices_alone,
    room_for,
 };
 use phencord_themes::{
@@ -49,6 +51,7 @@ use style::{
 };
 
 use super::{
+   effects::BarStyle,
    parts::Panel,
    state::NowPlaying,
 };
@@ -72,8 +75,8 @@ pub(super) const VOLUME: u32 = 9;
 pub(super) const MUTE: u32 = 10;
 /// Its argument is 1 while the mouse is on the volume and 0 afterwards.
 pub(super) const VOLUME_HOVER: u32 = 11;
-/// Moves the music from another device to this PC.
-pub(super) const MOVE: u32 = 12;
+/// Opens the list of your devices.
+pub(super) const DEVICES: u32 = 12;
 // The big player. The argument is always the position in what is shown.
 pub(super) const EXPAND: u32 = 13;
 pub(super) const CLOSE: u32 = 14;
@@ -127,6 +130,8 @@ pub(super) const SHOW_ALL: u32 = 45;
 pub(super) const FORGET: u32 = 46;
 pub(super) const FORGET_ALL: u32 = 47;
 pub(super) const LEAVE_RECENT: u32 = 48;
+/// Moves the music, its argument is the position in the list of devices.
+pub(super) const MOVE_TO: u32 = 49;
 /// The scrollbar of a list, this plus one of the constants in `scroll`.
 pub(super) const SCROLL: u32 = 50;
 /// Opens something on the right, this plus the position in `library::Side::ALL`.
@@ -134,13 +139,15 @@ pub(super) const SCROLL: u32 = 50;
 pub(super) const SIDE: u32 = 60;
 pub(super) const CLOSE_SIDE: u32 = 65;
 pub(super) const HOME: u32 = 70;
-// Your profile. The argument of the first three is which button of it was clicked.
+// Your profile. The argument of these and `BAR_STYLE` is which button of it was clicked.
 pub(super) const LANGUAGE: u32 = 71;
 pub(super) const LOUDNESS: u32 = 72;
 pub(super) const EXCLUSIVE: u32 = 73;
 pub(super) const PROFILE: u32 = 74;
 pub(super) const OPEN_PROFILE: u32 = 75;
 pub(super) const SIGN_OUT: u32 = 76;
+/// What the bar of the song looks like.
+pub(super) const BAR_STYLE: u32 = 80;
 // Your friends, the argument is their id.
 /// Plays the song that a friend has heard.
 pub(super) const PLAY_HEARD: u32 = 77;
@@ -161,6 +168,7 @@ pub(super) struct Looks {
    pub(super) volume_open: bool,
    /// Whether it's for the big player.
    pub(super) big:         bool,
+   pub(super) bar:         BarStyle,
 }
 
 /// `time` is now in ms since 1970, it decides how far the bar is.
@@ -169,7 +177,7 @@ pub(super) fn player(now: &NowPlaying, time: u64, looks: Looks) -> Ui {
    if !looks.folded {
       parts.extend(lyrics::lyrics(now, time, looks.lyrics_rows, lyrics::WIDTH));
       if now.song().duration_ms > 0 {
-         parts.push(bar(now, time));
+         parts.push(bar(now, time, looks.bar));
          parts.push(times(now, time));
       }
       if now.song().can_control {
@@ -205,7 +213,7 @@ pub(super) fn spacer(now: &NowPlaying, looks: Looks) -> Ui {
    } else {
       let song = now.song();
       let lyrics = if song.lyrics.is_some() { lyrics::height(looks.lyrics_rows) } else { 0.0 };
-      let bar = if song.duration_ms > 0 { bar::HEIGHT } else { 0.0 };
+      let bar = if song.duration_ms > 0 { bar::height(looks.bar) } else { 0.0 };
       let (margin, buttons) = if song.can_control {
          (buttons::MARGIN_TOP, buttons::BUTTON)
       } else {

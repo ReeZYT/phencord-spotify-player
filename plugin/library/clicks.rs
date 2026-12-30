@@ -45,6 +45,7 @@ pub(in super::super) fn search(query: &str) {
    if !query.trim().is_empty() {
       shared.add(Job::Search(query.to_owned()));
    }
+   super::wake_up();
 }
 
 /// Opens one of your lists, `index` is its position on the left.

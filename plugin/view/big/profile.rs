@@ -11,6 +11,7 @@ use super::{
    super::{
       super::{
          account::Status,
+         effects::BarStyle,
          language::{
             Language,
             say,
@@ -30,6 +31,7 @@ use super::{
       LANGUAGE,
       LOUDNESS,
       OPEN_PROFILE,
+      BAR_STYLE,
       SIGN_OUT,
       style::{
          FULL,
@@ -61,6 +63,7 @@ use super::{
       Row,
       scroller,
    },
+   side::info::quality,
    states::{
       button,
       paragraph,
@@ -89,6 +92,15 @@ const fn name(loudness: Loudness) -> &'static str {
    }
 }
 
+const fn name_of_bar(bar: BarStyle) -> &'static str {
+   match bar {
+      BarStyle::Normal => "Normal",
+      BarStyle::Wave => "Wave",
+      BarStyle::Pulse => "Pulse",
+      BarStyle::Spectrum => "Spectrum",
+   }
+}
+
 pub(super) fn profile(scene: &Scene<'_>) -> Ui {
    let width = scene.room.songs;
    let preferences = preferences::current();
@@ -96,13 +108,19 @@ pub(super) fn profile(scene: &Scene<'_>) -> Ui {
    let title = |text| Row::new(HEADING, move |_| heading(text, width - 16.0));
    let loudness = Loudness::ALL.iter().position(|one| Some(*one) == sound.loudness);
    let language = Language::ALL.iter().position(|one| Some(*one) == preferences.language);
+   let bar = BarStyle::ALL.iter().position(|one| *one == preferences.bar);
    let mut rows = vec![
       Row::new(HEAD, |_| who(scene)),
+      title("Look"),
+      Row::new(SETTING + 16.0, move |_| {
+         let buttons = choices(&BarStyle::ALL.map(name_of_bar), bar, BAR_STYLE);
+         let about = "Pulse and Spectrum move with the music that plays on this PC";
+         setting("Bar of the song", about, buttons, width)
+      }),
       title("Sound"),
       Row::new(SETTING, move |_| {
          let song = scene.now.map(|now| now.song()).filter(|song| !song.is_idle);
-         let quality = song.and_then(|song| song.quality.as_deref()).unwrap_or("Only known while Discord plays");
-         let quality = words(say(quality), Font::TEXT, BUTTONS, UiColor::Strong);
+         let quality = words(&quality(song), Font::TEXT, BUTTONS, UiColor::Strong);
          setting("Quality", "Spotify picks it, other apps can't change it", quality, width)
       }),
       Row::new(SETTING, move |_| {

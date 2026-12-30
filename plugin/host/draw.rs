@@ -1,6 +1,8 @@
 //! Turns [`Part`]s into Discord's UI elements. `hook.sh` adds this as a submodule
 //! of Phencord's `gpui::ui_kit`, so it can use the private helpers in there.
 
+mod shape;
+
 use phencord_themes::{
    ElementStyle,
    FlexDir,
@@ -78,6 +80,7 @@ impl Builder {
          },
          Part::Glow { .. } => None,
          Part::GlyphButton(button) => self.ui_glyph_button(button, plugin),
+         Part::Shape { shape, color } => self.ui_shape(*shape, *color),
          Part::Icon { glyph, size, color } => self.ui_glyph(*glyph, *size, *color),
       }
    }
@@ -87,11 +90,7 @@ impl Builder {
       if panel.look.flex_direction == Some(FlexDir::Column) {
          d = self.flex_col(d);
       }
-      let shade = |(color, opacity): (UiColor, f32)| {
-         let mut hsla = self.ui_color(color);
-         hsla[3] *= opacity.clamp(0.0, 1.0);
-         hsla
-      };
+      let shade = |color| self.ui_shade(color);
       if let Some(name) = &panel.scroll {
          d = self.with_id(d, name);
       }
@@ -158,6 +157,13 @@ impl Builder {
          }
       }
       d
+   }
+
+   /// A color with this opacity.
+   fn ui_shade(&self, (color, opacity): (UiColor, f32)) -> [f32; 4] {
+      let mut hsla = self.ui_color(color);
+      hsla[3] *= opacity.clamp(0.0, 1.0);
+      hsla
    }
 
    /// Square image from a file, `None` if this version of Discord can't do that.

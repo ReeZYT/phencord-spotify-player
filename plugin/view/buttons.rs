@@ -1,5 +1,5 @@
 //! Shuffle, previous, play/pause, next and repeat, with the volume on the right.
-//! Left of them is the button that moves the music to this PC.
+//! Left of them is the button that moves the music to another device.
 
 use phencord_themes::{
    AlignVal,
@@ -13,6 +13,7 @@ use super::{
       parts::{
          Glyph,
          GlyphButton,
+         Panel,
          Part,
       },
       state::{
@@ -20,13 +21,14 @@ use super::{
          Repeat,
       },
    },
+   DEVICES,
    Looks,
-   MOVE,
    NEXT,
    PREVIOUS,
    REPEAT,
    SHUFFLE,
    TOGGLE,
+   big::devices_tooltip,
    style::{
       FULL,
       ZERO,
@@ -82,11 +84,22 @@ pub(super) fn controls(now: &NowPlaying, toggle: Ui, gap: f32) -> Ui {
    boxed(panel(look, row))
 }
 
-/// Moves the music to this PC, `None` if it's already here.
-pub(super) fn to_this_pc(now: &NowPlaying) -> Option<Ui> {
-   now.song()
-      .can_move
-      .then(|| button(MOVE, 0, Glyph::Computer, "Play on this PC", false, BUTTON))
+/// Opens the list of your devices. It's green while the music plays on another one
+/// than this PC.
+pub(super) fn devices(now: &NowPlaying) -> Option<Ui> {
+   let song = now.song();
+   song.can_move.then(|| {
+      let tooltip = devices_tooltip(song.is_elsewhere, song.device.as_deref());
+      let button = button(DEVICES, 0, Glyph::Devices, &tooltip, song.is_elsewhere, BUTTON);
+      let look = ElementStyle {
+         flex_shrink: Some(0.0),
+         ..ElementStyle::default()
+      };
+      boxed(Panel {
+         tells_place: true,
+         ..panel(look, vec![button])
+      })
+   })
 }
 
 pub(super) fn buttons(now: &NowPlaying, looks: Looks) -> Ui {
@@ -100,7 +113,7 @@ pub(super) fn buttons(now: &NowPlaying, looks: Looks) -> Ui {
    };
    // Both sides are equally wide, that keeps the buttons in the middle.
    boxed(panel(look, vec![
-      side(to_this_pc(now)),
+      side(devices(now)),
       controls(now, toggle(now), 4.0),
       side(volume(now, looks)),
    ]))
@@ -142,7 +155,8 @@ pub(super) fn button(key: u32, arg: u64, glyph: Glyph, tooltip: &str, is_on: boo
 }
 
 /// Discord's closest icon and a character, in case our own drawing can't be
-/// shown.
+/// shown. Our drawing needs an icon that Discord really has, or it's only the
+/// character.
 const fn stand_in(glyph: Glyph) -> (&'static str, &'static str) {
    match glyph {
       Glyph::Shuffle | Glyph::SmartShuffle => ("ArrowsLeftRight", "⇄"),
@@ -153,7 +167,7 @@ const fn stand_in(glyph: Glyph) -> (&'static str, &'static str) {
       Glyph::Repeat | Glyph::RepeatOne => ("Refresh", "↻"),
       Glyph::Volume => ("VoiceNormal", "🔊"),
       Glyph::Muted => ("VoiceNormal", "🔇"),
-      Glyph::Computer => ("Monitor", "🖥"),
+      Glyph::Devices => ("Menu", "≡"),
       Glyph::Expand => ("Maximize", "⤢"),
       Glyph::Playing => ("Play", "▶"),
       Glyph::Lyrics => ("VoiceNormal", "♪"),

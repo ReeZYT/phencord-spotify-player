@@ -175,3 +175,33 @@ fn remembers_what_was_clicked_in_the_search() {
    assert_eq!(recent(last_shown().unwrap()), ["? wannsee"], "that has found nothing");
    stop();
 }
+
+#[test]
+fn loads_the_covers_of_what_is_opened() {
+   let _lock = lock();
+   stop();
+   let (web, _requests) = server(respond);
+   let (own, _own_requests) = server(respond);
+   // Nobody is there, so it's marked as failed.
+   let url = "http://127.0.0.1:1/cover".to_owned();
+   let song = Track {
+      cover_url: Some(url.clone()),
+      ..Track::for_tests("suggested")
+   };
+   show_for_tests(Shelf {
+      opened: Some((a_list(Kind::Playlist, "mix"), Load::Ready(Tracks::default()))),
+      home: Home::for_tests([(Part::Suggestions, vec![Item::Song(song)])]),
+      ..Shelf::empty()
+   });
+   let generation = shared().generation;
+   let thread = std::thread::spawn(move || worker::run(generation, web, own));
+   std::thread::sleep(Duration::from_millis(200));
+   assert!(current().unwrap().covers.is_empty(), "the home page can't be seen yet");
+   go_home();
+   wake_up();
+   until(|shelf| shelf.covers.contains_key(&url));
+   set_open(true);
+   assert!(current().unwrap().covers.is_empty(), "it tries again");
+   stop();
+   thread.join().unwrap();
+}

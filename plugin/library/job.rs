@@ -1,6 +1,7 @@
 //! What the thread of the big player can be told to do.
 
 use super::{
+   Device,
    Kind,
    List,
    Track,
@@ -26,6 +27,8 @@ pub(super) enum Job {
    GoTo { track: Track, kind: Kind },
    /// Plays it after the current song.
    Queue(Track),
+   /// Lets the music come out there.
+   MoveTo(Device),
    Remove { track: Track, list: List },
    /// Adds the song to these lists, or removes it from the ones that have it.
    Save { track: Track, lists: Vec<List> },

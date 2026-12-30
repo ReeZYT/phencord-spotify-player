@@ -1,5 +1,6 @@
-//! The small windows on top of the big player: the menu of a song, and the picker
-//! that asks for playlists. This decides where they open.
+//! The small windows on top of everything else: the menu of a song, the picker that
+//! asks for playlists, and the list of your devices. The small player has that one
+//! too. This decides where they open.
 
 use super::{
    library::{
@@ -31,8 +32,9 @@ pub(super) fn is_picking() -> bool {
 }
 
 /// Whether one of them is open.
-pub(super) fn is_open() -> bool {
-   library::current().is_some_and(|shelf| shelf.picker.is_some() || shelf.menu.is_some())
+pub(crate) fn is_open() -> bool {
+   let is_menu = library::current().is_some_and(|shelf| shelf.picker.is_some() || shelf.menu.is_some());
+   is_menu || library::is_choosing_device()
 }
 
 pub(super) fn close() {
@@ -41,6 +43,7 @@ pub(super) fn close() {
    }
    library::close_picker();
    library::close_menu();
+   library::close_devices();
 }
 
 /// Next to the button that was clicked, `place` is where that is.
@@ -59,8 +62,18 @@ fn corner([left, top, width, height]: Place, is_at_bottom: bool) -> Corner {
    let edge = scroll::window().map(|size| size.map(|side| side * zoom - SPACE));
    let [right_edge, bottom_edge] = edge.unwrap_or([f32::MAX; 2]);
    Corner {
+      left:   None,
       right:  right.min(right_edge),
       bottom: bottom.max(highest.min(bottom_edge)).min(bottom_edge),
+   }
+}
+
+/// The same for the small player, that's always in the lower left corner of Discord.
+fn above([left, top, ..]: Place) -> Corner {
+   Corner {
+      left:   Some(left),
+      right:  0.0,
+      bottom: top - SPACE,
    }
 }
 
@@ -99,6 +112,11 @@ pub(super) fn on_action(action: UiAction, place: Option<Place>) -> bool {
          }
          type_in_picker();
       },
+      view::DEVICES => {
+         overlay::type_or_not(false);
+         library::open_devices(if overlay::is_big() { at(true) } else { place.map(above) });
+      },
+      view::MOVE_TO => library::choose_device(action.arg),
       view::CANCEL | view::CLOSE_MENU => close(),
       view::CHECK => library::toggle(action.arg),
       view::SAVE => {
@@ -141,5 +159,7 @@ mod tests {
       assert_eq!((mouse.right, mouse.bottom), (556.0, 720.0));
       let bottom = corner([200.0, 800.0, 28.0, 28.0], true);
       assert_eq!(bottom.bottom, 792.0);
+      let small = above([20.0, 800.0, 32.0, 32.0]);
+      assert_eq!((small.left, small.bottom), (Some(20.0), 792.0));
    }
 }

@@ -40,6 +40,8 @@ cp -r "$here/plugin" plugins/spotify_player
 # windows' media session
 after $host/Cargo.toml "[target.'cfg(target_os = \"windows\")'.dependencies]" \
   'windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Media", "Media_Control", "Storage_Streams", "System_UserProfile"] }
+# the sound of spotify, for the effects of the bar
+wasapi = "0.28"
 # spotify in the background has to end together with discord
 win32job = "2.1"'
 

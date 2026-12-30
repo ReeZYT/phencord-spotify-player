@@ -38,6 +38,17 @@ pub(super) fn current() -> Status {
    STATUS.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
+/// Lets the player ask Spotify again, as if the song had changed.
+pub(super) fn look_again() {
+   STATUS.lock().unwrap_or_else(PoisonError::into_inner).revision += 1;
+}
+
+/// Who the song is by, if it's the one in the status.
+pub(super) fn artist_of(song: &Song) -> Option<String> {
+   let status = current().playback?.song;
+   (status.title == song.title).then_some(status.artist)
+}
+
 /// Call this with every event from Discord. Returns whether the song changed.
 pub(in super::super) fn on_event(event: &str, data: &Value) -> bool {
    let sessions = match event {
@@ -158,6 +169,12 @@ mod tests {
       assert!(on_event("SESSIONS_REPLACE", &sessions("One", start - 60_000)), "jumped ahead");
       assert!(on_event("READY", &json!({ "sessions": sessions("Two", start) })));
       assert_eq!(current().playback.unwrap().song.title, "Two");
+      let song = |title: &str| Song {
+         title: title.to_owned(),
+         ..Song::default()
+      };
+      assert_eq!(artist_of(&song("Two")).as_deref(), Some("The Paper Lanterns, Somebody"));
+      assert_eq!(artist_of(&song("One")), None);
       assert!(on_event("SESSIONS_REPLACE", &json!([])));
       assert!(current().playback.is_none());
    }

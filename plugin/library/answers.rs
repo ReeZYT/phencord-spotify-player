@@ -11,6 +11,8 @@ use super::{
       cover_url,
       text,
    },
+   Device,
+   DeviceKind,
    Found,
    Kind,
    List,
@@ -164,8 +166,26 @@ pub(super) fn recommendations(answer: &Value) -> Vec<Track> {
    tracks.filter_map(track).collect()
 }
 
-/// The id of the device with this name.
-pub(super) fn device(answer: &Value, name: &str) -> Option<String> {
-   let devices = answer["devices"].as_array()?;
-   text(&devices.iter().find(|device| device["name"] == name)?["id"])
+/// Who each of the songs is by.
+pub(super) fn artists_of_tracks(answer: &Value) -> Vec<String> {
+   let tracks = answer["tracks"].as_array().into_iter().flatten();
+   tracks.map(|track| artists(&track["artists"])).collect()
+}
+
+/// Where Spotify is open right now.
+pub(super) fn devices(answer: &Value) -> Vec<Device> {
+   let device = |device: &Value| {
+      Some(Device {
+         id:            text(&device["id"]),
+         name:          text(&device["name"])?,
+         kind:          match device["type"].as_str().unwrap_or_default().to_lowercase().as_str() {
+            "computer" => DeviceKind::Computer,
+            "smartphone" | "tablet" => DeviceKind::Phone,
+            _ => DeviceKind::Other,
+         },
+         is_active:     device["is_active"] == true,
+         is_restricted: device["is_restricted"] == true,
+      })
+   };
+   answer["devices"].as_array().into_iter().flatten().filter_map(device).collect()
 }

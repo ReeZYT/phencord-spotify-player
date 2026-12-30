@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use super::{
    super::{
+      effects::BarStyle,
       lyrics::{
          Lyrics,
          tests::from_lrc,
@@ -35,6 +36,7 @@ pub(super) const OPEN: Looks = Looks {
    lyrics_rows: 3,
    volume_open: false,
    big:         false,
+   bar:         BarStyle::Normal,
 };
 const FOLDED: Looks = Looks {
    album:       true,
@@ -42,9 +44,10 @@ const FOLDED: Looks = Looks {
    lyrics_rows: 3,
    volume_open: false,
    big:         false,
+   bar:         BarStyle::Normal,
 };
 
-fn part(ui: &Ui) -> Option<&Part> {
+pub(super) fn part(ui: &Ui) -> Option<&Part> {
    match ui {
       Ui::SpotifyPart(part) => Some(part),
       _ => None,
@@ -52,7 +55,7 @@ fn part(ui: &Ui) -> Option<&Part> {
 }
 
 /// The element and everything in it.
-fn all(ui: &Ui) -> Vec<&Ui> {
+pub(super) fn all(ui: &Ui) -> Vec<&Ui> {
    let mut found = vec![ui];
    if let Some(Part::Panel(panel)) = part(ui) {
       found.extend(panel.children.iter().flat_map(all));
@@ -339,12 +342,18 @@ fn only_has_a_play_button_while_nothing_plays() {
 }
 
 #[test]
-fn songs_from_the_phone_can_move_to_this_pc() {
+fn has_a_button_for_your_devices() {
    let on_phone = playing(Song {
       can_move: true,
+      is_elsewhere: true,
+      device: Some("iPhone".to_owned()),
       ..song()
    });
    let ui = view::player(&on_phone, T, OPEN);
-   assert_eq!(click_keys(&ui)[4..6], [view::MOVE, view::SHUFFLE]);
-   assert!(!click_keys(&view::player(&on_phone, T, FOLDED)).contains(&view::MOVE));
+   assert_eq!(click_keys(&ui)[4..6], [view::DEVICES, view::SHUFFLE]);
+   let is_monitor = |ui: &&Ui| matches!(part(ui), Some(Part::GlyphButton(button)) if button.icon == "Monitor");
+   assert_eq!(all(&ui).into_iter().filter(is_monitor).count(), 0, "Discord has no such icon");
+   assert_eq!(icons(&on_phone)[0], (Glyph::Devices, UiColor::Rgb(0x001E_D760)));
+   assert!(!click_keys(&view::player(&on_phone, T, FOLDED)).contains(&view::DEVICES));
+   assert!(!click_keys(&view::player(&playing(song()), T, OPEN)).contains(&view::DEVICES));
 }

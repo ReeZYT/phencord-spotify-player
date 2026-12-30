@@ -7,6 +7,7 @@
 //!   was chosen there
 //! - `job` is what the thread can do, `load` gets what is shown, `browse` are the requests for albums and artists
 //! - `home` is the start page, `history` are the recent searches, `profile` is you
+//! - `devices` is where the music comes out, and moves it
 //! - `queue` is what plays next, `menu` is the one of a song
 //! - `clicks` changes what is shown, `page` says what that is
 
@@ -16,6 +17,7 @@ mod browse;
 #[cfg(test)] mod play_tests;
 mod change;
 mod clicks;
+mod devices;
 mod edit;
 mod history;
 pub(super) mod home;
@@ -56,6 +58,15 @@ pub(super) use clicks::{
    retry,
    search,
    show_side,
+};
+pub(super) use devices::{
+   Device,
+   DeviceKind,
+   Devices,
+   choose_device,
+   close_devices,
+   is_choosing_device,
+   open_devices,
 };
 pub(super) use menu::{
    Choice,
@@ -178,6 +189,15 @@ impl Shared {
       }
    }
 
+   fn shelf_or_new(&mut self) -> &mut Shelf {
+      self.shelf.get_or_insert_with(|| {
+         Shelf {
+            history: history::load(),
+            ..Shelf::empty()
+         }
+      })
+   }
+
    fn load_lists(&mut self) {
       if !self.jobs.contains(&Job::LoadLists) {
          self.add(Job::LoadLists);
@@ -229,19 +249,19 @@ pub(super) fn open_side() -> Option<Side> {
 pub(super) fn set_open(is_open: bool) {
    let mut shared = shared();
    shared.is_open = is_open;
+   if let Some(shelf) = &mut shared.shelf {
+      shelf.devices = None;
+   }
    if !is_open {
       let finished = shared.shelf.as_mut().and_then(Shelf::finish_search);
       finished.into_iter().for_each(|job| shared.add(job));
       return;
    }
-   let shelf = shared.shelf.get_or_insert_with(|| {
-      Shelf {
-         history: history::load(),
-         ..Shelf::empty()
-      }
-   });
+   let shelf = shared.shelf_or_new();
    shelf.notice = None;
    shelf.on_top = None;
+   // Try the ones again that didn't work.
+   shelf.covers.retain(|_, file| file.is_some());
    shelf.home.load_if_old();
    shelf.picker = None;
    shelf.menu = None;
@@ -261,10 +281,16 @@ pub(super) fn reload() {
    }
 }
 
+/// Something else is on the screen now. The thread sleeps while there is nothing to do,
+/// and it has to look whether there are new covers to load.
+pub(super) fn wake_up() {
+   WAKE_UP.notify_all();
+}
+
 /// One of your friends plays something else, that can have a new cover.
 pub(super) fn friends_changed() {
    if open_side() == Some(Side::Friends) {
-      WAKE_UP.notify_all();
+      wake_up();
       player::redraw(true);
    }
 }
@@ -295,6 +321,11 @@ pub(super) fn stop() {
 pub(super) fn current() -> Option<Shelf> {
    let shared = shared();
    shared.shelf.clone().filter(|_| shared.is_open)
+}
+
+/// Who the song is by, if it's in one of the lists that were loaded.
+pub(super) fn artist_of(song: &super::state::Song) -> Option<String> {
+   shared().shelf.as_ref()?.artist_of(song)
 }
 
 /// The same, but also while it's closed.

@@ -13,6 +13,7 @@ use serde_json::{
 };
 
 use super::{
+   effects::BarStyle,
    language::{
       self,
       Language,
@@ -61,6 +62,7 @@ pub(super) struct Preferences {
    /// `None` is the one of Windows.
    pub(super) language:  Option<Language>,
    pub(super) sound:     Sound,
+   pub(super) bar:       BarStyle,
 }
 
 static CURRENT: Mutex<Preferences> = Mutex::new(Preferences::DEFAULT);
@@ -81,10 +83,12 @@ impl Preferences {
          loudness:     None,
          is_exclusive: false,
       },
+      bar:       BarStyle::Normal,
    };
 
    fn from_json(json: &Value) -> Self {
       let loudness = json["loudness"].as_str();
+      let bar = json["bar"].as_str();
       Self {
          is_folded: json["folded"] == true,
          language:  json["language"].as_str().and_then(Language::from_code),
@@ -92,6 +96,7 @@ impl Preferences {
             loudness:     Loudness::ALL.into_iter().find(|one| Some(one.code()) == loudness),
             is_exclusive: json["exclusive"] == true,
          },
+         bar:       BarStyle::ALL.into_iter().find(|one| Some(one.code()) == bar).unwrap_or(BarStyle::Normal),
       }
    }
 
@@ -101,6 +106,7 @@ impl Preferences {
          "language": self.language.map(Language::code),
          "loudness": self.sound.loudness.map(Loudness::code),
          "exclusive": self.sound.is_exclusive,
+         "bar": self.bar.code(),
       })
    }
 
@@ -113,6 +119,7 @@ impl Preferences {
          view::LANGUAGE => self.language = index.checked_sub(1).and_then(|index| Language::ALL.get(index)).copied(),
          view::LOUDNESS => self.sound.loudness = Loudness::ALL.get(index).copied(),
          view::EXCLUSIVE => self.sound.is_exclusive = index == 1,
+         view::BAR_STYLE => self.bar = BarStyle::ALL.get(index).copied().unwrap_or(BarStyle::Normal),
          _ => return false,
       }
       true
@@ -150,12 +157,13 @@ mod tests {
    fn remembers_everything() {
       let mut preferences = Preferences::from_json(&Value::Null);
       assert_eq!(preferences, Preferences::DEFAULT);
-      let clicks = [(view::FOLD, 0), (view::LANGUAGE, 2), (view::LOUDNESS, 1), (view::EXCLUSIVE, 1)];
+      let clicks = [(view::FOLD, 0), (view::LANGUAGE, 2), (view::LOUDNESS, 1), (view::EXCLUSIVE, 1), (view::BAR_STYLE, 2)];
       for (key, arg) in clicks {
          assert!(preferences.change(UiAction::new(key, arg)));
       }
       assert!(preferences.is_folded && preferences.sound.is_exclusive);
       assert_eq!(preferences.language, Some(Language::German));
+      assert_eq!(preferences.bar, BarStyle::Pulse);
       assert_eq!(preferences.sound.loudness, Some(Loudness::Quiet));
       assert_eq!(Preferences::from_json(&preferences.to_json()), preferences);
       preferences.change(UiAction::new(view::LANGUAGE, 0));

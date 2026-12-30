@@ -2,6 +2,7 @@
 
 use phencord_themes::ElementStyle;
 
+use super::effects::shapes::Shape;
 use crate::plugins::api::{
    Ui,
    UiAction,
@@ -24,6 +25,11 @@ pub(crate) enum Part {
    /// The same, but only if the theme is dark. See `glow`.
    Glow { path: String, size: f32 },
    GlyphButton(GlyphButton),
+   /// A piece of a curved line in this color and opacity.
+   Shape {
+      shape: Shape,
+      color: (UiColor, f32),
+   },
    /// Only the icon, for something that can be clicked as a whole.
    Icon {
       glyph: Glyph,
@@ -122,8 +128,11 @@ pub(crate) enum Glyph {
    RepeatOne,
    Volume,
    Muted,
-   /// A computer, moves the music to this one.
+   /// A computer with a phone, opens the list of your devices.
+   Devices,
    Computer,
+   Phone,
+   Speaker,
    /// Opens the big player.
    Expand,
    Plus,

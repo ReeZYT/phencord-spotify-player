@@ -17,7 +17,8 @@ pub(super) fn german(text: &str) -> Option<&'static str> {
       "Repeat is off" => "Wiederholen ist aus",
       "Repeats everything" => "Wiederholt alles",
       "Repeats this song" => "Wiederholt diesen Song",
-      "Play on this PC" => "Auf diesem PC abspielen",
+      "Play on another device" => "Auf anderem Gerät abspielen",
+      "Plays on {}" => "Läuft auf {}",
       "Mute ({}%)" => "Stummschalten ({} %)",
       "Unmute" => "Ton an",
       // Shown there while nothing is playing.
@@ -92,8 +93,20 @@ pub(super) fn german(text: &str) -> Option<&'static str> {
       // Your profile.
       "Profile" => "Profil",
       "Your Spotify account" => "Dein Spotify-Konto",
+      "Look" => "Aussehen",
+      "Bar of the song" => "Songbalken",
+      "Pulse and Spectrum move with the music that plays on this PC" => {
+         "Puls und Spektrum bewegen sich zur Musik, die auf diesem PC läuft"
+      },
+      "Wave" => "Welle",
+      "Pulse" => "Puls",
+      "Spectrum" => "Spektrum",
       "Sound" => "Klang",
       "Quality" => "Qualität",
+      "Low" => "Niedrig",
+      "High" => "Hoch",
+      "Very high" => "Sehr hoch",
+      "Lossless" => "Verlustfrei",
       "Spotify picks it, other apps can't change it" => "Wählt Spotify selbst, andere Apps können sie nicht ändern",
       "Loudness" => "Lautheit",
       "Makes all songs equally loud" => "Macht alle Songs gleich laut",
@@ -201,6 +214,20 @@ pub(super) fn german(text: &str) -> Option<&'static str> {
       "Loading" => "Lädt",
       "Cancel" => "Abbrechen",
       "Done" => "Fertig",
+
+      // Your devices.
+      "Looking for your devices" => "Suche deine Geräte",
+      "Playing on" => "Läuft gerade auf",
+      "Move the music to" => "Woanders abspielen",
+      "Moving the music" => "Wird verbunden",
+      "On this PC" => "Auf diesem PC",
+      "Only works in the Spotify app" => "Geht nur in der Spotify-App",
+      "Phone missing? Open Spotify there, then it shows up here" => {
+         "Handy fehlt? Öffne dort Spotify, dann taucht es hier auf"
+      },
+      "It can't be reached. Open Spotify there and try again" => {
+         "Nicht erreichbar. Öffne dort Spotify und versuch es nochmal"
+      },
 
       // What a click did, and why something didn't work.
       "Link copied" => "Link kopiert",

@@ -5,6 +5,7 @@ use super::{
    account,
    caret,
    command_for,
+   effects,
    fade,
    keyboard,
    library,
@@ -39,12 +40,21 @@ pub(crate) fn is_big() -> bool {
 }
 
 /// Also while it fades out.
-pub(crate) fn is_big_visible() -> bool {
+fn is_big_visible() -> bool {
    is_big() || fade::progress() > 0.0
 }
 
-/// The big player, `None` while it can't be seen.
+/// Whether there is anything over the rest of Discord.
+pub(crate) fn has_window() -> bool {
+   is_big_visible() || library::is_choosing_device()
+}
+
+/// The big player, or only the list of your devices. `None` while there's nothing.
 pub(crate) fn window() -> Option<Ui> {
+   if !is_big_visible() {
+      return library::last_shown()?.devices.as_ref().map(view::devices_alone);
+   }
+   effects::was_drawn();
    if library::shows_lyrics() {
       ticker::was_drawn();
    }
@@ -140,6 +150,7 @@ fn close_big() {
 
 /// For when it can't be drawn. It would keep taking the keyboard otherwise.
 pub(crate) fn give_up() {
+   library::close_devices();
    close_big();
    fade::finish();
 }

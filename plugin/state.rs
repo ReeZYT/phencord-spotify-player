@@ -68,8 +68,10 @@ pub(super) struct Song {
    pub(super) can_control: bool,
    /// Not a real song, it only says that nothing is playing.
    pub(super) is_idle:     bool,
-   /// Plays on another device, but it could also play on this PC.
+   /// Whether it can move to another device.
    pub(super) can_move:    bool,
+   /// Doesn't play on this PC.
+   pub(super) is_elsewhere: bool,
    /// Like `spotify:track:...`, Windows doesn't know it.
    pub(super) link:        Option<String>,
    /// Link of the playlist or album that it's played from.

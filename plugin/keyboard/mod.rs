@@ -27,6 +27,7 @@ use super::{
    command_for,
    library,
    overlay,
+   popup,
    scroll,
    together,
    source::now_ms,
@@ -72,7 +73,11 @@ pub(super) fn choose(action: Option<UiAction>) {
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) fn on_key(key: usize, has_shift: bool, is_held: bool) -> bool {
    if !overlay::is_big() {
-      return false;
+      let is_closing = key == ESCAPE && popup::is_open();
+      if is_closing {
+         overlay::on_escape();
+      }
+      return is_closing;
    }
    let is_typing = overlay::is_typing();
    match key {

@@ -9,6 +9,7 @@
 //! - `lyrics` finds the lyrics and knows which line is sung when
 //! - `friends` is what your friends in Discord listen to, `together` plays the same
 //! - `language` has the German texts, `preferences` is what you chose in the player
+//! - `effects` moves the bar of the song with the music
 //! - `keyboard` moves around in the big player
 //! - `scroll` knows how far its lists are scrolled
 //! - `view` is the layout, `parts` and `host` draw what Phencord can't
@@ -16,6 +17,7 @@
 #[cfg_attr(test, allow(dead_code))] mod account;
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))] mod cover;
 mod caret;
+pub(crate) mod effects;
 mod fade;
 #[cfg_attr(test, allow(dead_code))] mod files;
 mod friends;
@@ -84,14 +86,16 @@ static IS_VOLUME_OPEN: AtomicBool = AtomicBool::new(false);
 #[cfg_attr(any(test, not(target_os = "windows")), allow(unused_imports))]
 pub(crate) use overlay::{
    give_up,
+   has_window,
    is_big,
-   is_big_visible,
    on_typed,
    on_wheel,
    window as big,
 };
 #[cfg_attr(not(target_os = "windows"), allow(unused_imports))]
 pub(crate) use keyboard::on_key;
+#[cfg_attr(not(target_os = "windows"), allow(unused_imports))]
+pub(crate) use popup::is_open as has_popup;
 #[cfg_attr(any(test, not(target_os = "windows")), allow(unused_imports))]
 pub(crate) use scroll::{
    is_ready as knows_lists,
@@ -168,6 +172,7 @@ impl NativePlugin for SpotifyPlayer {
          // Both players would react to the same slider otherwise.
          volume_open: IS_VOLUME_OPEN.load(Ordering::Relaxed) && !library::is_open(),
          big:         false,
+         bar:         preferences::current().bar,
       };
       if node.insert(0, &view::spacer(&now, looks)) {
          node.push(&view::pinned(&now, source::now_ms(), looks));
@@ -180,7 +185,6 @@ impl NativePlugin for SpotifyPlayer {
       }
       match action.key {
          view::OPEN => source::open(soloist::page().unwrap_or("spotify:")),
-         view::MOVE => soloist::play_here(),
          _ if preferences::on_action(action) => {
             keyboard::choose(None);
             ctx.save_store_async(preferences::current().to_json());
@@ -194,7 +198,7 @@ impl NativePlugin for SpotifyPlayer {
          },
          // Off, on, on with suggestions, and off again.
          view::SHUFFLE if suggestions::turn_on() => worker::redraw(false),
-         _ if overlay::on_action(action) => {},
+         _ if overlay::on_action(action) => library::wake_up(),
          _ => {
             let Some(command) = command_for(action) else {
                return;

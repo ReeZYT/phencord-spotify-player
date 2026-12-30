@@ -2,7 +2,7 @@
 //! more about the sound.
 
 mod friends;
-mod info;
+pub(super) mod info;
 mod lyrics;
 mod playing;
 mod queue;

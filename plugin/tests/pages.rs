@@ -11,6 +11,7 @@ use super::{
          anna_plays,
          forget,
       },
+      fade,
       language::{
          self,
          Language,
@@ -32,6 +33,7 @@ use super::{
          },
          place,
       },
+      on_key,
       overlay,
       preferences,
       state::Song,
@@ -242,4 +244,26 @@ fn nothing_important_stays_english() {
    for text in ["Bibliothek", "Alles", "Alben", "Keine Playlists", "Nichts gefunden", "Klang und Gerät", "Läuft auf"] {
       assert!(texts.contains(&text), "{text} is missing: {texts:?}");
    }
+}
+
+#[test]
+fn the_list_of_devices_opens_without_the_big_player() {
+   let _lock = lock();
+   let config = PhencordConfig::default();
+   let ctx = PluginContext::new(&SPEC, &config);
+   let click = |key, arg| SpotifyPlayer.on_ui_action(UiAction::new(key, arg), &ctx);
+   library::stop();
+   fade::start(false);
+   fade::finish();
+   assert!(!overlay::has_window() && !on_key(0x1B, false, false));
+   click(view::DEVICES, 0);
+   assert!(overlay::has_window() && !overlay::is_big());
+   assert_eq!(texts(&overlay::window().unwrap()), ["Looking for your devices"]);
+   // Discord still gets all the other keys.
+   assert!(!on_key(0x20, false, false) && on_key(0x1B, false, false));
+   assert!(!overlay::has_window());
+   click(view::DEVICES, 0);
+   click(view::CLOSE_MENU, 0);
+   assert!(overlay::window().is_none());
+   library::stop();
 }

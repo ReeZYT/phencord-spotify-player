@@ -155,6 +155,7 @@ pub(super) mod tests {
          can_control: true,
          is_idle:     false,
          can_move:    false,
+         is_elsewhere: false,
          link:        None,
          context:     Some("spotify:playlist:1".to_owned()),
          device:      Some("iPhone".to_owned()),

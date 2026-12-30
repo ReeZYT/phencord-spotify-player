@@ -26,6 +26,7 @@ use super::{
    has_any_focus,
 };
 use crate::plugins::spotify_player::{
+   has_popup,
    is_big,
    knows_lists,
    on_wheel,
@@ -34,6 +35,7 @@ use crate::plugins::spotify_player::{
 const WM_OUR_KEY: u32 = 0x8000 + 0x0420; // WM_APP + 0x420
 const WH_GETMESSAGE: i32 = 3;
 const PM_REMOVE: usize = 1;
+const VK_ESCAPE: usize = 0x1B;
 const WM_NULL: u32 = 0;
 const WM_MOUSEMOVE: u32 = 0x0200;
 const WM_MOUSEWHEEL: u32 = 0x020A;
@@ -89,6 +91,8 @@ fn new_name(message: &Msg) -> u32 {
    }
    match message.message {
       WM_KEYDOWN if is_big() || (has_any_focus() && ensure_settings_open_for_key_event()) => WM_OUR_KEY,
+      // The list of devices can be open without the big player.
+      WM_KEYDOWN if message.wparam == VK_ESCAPE && has_popup() => WM_OUR_KEY,
       // Alt and an arrow would change the channel. Alt F4 still has to work.
       WM_SYSKEYDOWN if is_big() && message.wparam != VK_F4 => WM_NULL,
       WM_MOUSEWHEEL => {

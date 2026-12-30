@@ -11,11 +11,19 @@ use phencord_themes::{
 
 use super::{
    super::{
+      effects::{
+         self,
+         BarStyle,
+      },
       parts::Panel,
       state::NowPlaying,
       text,
    },
    SEEK,
+   effects::{
+      effect,
+      line_at,
+   },
    style::{
       FULL,
       ZERO,
@@ -44,19 +52,19 @@ use crate::plugins::api::{
 pub(in super::super) const PARTS: u64 = 72;
 
 const MARGIN_TOP: f32 = 2.0;
-/// Height you can click, the visible line is only 4px.
-const BAR: f32 = 16.0;
 const TIMES: f32 = 16.0;
 /// Everything in this file together.
-pub(super) const HEIGHT: f32 = MARGIN_TOP + BAR + TIMES;
+pub(super) const fn height(style: BarStyle) -> f32 {
+   MARGIN_TOP + super::effects::height(style) + TIMES
+}
 
-pub(super) fn bar(now: &NowPlaying, time: u64) -> Ui {
-   bar_with_mouse(now, time, None)
+pub(super) fn bar(now: &NowPlaying, time: u64, style: BarStyle) -> Ui {
+   bar_with_mouse(now, time, style, None)
 }
 
 /// `mouse` is how far the mouse is along the bar (0 to 1). It shows the time that a
 /// click goes to.
-pub(super) fn bar_with_mouse(now: &NowPlaying, time: u64, mouse: Option<f32>) -> Ui {
+pub(super) fn bar_with_mouse(now: &NowPlaying, time: u64, style: BarStyle, mouse: Option<f32>) -> Ui {
    let song = now.song();
    let progress = match song.duration_ms {
       0 => 0.0,
@@ -65,9 +73,10 @@ pub(super) fn bar_with_mouse(now: &NowPlaying, time: u64, mouse: Option<f32>) ->
    let mut parts = Vec::new();
    let can_click = song.can_seek && song.duration_ms > 0;
    let mouse = mouse.filter(|_| can_click);
-   parts.push(track(progress, mouse));
+   let effect = effect(style, &effects::frame(song.is_playing), progress);
+   parts.push(effect.unwrap_or_else(|| track(progress, mouse)));
    if let Some(mouse) = mouse {
-      parts.push(knob(progress));
+      parts.push(knob(progress, line_at(style)));
       parts.push(preview(mouse, song.duration_ms));
    }
    if can_click {
@@ -76,7 +85,7 @@ pub(super) fn bar_with_mouse(now: &NowPlaying, time: u64, mouse: Option<f32>) ->
    let look = ElementStyle {
       position: Some(PositionVal::Relative),
       width: FULL,
-      height: px(BAR),
+      height: px(super::effects::height(style)),
       margin: edges(MARGIN_TOP, 0.0, 0.0, 0.0),
       flex_shrink: Some(0.0),
       ..ElementStyle::default()
@@ -145,7 +154,7 @@ fn at(part: f32, width: f32, top: f32, child: Ui) -> Ui {
    boxed(panel(look, vec![child]))
 }
 
-fn knob(progress: f32) -> Ui {
+fn knob(progress: f32, middle: f32) -> Ui {
    const SIDE: f32 = 12.0;
    let look = ElementStyle {
       width: px(SIDE),
@@ -157,7 +166,7 @@ fn knob(progress: f32) -> Ui {
       ground: Some((UiColor::Strong, 1.0)),
       ..panel(look, Vec::new())
    };
-   at(progress, SIDE, (BAR - SIDE) / 2.0, boxed(knob))
+   at(progress, SIDE, middle - SIDE / 2.0, boxed(knob))
 }
 
 /// The time at the mouse, above the bar.

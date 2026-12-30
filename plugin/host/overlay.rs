@@ -34,7 +34,7 @@ const PLUGIN: usize = 0;
 /// # Safety
 /// `layers` must be the live list that Discord just made for `window`, or null.
 pub(super) unsafe fn add(layers: *mut RawVecAnyElement, window: *mut c_void) -> bool {
-   if layers.is_null() || !spotify_player::is_big_visible() {
+   if layers.is_null() || !spotify_player::has_window() {
       return false;
    }
    // Popped out calls and so on have layers as well.
@@ -47,7 +47,7 @@ pub(super) unsafe fn add(layers: *mut RawVecAnyElement, window: *mut c_void) -> 
    }
    // SAFETY: `layers` is live, see above.
    if !unsafe { draw(layers) } {
-      log::warn!("spotify player: could not draw the big player");
+      log::warn!("spotify player: could not draw it over Discord");
       spotify_player::give_up();
    }
    true

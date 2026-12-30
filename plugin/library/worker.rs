@@ -24,6 +24,10 @@ use super::{
    Shelf,
    Track,
    WAKE_UP,
+   devices::{
+      self,
+      Device,
+   },
    edit::{
       self,
       Reader,
@@ -64,6 +68,7 @@ pub(super) fn start(generation: u64) -> bool {
 enum Next {
    Job(Job),
    Home(home::Part),
+   Devices,
    Covers(Vec<String>),
    /// Find out which songs are in it.
    Read(List),
@@ -79,6 +84,11 @@ fn wait(generation: u64, may_read: bool, is_covers_turn: bool) -> Option<Next> {
       }
       if let Some(job) = shared.jobs.pop_front() {
          return Some(Next::Job(job));
+      }
+      let shelf = shared.shelf.as_ref();
+      let until_devices = shelf.and_then(|shelf| Some(shelf.devices.as_ref()?.time_left()));
+      if until_devices == Some(Duration::ZERO) {
+         return Some(Next::Devices);
       }
       let mut covers = shared.shelf.as_ref().map(Shelf::missing_covers).unwrap_or_default();
       let part = shared.shelf.as_ref().and_then(|shelf| shelf.home.next());
@@ -103,7 +113,7 @@ fn wait(generation: u64, may_read: bool, is_covers_turn: bool) -> Option<Next> {
          return Some(Next::Read(list.clone()));
       }
       shared = WAKE_UP
-         .wait_timeout(shared, time_left.unwrap_or(FOREVER))
+         .wait_timeout(shared, time_left.into_iter().chain(until_devices).min().unwrap_or(FOREVER))
          .unwrap_or_else(std::sync::PoisonError::into_inner)
          .0;
    }
@@ -131,6 +141,8 @@ pub(super) fn run(generation: u64, mut web: Web, mut own: Web) {
       is_covers_turn = matches!(next, Next::Home(_));
       match next {
          Next::Home(part) => home::load(generation, &mut web, &mut own, &mut suggester, part),
+         Next::Devices => devices::load(generation, &mut web, &mut own),
+         Next::Job(Job::MoveTo(device)) => devices::move_music(generation, &mut web, &mut own, &device),
          Next::Job(Job::LoadLists) => {
             load::playlists(generation, &mut web, &mut own);
             reader.has_stopped = false;
@@ -204,8 +216,16 @@ fn search(generation: u64, web: &mut Web, query: &str) {
 
 /// Plays in Discord if that's possible, otherwise where Spotify is open.
 fn start_music(web: &mut Web, play: &Play) -> Result<(), String> {
+   if soloist::is_ready() && devices::is_moved() {
+      match play_on(web, play, None) {
+         // Nothing is active there anymore.
+         Err(Problem::NotFound) => {},
+         result => return result.map_err(|problem| explain(&problem)),
+      }
+   }
    let device = if soloist::is_ready() {
-      let device = web.own_device().ok().flatten();
+      let own = web.devices().ok().and_then(|list| list.into_iter().find(Device::is_discord));
+      let device = own.and_then(|device| device.id);
       if device.is_none() {
          // Spotify doesn't list our player, but we can still tell it directly.
          log::info!("spotify player: Spotify doesn't list our player");
@@ -217,14 +237,17 @@ fn start_music(web: &mut Web, play: &Play) -> Result<(), String> {
    } else {
       None
    };
-   let device = device.as_deref();
+   play_on(web, play, device.as_deref()).map_err(|problem| explain(&problem))
+}
+
+fn play_on(web: &mut Web, play: &Play, device: Option<&str>) -> Result<(), Problem> {
    let mut result = web.play(play, device);
    if play.start.is_some() && matches!(result, Err(Problem::NotFound | Problem::Failed(_))) {
       // Somebody may have removed songs in the meantime.
       log::info!("spotify player: could not start with a random song: {result:?}");
       result = web.play(&Play { start: None, ..play.clone() }, device);
    }
-   result.map_err(|problem| explain(&problem))
+   result
 }
 
 fn is_shuffled(web: &mut Web) -> bool {

@@ -22,6 +22,7 @@ use std::{
 
 use super::{
    cover,
+   effects,
    library,
    lyrics::Finder,
    source::{
@@ -104,7 +105,8 @@ pub(super) fn set_wanted(wanted: Wanted) {
 
 pub(super) fn start() {
    let generation = next_generation();
-   let threads: [(&str, fn(u64)); 2] = [("phencord-spotify", run), ("phencord-spotify-words", ticker::run)];
+   let threads: [(&str, fn(u64)); 3] =
+      [("phencord-spotify", run), ("phencord-spotify-words", ticker::run), ("phencord-spotify-bar", effects::run)];
    for (name, run) in threads {
       let thread = std::thread::Builder::new().name(name.to_owned()).spawn(move || run(generation));
       if let Err(e) = thread {
@@ -173,6 +175,7 @@ pub(super) fn change<T>(change: impl FnOnce(&mut NowPlaying) -> Option<T>) -> Op
 pub(super) fn panel_drawn(view: Option<u64>) {
    VIEW.store(view.unwrap_or(0), Ordering::Relaxed);
    LAST_DRAWN.store(now_ms(), Ordering::Relaxed);
+   effects::was_drawn();
    if !library::shows_lyrics() {
       ticker::was_drawn();
    }
@@ -214,6 +217,15 @@ pub(super) fn redraw_lyrics() {
       redraw(true);
    } else {
       // No full redraw if this fails, that's too much work for a single word.
+      crate::actions::notify_view(VIEW.load(Ordering::Relaxed));
+   }
+}
+
+/// Redraws only what shows the bar of the song, for the next frame of its effect.
+pub(super) fn redraw_bar() {
+   if library::is_open() {
+      redraw(true);
+   } else {
       crate::actions::notify_view(VIEW.load(Ordering::Relaxed));
    }
 }

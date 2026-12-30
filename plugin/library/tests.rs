@@ -215,7 +215,7 @@ fn explains_why_something_does_not_work() {
    assert_eq!(web.playlists(), Err(Problem::NotAllowed));
    assert_eq!(web.play(&song, None), Err(Problem::PremiumRequired));
    assert_eq!(web.search("a"), Err(Problem::TooManyRequests));
-   assert!(matches!(web.own_device(), Err(Problem::Failed(_))));
+   assert!(matches!(web.devices(), Err(Problem::Failed(_))));
 }
 
 /// Waits until the thread is done with what the test asked for.
@@ -405,4 +405,25 @@ fn puts_a_song_into_the_queue() {
    let (mut web, requests) = server(|_| (204, Value::Null));
    assert_eq!(web.queue(&Track::for_tests("a")), Ok(()));
    assert_eq!(requests.recv().unwrap(), "POST /me/player/queue?uri=spotify%3Atrack%3Aa");
+}
+
+#[test]
+fn knows_the_artist_of_songs_that_were_loaded() {
+   let track = Track {
+      artist: "Dido".to_owned(),
+      ..Track::for_tests("White Flag")
+   };
+   let song = Song {
+      title: track.title.clone(),
+      link: Some(track.uri.clone()),
+      ..Song::default()
+   };
+   let mut shelf = Shelf::empty();
+   assert_eq!(shelf.artist_of(&song), None);
+   shelf.queue = Load::Ready(queue::Queue {
+      recent: vec![track],
+      ..queue::Queue::default()
+   });
+   assert_eq!(shelf.artist_of(&song).as_deref(), Some("Dido"));
+   assert_eq!(shelf.artist_of(&Song::default()), None);
 }

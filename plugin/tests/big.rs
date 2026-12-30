@@ -195,7 +195,7 @@ fn opens_and_closes() {
    assert!(!overlay::is_big());
    // It fades out first, but not if the animations are turned off in Windows.
    fade::finish();
-   assert!(!overlay::is_big_visible() && overlay::window().is_none());
+   assert!(!overlay::has_window() && overlay::window().is_none());
    click(view::EXPAND);
    assert!(!overlay::is_typing(), "also when it was open before");
    click(view::FOCUS);

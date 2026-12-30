@@ -7,6 +7,7 @@
 //!   there, Windows only knows its own.
 //! - `soloist` (next to this module) plays without the Spotify app. If the music
 //!   comes from there nobody else has to be asked.
+//! - `moving` is while the music goes from one device to another.
 //! - `presence` is the song in your Discord status. It says when to ask Spotify
 //!   again, and steps in if Discord doesn't give us access to the account.
 
@@ -14,8 +15,10 @@ mod connect;
 mod covers;
 mod creators;
 mod login;
+mod moving;
 mod playback;
 mod presence;
+#[cfg(test)] mod tests;
 #[cfg_attr(not(target_os = "windows"), path = "stub.rs")]
 mod windows;
 
@@ -38,6 +41,7 @@ use covers::Covers;
 use creators::Creators;
 pub(super) use covers::download;
 pub(super) use login::Login;
+pub(super) use moving::music_moves;
 pub(super) use playback::{
    artists,
    cover_url,
@@ -54,6 +58,7 @@ pub(super) use windows::{
 use windows::Windows;
 
 use super::{
+   library,
    soloist,
    state::Song,
    worker::{
@@ -103,6 +108,8 @@ pub(super) struct Source {
    status:       u64,
    /// Clicks go to where the song came from.
    shown:        Shown,
+   /// What was shown before the music moved to another device.
+   last:         Option<Song>,
 }
 
 impl Source {
@@ -117,11 +124,22 @@ impl Source {
          agent:        connect::agent(),
          status:       0,
          shown:        Shown::ThisPc,
+         last:         None,
       }
    }
 
    /// What's playing right now.
    pub(super) fn poll(&mut self, wanted: Wanted) -> Option<Song> {
+      let song = self.look(wanted);
+      let is_there = song.as_ref().is_some_and(|song| !song.is_idle);
+      if !is_there && self.last.is_some() && moving::is_moving(now_ms()) {
+         return self.last.clone();
+      }
+      self.last.clone_from(&song);
+      song
+   }
+
+   fn look(&mut self, wanted: Wanted) -> Option<Song> {
       let mut playing = match self.poll_discord() {
          Some(mut song) => {
             song.volume = song.volume.filter(|_| wanted.volume);
@@ -130,7 +148,9 @@ impl Source {
          None => self.poll_elsewhere(wanted),
       };
       if let Some(song) = &mut playing {
-         song.can_move = self.shown == Shown::OtherDevice && soloist::is_ready();
+         song.is_elsewhere = self.shown == Shown::OtherDevice;
+         // Nobody would see what plays there otherwise.
+         song.can_move = wanted.other_devices;
          match self.shown {
             Shown::ThisPc => song.device = Some("Spotify on this PC".to_owned()),
             Shown::Discord => song.device = Some("Discord on this PC".to_owned()),
@@ -150,7 +170,8 @@ impl Source {
          .cover_url
          .and_then(|url| self.covers.get(&self.agent, url, now_ms()));
       if let Some(link) = song.link.as_ref().filter(|_| song.artist.is_empty()) {
-         song.artist = self.creators.get(&self.agent, link, now_ms()).unwrap_or_default();
+         let known = || presence::artist_of(&song).or_else(|| library::artist_of(&song));
+         song.artist = self.creators.get(&self.agent, link, known, now_ms()).unwrap_or_default();
       }
       self.shown = Shown::Discord;
       Some(song)
@@ -282,43 +303,5 @@ fn choose(local: Option<Song>, remote: Option<RemoteSong>) -> (Shown, Option<Son
    match remote.filter(is_remote_better) {
       Some(remote) => (Shown::OtherDevice, Some(remote.song)),
       None => (Shown::ThisPc, local),
-   }
-}
-
-#[cfg(test)]
-mod tests {
-   use super::*;
-
-   fn local(is_playing: bool) -> Song {
-      Song {
-         title: "here".to_owned(),
-         is_playing,
-         ..Song::default()
-      }
-   }
-
-   fn remote(is_playing: bool, is_this_pc: bool) -> RemoteSong {
-      let song = Song {
-         title: "there".to_owned(),
-         is_playing,
-         ..Song::default()
-      };
-      RemoteSong { song, is_this_pc }
-   }
-
-   #[test]
-   fn other_devices_only_win_while_nothing_plays_here() {
-      let title = |local, remote| choose(local, remote).1.map(|song| song.title);
-      assert_eq!(title(None, None), None);
-      assert_eq!(title(None, Some(remote(false, false))).as_deref(), Some("there"));
-      assert_eq!(title(Some(local(false)), None).as_deref(), Some("here"));
-      assert_eq!(title(Some(local(false)), Some(remote(true, false))).as_deref(), Some("there"));
-      assert_eq!(title(Some(local(false)), Some(remote(false, false))).as_deref(), Some("here"));
-      // Just paused here, but the web API doesn't know that yet.
-      assert_eq!(title(Some(local(false)), Some(remote(true, true))).as_deref(), Some("here"));
-      // Just closed here.
-      assert_eq!(title(None, Some(remote(false, true))), None);
-      // The media keys can be turned off in Spotify, then Windows knows nothing.
-      assert_eq!(title(None, Some(remote(true, true))).as_deref(), Some("there"));
    }
 }

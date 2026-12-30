@@ -13,6 +13,7 @@ Phencord already has SpotifyControls, but that's only three buttons in the setti
 - Cover, title, artist, album and progress bar
 - Lyrics that run along with the song, the current word is green
 - Click the bar to jump to that part of the song
+- Three [effects for the bar](#effects-for-the-bar), two of them move with the music
 - Volume of Spotify itself, the one in Windows stays as it is. Click the speaker to mute, put the mouse on it for the slider
 - Shuffle, previous, play/pause, next and repeat (green when on)
 - Fold it with the arrow, it stays folded after a restart
@@ -21,7 +22,7 @@ Phencord already has SpotifyControls, but that's only three buttons in the setti
 - See what your [friends](#friends) listen to, and listen along
 - English and German
 - Follows your Discord theme colors
-- Also works when Spotify runs on your phone or any other device
+- Also works when Spotify runs on your phone or any other device, and [moves the music](#move-the-music-to-another-device) between them
 - Can play the music itself, so the Spotify app doesn't have to be open ([optional](#play-without-the-spotify-app))
 - No extra login for everything else
 
@@ -53,9 +54,18 @@ Discord can be a Spotify device of its own. The music then comes from [Soloist](
 3. If the player says that the key looks wrong, check if it's complete. Otherwise wait until the player says `Pick "Discord" as device in Spotify`. If Windows asks whether Soloist may use the network, allow it
 4. Open Spotify on your phone or PC, both in the same network, and pick **Discord** in the list of devices. You only do this once
 
-After that you can close Spotify. Press play in Discord to go on with what you heard last, or pick a song on your phone or on [open.spotify.com](https://open.spotify.com) and choose **Discord** as the device. If something plays on your phone, the player still shows it, and the computer button on the left moves it to this PC.
+After that you can close Spotify. Press play in Discord to go on with what you heard last, or pick a song on your phone or on [open.spotify.com](https://open.spotify.com) and choose **Discord** as the device. If something plays on your phone, the player still shows it, and you can [move it to Discord](#move-the-music-to-another-device).
 
 The key belongs to your account, so don't share it. It's saved in Phencord's `config.json` and in `%LOCALAPPDATA%\Phencord\plugin-data\spotify-player`, together with Soloist and its login. Soloist is downloaded directly from Spotify, about once a month because old versions stop working. It ends together with Discord.
+
+## Move the music to another device
+
+The button with the screen and the phone, left of shuffle, shows where the music plays and all of your other devices. Click one and the music goes on there, for example from Discord to your phone and back. The button is green while it plays on another device than this PC.
+
+- A phone is only in the list while Spotify is open on it. Open it there and it shows up after a few seconds
+- Songs that you click in the big player play on that device too, until you move the music back to Discord
+- **Discord** is only there with [Play without the Spotify app](#play-without-the-spotify-app)
+- Spotify only allows this with Premium. The button is gone if you turn off **Other devices** in the settings
 
 ## Playlists and search
 
@@ -63,11 +73,11 @@ The button with the two arrows next to the fold arrow opens the big player.
 
 ![The big player with the playlists, the songs of one and the song that plays](docs/playlists.png)
 
-With **Play without the Spotify app** the music comes from Discord, otherwise from the device you used last. Playing needs Spotify Premium.
+With **Play without the Spotify app** the music comes from Discord, unless you [moved it](#move-the-music-to-another-device), otherwise from the device you used last. Playing needs Spotify Premium.
 
 - **Left:** your playlists, albums and artists. A click opens one, a double click plays all of it. Put the mouse on one and its cover becomes a button for play and pause
 - **Middle:** the [home page](#home-page), the songs of what you opened, or what the search found. A click on a song plays it, another one pauses it
-- **Top:** the house goes back to the home page, your picture opens your [profile](#profile-sound-and-language). A click into the empty search field shows your last searches
+- **Top:** the house goes back to the home page, your picture opens your [profile](#profile-look-sound-and-language). A click into the empty search field shows your last searches
 - **Right:** the song that plays with a large cover, its lyrics, the queue with what you heard before, your friends, or where the music comes from and how good it is. The buttons at the bottom right switch between them. A click on a line of the lyrics jumps there
 - The three dots or a right click on a song open its menu: add it to a playlist or the queue, go to the artist or album, copy the link
 - Put the mouse on the bar of the song to see the time you would jump to
@@ -104,9 +114,22 @@ Spotify keeps its own home page to itself, so the player makes one out of what i
 
 Parts that are empty aren't shown. It's loaded again every ten minutes.
 
-### Profile, sound and language
+### Profile, look, sound and language
 
 Click your picture at the top right. You can change the language there, normally it's the one of Windows. Words like Artist and Playlist stay English.
+
+#### Effects for the bar
+
+**Bar of the song** in your profile changes it in both players:
+
+- **Normal** is a straight line
+- **Wave** is a line that moves in waves, like in Android. It gets flat when you pause
+- **Pulse** is a line with soft hills that rise with the music. The bass is in the middle, and it gets higher to both sides
+- **Spectrum** shows colorful bars, low sounds on the left and high ones on the right
+
+For Pulse and Spectrum the player listens to what Spotify plays on this PC. Windows gives it the sound of Spotify alone, so games and calls are not part of it. It's only used for the bar and never saved or sent anywhere. If the music plays on your phone, or if Windows doesn't let the player listen, the bar moves by itself and doesn't fit the music exactly.
+
+The effects need a bit more power than the normal bar, because Discord has to draw it about 30 times per second. They stop when you pause, fold the small player or minimize Discord. If animations are turned off in Windows they don't move at all.
 
 If [Discord plays the music itself](#play-without-the-spotify-app), there are two settings for the sound. The music stops for a moment when you change them:
 
@@ -211,6 +234,7 @@ Then run `install.cmd` in `dist/`.
 | `plugin/lyrics/` | finds the lyrics and knows which line comes when |
 | `plugin/worker.rs` | background thread, asks for the song about once a second |
 | `plugin/ticker.rs` | redraws the lyrics for every word |
+| `plugin/effects/` | moves the bar of the song, and listens to the music for that |
 | `plugin/files.rs` | where Soloist and the logins are saved |
 | `plugin/state.rs` | current song, keeps the time running in between |
 | `plugin/view/` | layout: cover and title, lyrics, progress bar, buttons, volume |

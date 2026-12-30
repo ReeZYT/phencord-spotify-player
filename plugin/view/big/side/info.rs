@@ -11,7 +11,10 @@ use super::super::{
       super::{
          language::say,
          scroll,
-         state::Repeat,
+         state::{
+            Repeat,
+            Song,
+         },
       },
       style::{
          FULL,
@@ -68,6 +71,15 @@ pub(super) fn info(scene: &Scene<'_>) -> Ui {
    scroller(scene, scroll::SIDE, width, "phencord-player-info", &rows)
 }
 
+/// How good the sound of the song is, for example `Lossless, 24 bit`.
+pub(in super::super) fn quality(song: Option<&Song>) -> String {
+   let Some(quality) = song.and_then(|song| song.quality.as_deref()) else {
+      return say("Only known while Discord plays").to_owned();
+   };
+   let (tier, bits) = quality.split_at(quality.find(',').unwrap_or(quality.len()));
+   format!("{}{bits}", say(tier))
+}
+
 fn facts(scene: &Scene<'_>) -> Vec<(&'static str, String)> {
    let Some(song) = scene.now.map(|now| now.song()).filter(|song| !song.is_idle) else {
       return vec![("Plays on", "Nothing is playing".to_owned())];
@@ -75,8 +87,7 @@ fn facts(scene: &Scene<'_>) -> Vec<(&'static str, String)> {
    let mut facts = Vec::new();
    let device = song.device.clone().unwrap_or_else(|| "Another device".to_owned());
    facts.push(("Plays on", device));
-   let quality = song.quality.clone();
-   facts.push(("Quality", quality.unwrap_or_else(|| "Only known while Discord plays".to_owned())));
+   facts.push(("Quality", quality(Some(song))));
    if let Some(volume) = song.volume {
       facts.push(("Volume", format!("{volume}%")));
    }
@@ -108,4 +119,33 @@ fn both(name: &str, color: UiColor, value: Ui) -> Ui {
       ..ElementStyle::default()
    };
    boxed(panel(look, vec![words(say(name), Font::SMALL, 280.0, color), value]))
+}
+
+#[cfg(test)]
+mod tests {
+   use super::*;
+   use super::super::super::super::super::{
+      language::{
+         Language,
+         set,
+      },
+      tests::lock,
+   };
+
+   #[test]
+   fn says_how_good_the_sound_is() {
+      let _lock = lock();
+      set(Language::German);
+      let said = ["Low", "Normal", "High", "Very high", "Lossless", "Lossless, 24 bit", "Something new"].map(|text| {
+         let song = Song {
+            quality: Some(text.to_owned()),
+            ..Song::default()
+         };
+         quality(Some(&song))
+      });
+      set(Language::English);
+      let german = ["Niedrig", "Normal", "Hoch", "Sehr hoch", "Verlustfrei", "Verlustfrei, 24 bit", "Something new"];
+      assert_eq!(said, german);
+      assert_eq!(quality(None), "Only known while Discord plays");
+   }
 }

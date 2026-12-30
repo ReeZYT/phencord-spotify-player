@@ -9,7 +9,6 @@ use serde_json::{
 
 use super::{
    super::{
-      soloist::DEVICE_NAME,
       source::{
          Login,
          agent,
@@ -239,12 +238,6 @@ impl Web {
       self
          .request("POST", "/me/player/queue", &[("uri", &song.uri)], None)
          .map(|_| ())
-   }
-
-   /// Id of our own player, see `soloist`.
-   pub(super) fn own_device(&mut self) -> Result<Option<String>, Problem> {
-      let answer = self.get("/me/player/devices", &[])?;
-      Ok(answers::device(&answer, DEVICE_NAME))
    }
 
    /// `None` if nothing is active.

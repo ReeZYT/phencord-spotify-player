@@ -100,7 +100,7 @@ pub(super) fn at_corner(corner: Option<Corner>, close: u32, child: Ui) -> [Ui; 2
       press: Some(UiAction::new(close, 0)),
       ..panel(over_everything(), Vec::new())
    };
-   // Its lower right corner is where the one of `child` is, so that can have any
+   // Its lower corner is where the one of `child` is, so that can have any
    // size.
    let place = match corner {
       Some(corner) => {
@@ -108,11 +108,11 @@ pub(super) fn at_corner(corner: Option<Corner>, close: u32, child: Ui) -> [Ui; 2
             position: Some(PositionVal::Absolute),
             inset: EdgeLengths {
                top:    ZERO,
-               left:   ZERO,
+               left:   corner.left.map_or(ZERO, |left| Some(LengthVal::DevicePx(left))),
                right:  None,
                bottom: None,
             },
-            width: Some(LengthVal::DevicePx(corner.right)),
+            width: corner.left.is_none().then_some(LengthVal::DevicePx(corner.right)),
             height: Some(LengthVal::DevicePx(corner.bottom)),
             align_items: Some(AlignVal::End),
             justify_content: Some(JustifyVal::End),

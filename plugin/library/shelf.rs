@@ -16,6 +16,7 @@ use super::{
       language::say,
       state::Song,
    },
+   devices::Devices,
    home::{
       self,
       Home,
@@ -85,6 +86,8 @@ pub(in super::super) struct Picker {
 /// Where the lower right corner of the picker is, in pixels of the window.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in super::super) struct Corner {
+   /// Then it's the lower left corner instead, and `right` doesn't matter.
+   pub(in super::super) left:   Option<f32>,
    pub(in super::super) right:  f32,
    pub(in super::super) bottom: f32,
 }
@@ -137,6 +140,10 @@ pub(in super::super) struct Shelf {
    pub(in super::super) picker: Option<Picker>,
    /// The menu of a song.
    pub(in super::super) menu: Option<Menu>,
+   /// The window with your devices.
+   pub(in super::super) devices: Option<Devices>,
+   /// Somebody has moved the music to another device than Discord.
+   pub(in super::super) is_moved: bool,
 }
 
 impl Shelf {
@@ -166,6 +173,8 @@ impl Shelf {
          contents: HashMap::new(),
          picker: None,
          menu: None,
+         devices: None,
+         is_moved: false,
       }
    }
 
@@ -253,6 +262,16 @@ impl Shelf {
       let alike = tracks.filter_map(|(index, track)| Some((index, track.likeness(song)?)));
       // The last of the best ones wins here, and it should be the first.
       alike.rev().max_by_key(|&(_, likeness)| likeness).map(|(index, _)| index)
+   }
+
+   /// Who the song is by, for when Spotify only says what it's called.
+   pub(super) fn artist_of(&self, song: &Song) -> Option<String> {
+      let queued = self.queue.ready().into_iter().flat_map(Queue::tracks);
+      let items = self.home.parts().flat_map(|(.., items)| items).chain(&self.history);
+      let songs = items.filter_map(|item| if let Item::Song(track) = item { Some(track) } else { None });
+      let tracks = self.tracks().iter().chain(queued).chain(songs);
+      let mut known = tracks.filter(|track| !track.artist.is_empty());
+      known.find(|track| track.likeness(song).is_some()).map(|track| track.artist.clone())
    }
 
    pub(in super::super) fn cover(&self, url: Option<&String>) -> Option<&String> {

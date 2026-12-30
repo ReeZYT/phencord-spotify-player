@@ -1,6 +1,7 @@
 //! Shared helpers, the tests are in the files next to this one.
 
 mod big;
+mod effects;
 mod pages;
 mod plugin;
 mod side;
@@ -60,6 +61,7 @@ fn song() -> Song {
       can_control: true,
       is_idle:     false,
       can_move:    false,
+      is_elsewhere: false,
       link:        None,
       context:     None,
       device:      None,

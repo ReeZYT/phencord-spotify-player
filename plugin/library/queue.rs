@@ -1,9 +1,13 @@
 //! What plays next and what has played, for the side of the big player.
 
 use super::{
-   super::soloist,
+   super::{
+      soloist,
+      state::Song,
+   },
    Load,
    Track,
+   shared,
    web::{
       Problem,
       Web,
@@ -13,6 +17,9 @@ use super::{
       either,
    },
 };
+
+/// Spotify tells us about this many songs in one answer.
+const AT_ONCE: usize = 50;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in super::super) enum Origin {
@@ -62,7 +69,11 @@ pub(super) fn load(generation: u64, web: &mut Web, own: &mut Web, moment: &Momen
          // Better than nothing.
          let previous = || live.previous.iter().rev().filter_map(track).collect();
          recent = recent.or_else(|_| Ok(previous()));
-         Ok(live.upcoming.iter().filter_map(|next| Some((origin(&next.source), track(next)?))).collect())
+         let next = live.upcoming.iter().filter_map(|next| Some((origin(&next.source), track(next)?)));
+         let mut next: Vec<_> = next.collect();
+         let played = recent.iter_mut().flatten();
+         add_artists(web, own, next.iter_mut().map(|(_, track)| track).chain(played));
+         Ok(next)
       },
       None => {
          either(web, own, Web::upcoming)
@@ -85,6 +96,33 @@ pub(super) fn load(generation: u64, web: &mut Web, own: &mut Web, moment: &Momen
    });
 }
 
+/// Our own player often only says what a song is called.
+fn add_artists<'a>(web: &mut Web, own: &mut Web, tracks: impl Iterator<Item = &'a mut Track>) {
+   let mut nameless: Vec<_> = tracks.filter(|track| track.artist.is_empty()).collect();
+   if let Some(shelf) = &shared().shelf {
+      for track in &mut nameless {
+         let song = Song {
+            title: track.title.clone(),
+            album: track.album.clone(),
+            link: Some(track.uri.clone()),
+            ..Song::default()
+         };
+         track.artist = shelf.artist_of(&song).unwrap_or_default();
+      }
+   }
+   nameless.retain(|track| track.artist.is_empty());
+   nameless.truncate(AT_ONCE);
+   if nameless.is_empty() {
+      return;
+   }
+   let ids: Vec<&str> = nameless.iter().filter_map(|track| track.uri.rsplit(':').next()).collect();
+   let ids = ids.join(",");
+   match either(web, own, |web| web.artists(&ids)) {
+      Ok(artists) => nameless.into_iter().zip(artists).for_each(|(track, artist)| track.artist = artist),
+      Err(problem) => log::info!("spotify player: could not ask who the next songs are by: {problem:?}"),
+   }
+}
+
 fn track(queued: &soloist::Queued) -> Option<Track> {
    Some(Track {
       cover_url: queued.cover_url.clone(),
@@ -105,8 +143,68 @@ impl Web {
       Ok(super::answers::upcoming(&self.get("/me/player/queue", &[])?))
    }
 
+   /// In the order of the ids, empty for songs that don't exist.
+   fn artists(&mut self, ids: &str) -> Result<Vec<String>, Problem> {
+      Ok(super::answers::artists_of_tracks(&self.get("/tracks", &[("ids", ids)])?))
+   }
+
    fn recent(&mut self) -> Result<Vec<Track>, Problem> {
       let answer = self.get("/me/player/recently-played", &[("limit", "20")])?;
       Ok(super::answers::recent(&answer))
+   }
+}
+
+#[cfg(test)]
+mod tests {
+   use serde_json::{
+      Value,
+      json,
+   };
+
+   use super::{
+      super::{
+         super::tests::lock,
+         Load,
+         Shelf,
+         show_for_tests,
+         stop,
+         tests::server,
+      },
+      *,
+   };
+
+   fn respond(request: &str) -> (u16, Value) {
+      match request {
+         "GET /tracks?ids=new%2Cgone" => {
+            let new = json!({ "name": "new", "artists": [{ "name": "Dido" }, { "name": "Sido" }] });
+            (200, json!({ "tracks": [new, null] }))
+         },
+         _ => (404, Value::Null),
+      }
+   }
+
+   #[test]
+   fn finds_out_who_the_next_songs_are_by() {
+      let _lock = lock();
+      let by = |title: &str, artist: &str| {
+         Track {
+            artist: artist.to_owned(),
+            ..Track::for_tests(title)
+         }
+      };
+      show_for_tests(Shelf {
+         queue: Load::Ready(Queue {
+            recent: vec![by("known", ""), by("known", "Pashanim")],
+            ..Queue::default()
+         }),
+         ..Shelf::empty()
+      });
+      let (mut web, requests) = server(respond);
+      let (mut own, _) = server(respond);
+      let mut tracks = [by("known", ""), by("new", ""), by("there", "Luciano"), by("gone", "")];
+      add_artists(&mut web, &mut own, tracks.iter_mut());
+      assert_eq!(tracks.map(|track| track.artist), ["Pashanim", "Dido, Sido", "Luciano", ""]);
+      assert_eq!(requests.try_iter().count(), 1, "one request for all of them");
+      stop();
    }
 }
