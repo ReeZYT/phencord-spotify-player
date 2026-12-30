@@ -7,6 +7,7 @@ use std::{
 };
 
 use super::{
+   super::language::say_with,
    Kind,
    List,
    Load,
@@ -82,8 +83,8 @@ pub(super) fn save(generation: u64, own: &mut Web, track: &Track, lists: &[List]
       };
       match result {
          Ok(version) => {
-            let name = &list.name;
-            done.push(if saved_as.is_some() { format!("Removed from {name}") } else { format!("Added to {name}") });
+            let text = if saved_as.is_some() { "Removed from {}" } else { "Added to {}" };
+            done.push(say_with(text, list.title()));
             change(generation, |shelf| {
                shelf.song_changed(list, track, saved_as.as_deref(), version);
             });
@@ -109,7 +110,7 @@ pub(super) fn remove(generation: u64, own: &mut Web, track: &Track, list: &List)
       let text = match result {
          Ok(version) => {
             shelf.song_changed(list, track, Some(&track.saved_as), version);
-            format!("Removed from {}", list.name)
+            say_with("Removed from {}", list.title())
          },
          Err(problem) => explain(&problem),
       };

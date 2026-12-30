@@ -15,6 +15,10 @@ use phencord_themes::{
 use super::{
    super::{
       super::{
+         language::{
+            say,
+            say_with,
+         },
          library::{
             Corner,
             List,
@@ -190,7 +194,7 @@ fn small_heading(text: &str) -> Ui {
       flex_shrink: Some(0.0),
       ..ElementStyle::default()
    };
-   boxed(panel(look, vec![line(text.to_owned(), 13.0, 17.0, 700.0, UiColor::Muted)]))
+   boxed(panel(look, vec![line(say(text).to_owned(), 13.0, 17.0, 700.0, UiColor::Muted)]))
 }
 
 /// The same space on both sides as the playlists have.
@@ -206,8 +210,8 @@ fn around(height: f32, child: Ui) -> Ui {
 
 fn new_list(picker: &Picker) -> Ui {
    let text = match picker.query.trim() {
-      "" => "New playlist".to_owned(),
-      name => format!("New playlist \"{name}\""),
+      "" => say("New playlist").to_owned(),
+      name => say_with("New playlist \"{}\"", name),
    };
    row(UiAction::new(CREATE, 0), None, vec![
       icon(Glyph::Plus, 16.0, UiColor::Strong),
@@ -219,7 +223,7 @@ fn choice(scene: &Scene<'_>, picker: &Picker, list: &List, index: u64, is_hovere
    let shelf = scene.shelf;
    let is_checked = shelf.is_checked(picker, list);
    let about = match is_checked {
-      None => "Loading".to_owned(),
+      None => say("Loading").to_owned(),
       Some(_) => list.count.map(head::songs).unwrap_or_default(),
    };
    let mark = is_checked.map(|is_checked| {
@@ -232,7 +236,7 @@ fn choice(scene: &Scene<'_>, picker: &Picker, list: &List, index: u64, is_hovere
    let mut parts = vec![
       list_cover(shelf, list, COVER),
       column(vec![
-         words(&list.name, Font::TITLE, NAME, UiColor::Strong),
+         words(list.title(), Font::TITLE, NAME, UiColor::Strong),
          words(&about, Font::TINY, NAME, UiColor::Muted),
       ]),
    ];
@@ -253,7 +257,7 @@ fn footer(has_changes: bool) -> Ui {
       boxed(Panel {
          press: Some(UiAction::new(key, 0)),
          ground: ground.map(|ground| (ground, 1.0)),
-         ..panel(look, vec![line(text.to_owned(), 14.0, 18.0, 700.0, color)])
+         ..panel(look, vec![line(say(text).to_owned(), 14.0, 18.0, 700.0, color)])
       })
    };
    let mut buttons = vec![button("Cancel", CANCEL, None)];

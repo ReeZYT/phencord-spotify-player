@@ -131,7 +131,7 @@ fn shows_search_results_instead_while_there_is_text() {
    };
    assert!(!click_keys(&draw(&shelf, &Typing::default(), None)).contains(&view::CLEAR));
    let ui = draw(&shelf, &typing, None);
-   assert!(texts(&ui).contains(&"mix|") && texts(&ui).contains(&"Mix"));
+   assert!(texts(&ui).contains(&"mix") && texts(&ui).contains(&"Mix"));
    let keys = click_keys(&ui);
    assert!(keys.contains(&view::CLEAR) && keys.contains(&view::PLAY_FOUND));
    assert!(keys.contains(&view::OPEN_FOUND) && !keys.contains(&view::PLAY_ALL));
@@ -189,7 +189,7 @@ fn opens_and_closes() {
    assert!(!overlay::is_typing(), "the search waits for a click, so Space and M work right away");
    assert!(texts(&ui).iter().any(|text| text.starts_with("Search")));
    click(view::FOCUS);
-   assert!(texts(&overlay::window().unwrap()).iter().any(|text| text.starts_with("|Search")));
+   assert!(overlay::is_typing());
 
    click(view::CLOSE);
    assert!(!overlay::is_big());
@@ -203,6 +203,7 @@ fn opens_and_closes() {
    const ESCAPE: usize = 0x1B;
    assert!(!on_key(ESCAPE, false, false), "the text field takes it first");
    assert!(on_key(TAB, false, false) && !overlay::is_typing());
+   assert!(on_key(ESCAPE, false, false) && overlay::is_big(), "first the recent searches");
    assert!(on_key(ESCAPE, false, false) && !overlay::is_big());
    assert!(!on_key(TAB, false, false), "it's closed");
    library::stop();
@@ -307,7 +308,7 @@ fn asks_which_playlists_a_song_should_be_in() {
    click(view::ADD, 0);
    let ui = overlay::window().unwrap();
    let texts = texts(&ui);
-   for text in ["Add to playlist", "|Find a playlist", "New playlist", "Your playlists"] {
+   for text in ["Add to playlist", "Find a playlist", "New playlist", "Your playlists"] {
       assert!(texts.contains(&text), "{text} is missing: {texts:?}");
    }
    assert!(!keys().contains(&view::SAVE), "nothing to save yet");

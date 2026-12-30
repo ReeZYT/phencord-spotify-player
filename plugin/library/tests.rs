@@ -210,6 +210,7 @@ fn explains_why_something_does_not_work() {
       tracks:  vec!["spotify:track:1".to_owned()],
       length:  0,
       start:   None,
+      since:   None,
    };
    assert_eq!(web.playlists(), Err(Problem::NotAllowed));
    assert_eq!(web.play(&song, None), Err(Problem::PremiumRequired));
@@ -254,8 +255,10 @@ fn browses_searches_and_plays() {
    let generation = shared().generation;
    let thread = std::thread::spawn(move || worker::run(generation, web, nobody()));
 
-   // The first list opens by itself.
-   let shelf = until(|shelf| !shelf.tracks().is_empty());
+   let shelf = until(|shelf| shelf.lists.ready().is_some());
+   assert_eq!(shelf.page(), Page::Home);
+   open_own(0);
+   until(|shelf| !shelf.tracks().is_empty());
    let names: Vec<_> = shelf.lists.ready().unwrap().iter().map(|list| &list.name).collect();
    assert_eq!(names, ["Liked Songs", "party"]);
    play(Some(1));
@@ -312,10 +315,12 @@ fn shows_public_playlists_if_the_others_are_not_allowed() {
    set_open(true);
    let generation = shared().generation;
    let thread = std::thread::spawn(move || worker::run(generation, web, nobody()));
+   let shelf = until(|shelf| shelf.lists.ready().is_some());
+   assert!(shelf.notice.is_some());
+   open_own(0);
    let failed = |shelf: &Shelf| matches!(shelf.opened, Some((_, Load::Failed(_))));
    let shelf = until(failed);
    assert_eq!(shelf.lists.ready().unwrap().len(), 1);
-   assert!(shelf.notice.is_some());
    stop();
    thread.join().unwrap();
 }

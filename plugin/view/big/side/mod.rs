@@ -1,6 +1,7 @@
-//! The right side: the song that plays, its lyrics, the queue, or more about the
-//! sound.
+//! The right side: the song that plays, its lyrics, the queue, your friends, or
+//! more about the sound.
 
+mod friends;
 mod info;
 mod lyrics;
 mod playing;
@@ -15,6 +16,7 @@ use phencord_themes::{
 use super::{
    super::{
       super::{
+         language::say,
          library::Side,
          parts::Glyph,
       },
@@ -52,6 +54,7 @@ const fn name(side: Side) -> &'static str {
       Side::Playing => "Now playing",
       Side::Lyrics => "Lyrics",
       Side::Queue => "Queue",
+      Side::Friends => "Friends",
       Side::Info => "Sound and device",
    }
 }
@@ -67,6 +70,7 @@ pub(super) fn switches(scene: &Scene<'_>) -> Vec<Ui> {
             Side::Playing => Glyph::Playing,
             Side::Lyrics => Glyph::Lyrics,
             Side::Queue => Glyph::Queue,
+            Side::Friends => Glyph::Friends,
             Side::Info => Glyph::Info,
          };
          button(SIDE + index, 0, glyph, name(side), scene.shelf.side == Some(side), BUTTON)
@@ -81,6 +85,7 @@ pub(super) fn side(scene: &Scene<'_>) -> Option<Ui> {
    let now = scene.now.filter(|now| !now.song().is_idle);
    let content = match (side, now) {
       (Side::Queue, _) => queue::queue(scene),
+      (Side::Friends, _) => friends::friends(scene),
       (Side::Info, _) => info::info(scene),
       (_, None) => empty(Glyph::Playing, "Nothing is playing", "Pick a song to start", width),
       (Side::Playing, Some(now)) => playing::playing(scene, now),
@@ -111,7 +116,7 @@ fn head(side: Side, width: f32) -> Ui {
       flex_shrink: Some(0.0),
       ..ElementStyle::default()
    };
-   let title = words(name(side), Font::HEADING, width - 80.0, crate::plugins::api::UiColor::Strong);
+   let title = words(say(name(side)), Font::HEADING, width - 80.0, crate::plugins::api::UiColor::Strong);
    let close = cross("Close", CLOSE_SIDE, 0, 28.0);
    boxed(panel(look, vec![title, rest(Some(close), JustifyVal::End)]))
 }

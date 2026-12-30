@@ -36,6 +36,8 @@ pub(super) const BAR_STEPS: u64 = 10_000;
 const HANDS_OFF: Duration = Duration::from_secs(4);
 /// The time next to the mouse changes in this many steps along the bar.
 const POINTS: f32 = 400.0;
+/// The same for the cards on the home page.
+const ACROSS: f32 = 40.0;
 
 /// All lengths are before Discord's zoom, only `size` and `mouse` are in pixels.
 struct Area {
@@ -173,8 +175,12 @@ pub(crate) fn on_mouse(index: usize, size: [f32; 2], mouse: Option<[f32; 2]>, wi
       return;
    };
    let look = |area: &Area| {
-      let point = area.point.filter(|_| index == BAR);
-      (area.size, area.hovered(), point.map(|point| (point * POINTS) as u32))
+      let steps = match index {
+         BAR => POINTS,
+         SONGS => ACROSS,
+         _ => 1.0,
+      };
+      (area.size, area.hovered(), area.point.map(|point| (point * steps) as u32))
    };
    let before = look(area);
    area.size = Some(size);
@@ -207,6 +213,11 @@ pub(super) fn zoom() -> f32 {
 /// How far the mouse is along the bar of the song, `None` if it's not there.
 pub(super) fn pointer() -> Option<f32> {
    areas()[BAR].point
+}
+
+/// The same for the songs in the middle.
+pub(super) fn across() -> Option<f32> {
+   areas()[SONGS].point
 }
 
 /// Other lists are shown now, so the mouse isn't on any of them until it moves.

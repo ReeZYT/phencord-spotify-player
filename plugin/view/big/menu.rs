@@ -8,6 +8,7 @@ use phencord_themes::{
 use super::{
    super::{
       super::{
+         language::say,
          library::{
             Choice,
             Menu,
@@ -88,8 +89,8 @@ fn row(scene: &Scene<'_>, menu: &Menu, choice: Choice, index: u64) -> Ui {
    let why_not = scene.shelf.why_not(menu, choice);
    let color = if why_not.is_some() { UiColor::Muted } else { UiColor::Strong };
    let icon_color = if choice == Choice::Like && is_liked { GREEN } else { UiColor::Muted };
-   let mut lines = vec![words(text, Font::BUTTON, TEXT, color)];
-   lines.extend(why_not.map(|why| words(why, Font { size: 11.0, height: 14.0, ..Font::TINY }, TEXT, UiColor::Muted)));
+   let mut lines = vec![words(say(text), Font::BUTTON, TEXT, color)];
+   lines.extend(why_not.map(|why| words(say(why), Font { size: 11.0, height: 14.0, ..Font::TINY }, TEXT, UiColor::Muted)));
    let mut row = plain_row(None, vec![icon(glyph, 16.0, icon_color), column(lines)]);
    row.look.height = px(ROW);
    row.press = why_not.is_none().then(|| UiAction::new(CHOOSE, index));

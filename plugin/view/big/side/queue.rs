@@ -5,6 +5,7 @@ use phencord_themes::ElementStyle;
 use super::super::{
    super::{
       super::{
+         language::say,
          library::{
             Load,
             Origin,
@@ -97,7 +98,7 @@ pub(super) fn queue(scene: &Scene<'_>) -> Ui {
    }
    if queue.upcoming.is_empty() {
       rows.push(title("Next up", width));
-      rows.push(Row::new(ROW, move |_| boxed(plain_row(None, vec![muted("Nothing", width)]))));
+      rows.push(Row::new(ROW, move |_| boxed(plain_row(None, vec![muted(say("Nothing"), width)]))));
    }
    rows.push(Row::new(NOTE, move |_| note(width)));
    if !queue.recent.is_empty() {

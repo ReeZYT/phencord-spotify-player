@@ -35,6 +35,26 @@ pub(super) fn recent(answer: &Value) -> Vec<Track> {
    tracks
 }
 
+/// Links of the lists that the songs were played from, each one only once.
+pub(super) fn contexts(answer: &Value) -> Vec<String> {
+   let mut links = Vec::new();
+   for link in items(answer).filter_map(|entry| text(&entry["context"]["uri"])) {
+      if !links.contains(&link) {
+         links.push(link);
+      }
+   }
+   links
+}
+
+pub(super) fn top_songs(page: &Value) -> Vec<Track> {
+   items(page).filter_map(track).collect()
+}
+
+/// Albums with the day they came out.
+pub(super) fn releases(page: &Value) -> Vec<(String, List)> {
+   items(page).filter_map(|entry| Some((text(&entry["release_date"])?, album(entry)?))).collect()
+}
+
 pub(super) fn upcoming(answer: &Value) -> Vec<Track> {
    answer["queue"].as_array().into_iter().flatten().filter_map(track).collect()
 }
@@ -81,7 +101,11 @@ pub(super) fn albums(page: &Value) -> Vec<List> {
 }
 
 pub(super) fn followed(answer: &Value) -> Vec<List> {
-   items(&answer["artists"]).filter_map(artist).collect()
+   artists_of(&answer["artists"])
+}
+
+pub(super) fn artists_of(page: &Value) -> Vec<List> {
+   items(page).filter_map(artist).collect()
 }
 
 /// Songs of `list`. The ones of an album don't say which album that is.

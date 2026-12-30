@@ -15,7 +15,10 @@ use serde_json::{
 };
 
 use super::{
-   super::tests::lock,
+   super::{
+      state::Song,
+      tests::lock,
+   },
    tests::{
       nobody,
       respond,
@@ -32,6 +35,7 @@ fn starts_with_a_random_song() {
       tracks:  Vec::new(),
       length:  40,
       start:   None,
+      since:   None,
    };
    let starts: HashSet<_> = (0..200)
       .map(|_| {
@@ -49,6 +53,7 @@ fn starts_with_a_random_song() {
       tracks:  songs.clone(),
       length:  60,
       start:   None,
+      since:   None,
    };
    liked.shuffle();
    assert_ne!(liked.tracks, songs);
@@ -59,6 +64,36 @@ fn starts_with_a_random_song() {
    let mut one = Play { length: 0, ..party };
    one.shuffle();
    assert_eq!(one.start, None);
+}
+
+#[test]
+fn plays_the_liked_songs_without_opening_them() {
+   let _lock = lock();
+   stop();
+   let (web, requests) = server(respond);
+   set_open(true);
+   let generation = shared().generation;
+   let thread = std::thread::spawn(move || worker::run(generation, web, nobody()));
+   let shelf = until(|shelf| shelf.lists.ready().is_some());
+   let liked = shelf.lists.ready().unwrap()[0].clone();
+   play_own(0);
+   let body = loop {
+      let request = requests.recv_timeout(Duration::from_secs(10)).unwrap();
+      if let Some(body) = request.strip_prefix("PUT /me/player/play ") {
+         break body.to_owned();
+      }
+   };
+   assert_eq!(body, r#"{"uris":["spotify:track:liked","spotify:track:too"]}"#);
+   let song = Song {
+      link: Some("spotify:track:liked".to_owned()),
+      ..Song::default()
+   };
+   let shelf = current().unwrap();
+   assert!(shelf.opened.is_none() && shelf.is_source(&liked, &song));
+   play_link("spotify:track:liked".to_owned());
+   assert!(!current().unwrap().is_source(&liked, &song), "only this song was wanted");
+   stop();
+   thread.join().unwrap();
 }
 
 #[test]
@@ -77,7 +112,7 @@ fn asks_whether_shuffle_is_on() {
    set_open(true);
    let generation = shared().generation;
    let thread = std::thread::spawn(move || worker::run(generation, web, nobody()));
-   until(|shelf| !shelf.tracks().is_empty());
+   until(|shelf| shelf.lists.ready().is_some());
    shared().shelf.as_mut().unwrap().lists = {
       let party = List { count: Some(2), ..List::new(Kind::Playlist, "party", "party") };
       Load::Ready(vec![party])

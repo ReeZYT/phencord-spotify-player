@@ -52,6 +52,10 @@ const fn mask_of(glyph: Glyph) -> &'static [u8] {
       Glyph::Minus => include_bytes!("glyphs/minus.png"),
       Glyph::Person => include_bytes!("glyphs/person.png"),
       Glyph::Disc => include_bytes!("glyphs/disc.png"),
+      Glyph::Home => include_bytes!("glyphs/home.png"),
+      Glyph::Friends => include_bytes!("glyphs/friends.png"),
+      Glyph::Headphones => include_bytes!("glyphs/headphones.png"),
+      Glyph::Cross => include_bytes!("glyphs/cross.png"),
       Glyph::Link => include_bytes!("glyphs/link.png"),
    }
 }
@@ -86,6 +90,10 @@ pub(crate) const fn id(glyph: Glyph) -> &'static str {
       Glyph::Minus => "phencord-glyph-minus",
       Glyph::Person => "phencord-glyph-person",
       Glyph::Disc => "phencord-glyph-disc",
+      Glyph::Home => "phencord-glyph-home",
+      Glyph::Friends => "phencord-glyph-friends",
+      Glyph::Headphones => "phencord-glyph-headphones",
+      Glyph::Cross => "phencord-glyph-cross",
       Glyph::Link => "phencord-glyph-link",
    }
 }
@@ -161,6 +169,10 @@ mod tests {
          Glyph::Minus,
          Glyph::Person,
          Glyph::Disc,
+         Glyph::Home,
+         Glyph::Friends,
+         Glyph::Headphones,
+         Glyph::Cross,
          Glyph::Link,
       ] {
          let picture = decode_picture_bytes(&paint(glyph, 0x1ED7_60FF).unwrap()).unwrap();

@@ -33,6 +33,8 @@ use super::glow;
 const SIDE: u32 = 96;
 /// For the large one, Spotify's covers have 640.
 const LARGE: u32 = 560;
+/// For the home page and the head of a list.
+const CARD: u32 = 256;
 /// Spotify gives Windows a 300x300 image with the cover in the middle, empty bars
 /// left and right of it and its logo below. [`cover_area`] cuts that off.
 const FRAMED_SIDE: u32 = 300;
@@ -65,13 +67,17 @@ pub(super) enum Frame {
    Spotify,
 }
 
-/// Saves the cover in `dir` and returns its path. The name is a hash of the
+/// Saves the cover in `dir`, also a larger [`card`], and returns its path. The name is a hash of the
 /// image, so every cover is only saved once.
 pub(super) fn save(dir: &Path, bytes: &[u8], frame: Frame) -> Result<String> {
    let path = path_for(dir, bytes)?;
-   if !Path::new(&path).is_file() {
+   let card = card(&path);
+   if ![&path, &card].iter().all(|path| Path::new(path).is_file()) {
       let picture = decode_picture_bytes(bytes)?;
-      write_small(&path, &picture, cover_area(&picture, frame))?;
+      let area = cover_area(&picture, frame);
+      let side = area[2].min(CARD);
+      write(Path::new(&card), &png_of(&shrink(&picture, area, side), [side, side])?)?;
+      write_small(&path, &picture, area)?;
    }
    Ok(path)
 }
@@ -91,6 +97,11 @@ pub(super) fn save_playing(dir: &Path, bytes: &[u8], frame: Frame) -> Result<Str
       write_small(&path, &picture, area)?;
    }
    Ok(path)
+}
+
+/// Path of the version for the home page.
+pub(super) fn card(path: &str) -> String {
+   path.replace(".png", "-card.png")
 }
 
 /// Path of the large version of the song's cover.
@@ -239,10 +250,10 @@ mod tests {
       assert_eq!(pixel(&small, 90, 40), [0, 0, 255, 255]);
       // Even if the small one was saved for a list before.
       assert_eq!(save_playing(&dir, &png, Frame::None).unwrap(), path);
-      let sides = [large(&path), glow(&path)].map(|path| {
+      let sides = [card(&path), large(&path), glow(&path)].map(|path| {
          decode_picture_bytes(&fs::read(path).unwrap()).unwrap().width
       });
-      assert_eq!(sides, [200, glow::SIDE]);
+      assert_eq!(sides, [200, 200, glow::SIDE]);
       fs::write(dir.join("glyph-play.png"), b"stays").unwrap();
       remove_old(&dir);
       let left: Vec<_> = fs::read_dir(&dir)

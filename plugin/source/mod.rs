@@ -43,8 +43,14 @@ pub(super) use playback::{
    cover_url,
    text,
 };
-pub(super) use presence::on_event;
-pub(super) use windows::open;
+pub(super) use presence::{
+   listening,
+   on_event,
+};
+pub(super) use windows::{
+   languages,
+   open,
+};
 use windows::Windows;
 
 use super::{

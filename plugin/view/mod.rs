@@ -108,6 +108,8 @@ pub(super) const CHOOSE: u32 = 33;
 pub(super) const CLOSE_MENU: u32 = 34;
 /// The heart of the song that plays.
 pub(super) const LIKE: u32 = 35;
+/// Plays one of the lists on the left, or pauses it.
+pub(super) const PLAY_LIST: u32 = 36;
 /// What is shown on the left, and which search results.
 pub(super) const OWN_FILTER: u32 = 37;
 pub(super) const FOUND_FILTER: u32 = 38;
@@ -115,12 +117,35 @@ pub(super) const PLAY_QUEUED: u32 = 39;
 /// A line of the lyrics, its argument is when it starts.
 pub(super) const LINE: u32 = 40;
 pub(super) const RETRY: u32 = 41;
+// The home page and the recent searches, the argument is `library::place`.
+pub(super) const OPEN_ITEM: u32 = 42;
+pub(super) const PLAY_ITEM: u32 = 43;
+pub(super) const MENU_ITEM: u32 = 44;
+/// Its argument is the position in `library::home::Part::ALL`.
+pub(super) const SHOW_ALL: u32 = 45;
+/// Removes one of the recent searches, or all of them.
+pub(super) const FORGET: u32 = 46;
+pub(super) const FORGET_ALL: u32 = 47;
+pub(super) const LEAVE_RECENT: u32 = 48;
 /// The scrollbar of a list, this plus one of the constants in `scroll`.
 pub(super) const SCROLL: u32 = 50;
 /// Opens something on the right, this plus the position in `library::Side::ALL`.
 /// Every button needs a key of its own, or Discord mixes them up.
 pub(super) const SIDE: u32 = 60;
-pub(super) const CLOSE_SIDE: u32 = 64;
+pub(super) const CLOSE_SIDE: u32 = 65;
+pub(super) const HOME: u32 = 70;
+// Your profile. The argument of the first three is which button of it was clicked.
+pub(super) const LANGUAGE: u32 = 71;
+pub(super) const LOUDNESS: u32 = 72;
+pub(super) const EXCLUSIVE: u32 = 73;
+pub(super) const PROFILE: u32 = 74;
+pub(super) const OPEN_PROFILE: u32 = 75;
+pub(super) const SIGN_OUT: u32 = 76;
+// Your friends, the argument is their id.
+/// Plays the song that a friend has heard.
+pub(super) const PLAY_HEARD: u32 = 77;
+pub(super) const LISTEN_ALONG: u32 = 78;
+pub(super) const OPEN_SPOTIFY: u32 = 79;
 
 const PADDING: f32 = 12.0;
 /// Thin line between the player and the name below it.

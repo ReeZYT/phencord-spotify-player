@@ -67,7 +67,7 @@ impl Suggester {
    }
 
    /// Spotify's own suggestions if we get them, otherwise more of the same artist.
-   fn similar(&mut self, web: &mut Web, song: &Track) -> Result<Vec<Track>, Problem> {
+   pub(super) fn similar(&mut self, web: &mut Web, song: &Track) -> Result<Vec<Track>, Problem> {
       if !self.no_recommendations {
          match web.recommendations(song) {
             Err(problem @ (Problem::NoAccess | Problem::TooManyRequests)) => return Err(problem),

@@ -11,6 +11,7 @@ use phencord_themes::{
 
 use super::{
    super::{
+      language::say,
       parts::{
          Glyph,
          Panel,
@@ -128,7 +129,7 @@ fn fold_arrow(folded: bool) -> Ui {
    Ui::IconButton {
       icon,
       fallback,
-      tooltip: tooltip.to_owned(),
+      tooltip: say(tooltip).to_owned(),
       size: 24.0,
       color: None,
       action: UiAction::new(FOLD, 0),

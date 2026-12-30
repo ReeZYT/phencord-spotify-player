@@ -108,10 +108,9 @@ fn reads_tokens() {
 
 #[test]
 fn stays_signed_in_after_a_restart() {
-   let mut file = to_file("my-id", &Tokens::to_renew("r"));
-   assert_eq!(from_file(&file, "my-id").unwrap().refresh, "r");
+   // Made by an older version that asked for less, it still works.
+   let file = to_file("my-id", &Tokens::to_renew("r"), "user-library-read");
+   let (tokens, scopes) = from_file(&file, "my-id").unwrap();
+   assert_eq!((tokens.refresh.as_str(), scopes.as_str()), ("r", "user-library-read"));
    assert!(from_file(&file, "other-id").is_none());
-   // Made by an older version that asked for less.
-   file["scopes"] = "user-library-read".into();
-   assert!(from_file(&file, "my-id").is_none());
 }

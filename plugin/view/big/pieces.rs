@@ -7,41 +7,47 @@ use phencord_themes::{
    FlexDir,
    JustifyVal,
    LengthVal,
+   PositionVal,
 };
 
-use super::super::{
+use super::{
+   Scene,
    super::{
-      library::{
-         Kind,
-         List,
-         Shelf,
+      super::{
+         cover,
+         language::say,
+         library::{
+            Kind,
+            List,
+            Shelf,
+         },
+         parts::{
+            Glyph,
+            Panel,
+            Part,
+         },
+         text,
       },
-      parts::{
-         Glyph,
-         Panel,
-         Part,
+      style::{
+         FULL,
+         ZERO,
+         boxed,
+         edges,
+         line,
+         panel,
+         px,
+         round,
       },
-      text,
-   },
-   style::{
-      FULL,
-      ZERO,
-      boxed,
-      edges,
-      line,
-      panel,
-      px,
-      round,
-   },
-   tokens::{
-      DARK,
-      Font,
-      GAP,
-      GREEN,
-      PURPLE,
-      WHITE,
-      ground,
-      radius,
+      tokens::{
+         DARK,
+         Font,
+         GAP,
+         GREEN,
+         PURPLE,
+         WHITE,
+         ground,
+         radius,
+      },
    },
 };
 use crate::plugins::api::{
@@ -77,6 +83,7 @@ pub(super) fn muted(text: &str, width: f32) -> Ui {
    words(text, Font::SMALL, width, UiColor::Muted)
 }
 
+/// Translates the text.
 pub(super) fn heading(text: &str, width: f32) -> Ui {
    let look = ElementStyle {
       align_items: Some(AlignVal::End),
@@ -85,7 +92,7 @@ pub(super) fn heading(text: &str, width: f32) -> Ui {
       height: FULL,
       ..ElementStyle::default()
    };
-   boxed(panel(look, vec![words(text, Font::HEADING, width - 16.0, UiColor::Strong)]))
+   boxed(panel(look, vec![words(say(text), Font::HEADING, width - 16.0, UiColor::Strong)]))
 }
 
 /// Something in the middle of a box with this width and height.
@@ -156,6 +163,9 @@ pub(super) fn picture(path: Option<&String>, side: f32, radius: f32) -> Ui {
    })
 }
 
+/// Covers that are larger than this need a sharper picture.
+const SMALL_COVER: f32 = 56.0;
+
 /// The liked songs have no cover, in Spotify it's a heart. Artists are round.
 pub(super) fn list_cover(shelf: &Shelf, list: &List, side: f32) -> Ui {
    if list.kind == Kind::Liked {
@@ -165,7 +175,41 @@ pub(super) fn list_cover(shelf: &Shelf, list: &List, side: f32) -> Ui {
       return boxed(heart);
    }
    let radius = if list.kind == Kind::Artist { side / 2.0 } else { radius::COVER };
-   picture(shelf.cover(list.cover_url.as_ref()), side, radius)
+   sized_picture(shelf, list.cover_url.as_ref(), side, radius)
+}
+
+/// A cover with a button on it that plays or pauses, for while the mouse is there.
+pub(super) fn cover_with_button(cover: Ui, side: f32, radius: f32, is_playing: bool, press: UiAction) -> Ui {
+   let glyph = if is_playing { Glyph::Pause } else { Glyph::Play };
+   let mut button = centered(side, icon(glyph, side * 0.5, WHITE));
+   button.look.position = Some(PositionVal::Absolute);
+   button.look.inset = EdgeLengths {
+      top: ZERO,
+      left: ZERO,
+      ..EdgeLengths::default()
+   };
+   button.look.corner_radii = round(radius);
+   button.ground = Some((DARK, 0.55));
+   button.press = Some(press);
+   let look = ElementStyle {
+      position: Some(PositionVal::Relative),
+      flex_shrink: Some(0.0),
+      ..ElementStyle::default()
+   };
+   boxed(panel(look, vec![cover, boxed(button)]))
+}
+
+/// The same for a list.
+pub(super) fn playable_cover(scene: &Scene<'_>, list: &List, side: f32, press: UiAction) -> Ui {
+   let radius = if list.kind == Kind::Artist { side / 2.0 } else { radius::COVER };
+   cover_with_button(list_cover(scene.shelf, list, side), side, radius, scene.is_playing(list), press)
+}
+
+/// Takes the file that is large enough for this.
+pub(super) fn sized_picture(shelf: &Shelf, url: Option<&String>, side: f32, radius: f32) -> Ui {
+   let path = shelf.cover(url);
+   let path = path.map(|path| if side > SMALL_COVER { cover::card(path) } else { path.clone() });
+   picture(path.as_ref(), side, radius)
 }
 
 /// Things below each other that take the space that is left.

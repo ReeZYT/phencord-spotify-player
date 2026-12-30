@@ -18,11 +18,11 @@ use std::{
 };
 
 use super::{
-   IS_FOLDED,
    library::{
       self,
       Side,
    },
+   preferences,
    source::now_ms,
    state::NowPlaying,
    worker,
@@ -68,7 +68,7 @@ pub(super) fn run(generation: u64) {
 fn wait() -> bool {
    let seen = *changes();
    let next_word = worker::current()
-      .filter(|_| library::shows_lyrics() || !IS_FOLDED.load(Ordering::Relaxed))
+      .filter(|_| library::shows_lyrics() || !preferences::current().is_folded)
       .and_then(|now| until_next_word(&now, now_ms()));
    let result = WAKE_UP
       .wait_timeout_while(changes(), next_word.unwrap_or(WITHOUT_WORDS), |changes| *changes == seen)
@@ -153,7 +153,6 @@ mod tests {
    #[test]
    fn wakes_up_for_words_and_jumps() {
       let _lock = super::super::tests::lock();
-      IS_FOLDED.store(false, Ordering::Relaxed);
       worker::set(Some(at(4_100)));
       assert!(wait(), "it's time for the first word");
 

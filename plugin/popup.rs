@@ -85,6 +85,7 @@ pub(super) fn on_action(action: UiAction, place: Option<Place>) -> bool {
          }
       },
       view::MENU => open_menu(Target::Shown(action.arg), at(false)),
+      view::MENU_ITEM => open_menu(Target::Item(action.arg), at(false)),
       view::MENU_QUEUED => open_menu(Target::Queued(action.arg), at(false)),
       view::MENU_PLAYING => {
          if let Some(song) = playing {

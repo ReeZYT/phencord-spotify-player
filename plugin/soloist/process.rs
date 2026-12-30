@@ -36,7 +36,10 @@ use anyhow::{
    ensure,
 };
 
-use super::DEVICE_NAME;
+use super::{
+   DEVICE_NAME,
+   super::preferences::Sound,
+};
 
 const KEY_TIMEOUT: Duration = Duration::from_secs(15);
 /// Soloist writes the port it uses into this file.
@@ -95,7 +98,7 @@ pub(super) struct Process {
 }
 
 impl Process {
-   pub(super) fn start(exe: &Path, dir: &Path, volume: u8, key: &str) -> Result<Self> {
+   pub(super) fn start(exe: &Path, dir: &Path, volume: u8, sound: Sound, key: &str) -> Result<Self> {
       let data = dir.join("data");
       // From the last time, Soloist only removes it when it ends by itself.
       let _ = fs::remove_file(data.join(PORT_FILE));
@@ -104,6 +107,7 @@ impl Process {
          .args(["--device-name", DEVICE_NAME, "--ws", "127.0.0.1:0"])
          .args(["--initial-volume", &volume.to_string()])
          .args(["--cache-size", CACHE_MB])
+         .args(options(sound))
          .arg("--data-dir")
          .arg(&data)
          .arg("--cache-dir")
@@ -156,6 +160,18 @@ impl Drop for Process {
    }
 }
 
+/// Only what was really chosen, so that nothing changes for everybody else.
+fn options(sound: Sound) -> Vec<&'static str> {
+   let mut options = Vec::new();
+   if let Some(loudness) = sound.loudness {
+      options.extend(["--volume-normalization", loudness.code()]);
+   }
+   if sound.is_exclusive {
+      options.push("--exclusive");
+   }
+   options
+}
+
 #[cfg(target_os = "windows")]
 fn job() -> Result<win32job::Job> {
    let mut limits = win32job::ExtendedLimitInfo::new();
@@ -206,7 +222,20 @@ fn read_output(output: impl Read + Send + 'static, key: String, is_key_refused: 
 
 #[cfg(test)]
 mod tests {
-   use super::*;
+   use super::{
+      super::super::preferences::Loudness,
+      *,
+   };
+
+   #[test]
+   fn only_changes_the_sound_if_somebody_wants_to() {
+      assert!(options(Sound::default()).is_empty());
+      let sound = Sound {
+         loudness:     Some(Loudness::Quiet),
+         is_exclusive: true,
+      };
+      assert_eq!(options(sound), ["--volume-normalization", "quiet", "--exclusive"]);
+   }
 
    #[test]
    fn notices_a_wrong_key() {

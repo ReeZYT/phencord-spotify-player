@@ -1,6 +1,7 @@
 //! Shared helpers, the tests are in the files next to this one.
 
 mod big;
+mod pages;
 mod plugin;
 mod side;
 mod state;

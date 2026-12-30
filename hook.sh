@@ -39,7 +39,7 @@ cp -r "$here/plugin" plugins/spotify_player
 
 # windows' media session
 after $host/Cargo.toml "[target.'cfg(target_os = \"windows\")'.dependencies]" \
-  'windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Media", "Media_Control", "Storage_Streams"] }
+  'windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Media", "Media_Control", "Storage_Streams", "System_UserProfile"] }
 # spotify in the background has to end together with discord
 win32job = "2.1"'
 

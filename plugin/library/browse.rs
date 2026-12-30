@@ -1,4 +1,4 @@
-//! Requests for albums and artists.
+//! Requests for albums and artists, and for what you listen to.
 
 use serde_json::Value;
 
@@ -97,5 +97,39 @@ impl Web {
       let id = short["id"].as_str()?;
       let full = self.get(&format!("/artists/{id}"), &[]).ok();
       full.as_ref().and_then(answers::artist).or_else(|| answers::artist(short))
+   }
+
+   /// The last songs, and the links of the lists that they were played from.
+   pub(super) fn history(&mut self) -> Result<(Vec<Track>, Vec<String>), Problem> {
+      let answer = self.get("/me/player/recently-played", &[("limit", "50")])?;
+      let mut songs: Vec<Track> = Vec::new();
+      for song in answers::recent(&answer) {
+         if !songs.contains(&song) {
+            songs.push(song);
+         }
+      }
+      Ok((songs, answers::contexts(&answer)))
+   }
+
+   /// Of the last four weeks.
+   pub(super) fn top_songs(&mut self) -> Result<Vec<Track>, Problem> {
+      Ok(answers::top_songs(&self.top("/me/top/tracks")?))
+   }
+
+   pub(super) fn top_artists(&mut self) -> Result<Vec<List>, Problem> {
+      Ok(answers::artists_of(&self.top("/me/top/artists")?))
+   }
+
+   fn top(&mut self, path: &str) -> Result<Value, Problem> {
+      self.get(path, &[("time_range", "short_term"), ("limit", "20")])
+   }
+
+   /// Albums and singles with the day they came out.
+   pub(super) fn releases(&mut self, artist: &List) -> Result<Vec<(String, List)>, Problem> {
+      let answer = self.get(&format!("/artists/{}/albums", artist.id), &[
+         ("include_groups", "album,single"),
+         ("limit", &FEW.to_string()),
+      ])?;
+      Ok(answers::releases(&answer))
    }
 }

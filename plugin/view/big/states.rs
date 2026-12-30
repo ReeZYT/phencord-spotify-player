@@ -11,6 +11,7 @@ use phencord_themes::{
 use super::{
    super::{
       super::{
+         language::say,
          parts::{
             Glyph,
             Panel,
@@ -51,7 +52,7 @@ const MAX_ROWS: usize = 4;
 
 /// A text that continues in the next row, `width` is without the space around it.
 pub(super) fn paragraph(text: &str, font: Font, width: f32, color: UiColor) -> Ui {
-   let rows = text::wrap(text.split_inclusive(' '), font.size, width, MAX_ROWS);
+   let rows = text::wrap(say(text).split_inclusive(' '), font.size, width, MAX_ROWS);
    let look = ElementStyle {
       flex_direction: Some(FlexDir::Column),
       flex_shrink: Some(0.0),
@@ -122,7 +123,7 @@ fn in_the_middle(glyph: Glyph, title: &str, about: &str, width: f32, button: Opt
    };
    let mut parts = vec![
       icon(glyph, 32.0, UiColor::Muted),
-      words(title, Font::HEADING, width, UiColor::Strong),
+      words(say(title), Font::HEADING, width, UiColor::Strong),
       paragraph(about, Font::TEXT, width, UiColor::Muted),
    ];
    parts.extend(button);
@@ -133,8 +134,8 @@ pub(super) fn empty(glyph: Glyph, title: &str, about: &str, width: f32) -> Ui {
    in_the_middle(glyph, title, about, width, None)
 }
 
-/// With a button that tries it again.
-pub(super) fn failed(why: &str, width: f32) -> Ui {
+/// A button with a line around it.
+pub(super) fn button(text: &str, press: UiAction) -> Ui {
    let look = ElementStyle {
       align_items: Some(AlignVal::Center),
       height: px(32.0),
@@ -144,10 +145,15 @@ pub(super) fn failed(why: &str, width: f32) -> Ui {
       flex_shrink: Some(0.0),
       ..ElementStyle::default()
    };
-   let button = Panel {
-      press: Some(UiAction::new(RETRY, 0)),
+   boxed(Panel {
+      press: Some(press),
       line: Some((UiColor::Muted, 0.5)),
-      ..panel(look, vec![words("Try again", Font::BUTTON, 200.0, UiColor::Strong)])
-   };
-   in_the_middle(Glyph::Info, "That didn't work", why, width, Some(boxed(button)))
+      ..panel(look, vec![words(say(text), Font::BUTTON, 260.0, UiColor::Strong)])
+   })
+}
+
+/// With a button that tries it again.
+pub(super) fn failed(why: &str, width: f32) -> Ui {
+   let button = button("Try again", UiAction::new(RETRY, 0));
+   in_the_middle(Glyph::Info, "That didn't work", why, width, Some(button))
 }

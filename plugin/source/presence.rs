@@ -103,6 +103,14 @@ fn parse(activity: &Value, time: u64) -> Option<Playback> {
    })
 }
 
+/// What somebody listens to on Spotify, with the address of its cover. `None` if
+/// this activity is something else.
+pub(in super::super) fn listening(activity: &Value, time: u64) -> Option<(Song, Option<String>)> {
+   let Playback { mut song, cover_url, .. } = parse(activity, time)?;
+   song.link = activity["sync_id"].as_str().map(|id| format!("spotify:track:{id}"));
+   Some((song, cover_url))
+}
+
 #[cfg(test)]
 mod tests {
    use serde_json::json;

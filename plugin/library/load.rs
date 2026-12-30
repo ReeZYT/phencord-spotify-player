@@ -5,7 +5,7 @@ use super::{
    Kind,
    List,
    Load,
-   Shelf,
+   Play,
    Track,
    Tracks,
    shared,
@@ -25,7 +25,10 @@ const ONLY_PUBLIC: &str = "Spotify only shows Discord the playlists on your prof
 /// Your playlists and the liked songs.
 pub(super) fn playlists(generation: u64, web: &mut Web, own: &mut Web) {
    let mut notice = None;
-   let me = own.my_id().ok();
+   let mine = own.profile().ok();
+   let me = mine.as_ref().map(|profile| profile.id.clone());
+   // Discord's login knows your name too.
+   let profile = mine.or_else(|| web.profile().ok());
    // Our own login also sees the private ones.
    let playlists = me.as_ref().and_then(|_| own.playlists().ok()).map_or_else(|| web.playlists(), Ok);
    let playlists = match playlists {
@@ -58,12 +61,11 @@ pub(super) fn playlists(generation: u64, web: &mut Web, own: &mut Web) {
       let liked = can_read_liked.then_some(liked);
       liked.into_iter().chain(playlists).collect::<Vec<_>>()
    });
-   let mut first = None;
    change(generation, |shelf| {
       shelf.me = me;
+      shelf.profile = profile;
       match lists {
          Ok(lists) => {
-            first = lists.first().cloned().filter(|_| shelf.opened.is_none());
             shelf.lists = Load::Ready(lists);
             shelf.notice = notice;
          },
@@ -72,11 +74,6 @@ pub(super) fn playlists(generation: u64, web: &mut Web, own: &mut Web) {
          Err(problem) => shelf.lists = Load::Failed(problem.text().to_owned()),
       }
    });
-   let mut shared = shared();
-   let is_searching = shared.shelf.as_ref().is_some_and(Shelf::is_searching);
-   if let Some(first) = first.filter(|_| shared.generation == generation && !is_searching) {
-      shared.open_list(first);
-   }
 }
 
 fn tracks_of(
@@ -115,6 +112,18 @@ pub(super) fn songs(generation: u64, web: &mut Web, own: &mut Web, list: &List, 
          (Err(problem), _) => *tracks = Load::Failed(problem.text().to_owned()),
       }
    });
+}
+
+pub(super) fn play_liked(generation: u64, web: &mut Web, own: &mut Web, liked: &List) {
+   match tracks_of(web, own, liked, 0, true) {
+      Ok(songs) => {
+         let mut shared = shared();
+         if shared.generation == generation && !songs.items.is_empty() {
+            shared.play_liked(Play::any_of(&songs.items));
+         }
+      },
+      Err(problem) => change(generation, |shelf| shelf.notice = Some(Notice::new(problem.text()))),
+   }
 }
 
 /// Your albums or artists.

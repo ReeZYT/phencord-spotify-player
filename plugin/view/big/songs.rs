@@ -1,4 +1,5 @@
-//! The middle: the songs of the opened list, or what the search found.
+//! The middle: the songs of the opened list, or what the search found. The other
+//! pages have files of their own.
 
 use phencord_themes::{
    AlignVal,
@@ -11,11 +12,13 @@ use phencord_themes::{
 use super::{
    super::{
       super::{
+         language::say,
          library::{
             Filter,
             Kind,
             List,
             Load,
+            Page,
             Track,
             Tracks,
          },
@@ -55,6 +58,7 @@ use super::{
    Scene,
    chips::chips,
    head::head,
+   home,
    lists::{
       self,
       entry,
@@ -69,12 +73,15 @@ use super::{
       ground_of,
       heading,
       icon,
+      list_cover,
       muted,
       row,
       small_button,
       song_row,
       words,
    },
+   profile,
+   recent,
    scroller::{
       Row,
       scroller,
@@ -101,19 +108,17 @@ const LENGTH: f32 = 40.0;
 const FIRST_SONGS: usize = 6;
 
 pub(super) fn songs(scene: &Scene<'_>) -> Ui {
-   let parts = if scene.shelf.is_searching() {
-      vec![
-         chips(&Filter::FOUND, scene.shelf.found_shown, FOUND_FILTER),
-         found(scene),
-      ]
-   } else {
-      match &scene.shelf.opened {
-         Some((list, tracks)) => opened(scene, list, tracks),
-         None => {
-            let about = "Pick something on the left or search for it";
-            vec![empty(Glyph::Search, "What do you want to hear?", about, scene.room.songs)]
-         },
-      }
+   let parts = match (scene.shelf.page(), &scene.shelf.opened) {
+      (Page::Found, _) => {
+         vec![
+            chips(&Filter::FOUND, scene.shelf.found_shown, FOUND_FILTER),
+            found(scene),
+         ]
+      },
+      (Page::Opened, Some((list, tracks))) => opened(scene, list, tracks),
+      (Page::Recent, _) => recent::recent(scene),
+      (Page::Profile, _) => vec![profile::profile(scene)],
+      _ => vec![home::home(scene)],
    };
    let look = ElementStyle {
       flex_grow: Some(1.0),
@@ -162,7 +167,8 @@ fn result_rows<'a>(scene: &'a Scene<'a>, part: Filter) -> Vec<Row<'a>> {
          Row::new(lists::ROW, move |is_hovered| {
             let action = UiAction::new(OPEN_FOUND, index);
             let play = UiAction::new(PLAY_FOUND, index);
-            entry(scene, list, action, ground_of(false, is_hovered), Some(play), width - 150.0)
+            let cover = list_cover(scene.shelf, list, lists::COVER);
+            entry(scene, list, cover, action, ground_of(false, is_hovered), Some(play), width - 150.0)
          })
       })
       .collect();
@@ -189,7 +195,7 @@ fn opened(scene: &Scene<'_>, list: &List, tracks: &Load<Tracks>) -> Vec<Ui> {
          if tracks.next.is_some() {
             // They are loaded by themselves if somebody scrolls down to this.
             rows.push(Row::new(ROW, |is_hovered| {
-               let more = words("Show more", Font::BUTTON, 200.0, UiColor::Strong);
+               let more = words(say("Show more"), Font::BUTTON, 200.0, UiColor::Strong);
                row(UiAction::new(MORE, 0), ground_of(false, is_hovered), vec![more])
             }));
          }
@@ -218,7 +224,7 @@ fn columns(scene: &Scene<'_>) -> Ui {
    let [title, album] = scene.room.texts();
    let mut parts = vec![
       fixed(NUMBER, JustifyVal::Center, muted("#", NUMBER)),
-      column(vec![muted("Title", title)]),
+      column(vec![muted(say("Title"), title)]),
    ];
    if album > 0.0 {
       parts.push(fixed(album, JustifyVal::Start, muted("Album", album)));

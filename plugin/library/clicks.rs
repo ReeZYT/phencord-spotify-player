@@ -6,9 +6,12 @@ use super::{
       state::Song,
    },
    Filter,
+   Item,
    Job,
    Kind,
    Load,
+   Page,
+   Shared,
    Side,
    Tracks,
    current,
@@ -29,12 +32,16 @@ pub(in super::super) fn search(query: &str) {
    if shelf.query == query {
       return;
    }
-   if !shelf.is_searching() || shelf.found.ready().is_none() {
+   let is_new = !shelf.is_searching() || shelf.found.ready().is_none();
+   let finished = if query.is_empty() { shelf.finish_search() } else { None };
+   query.clone_into(&mut shelf.query);
+   shelf.has_clicked_result = false;
+   if is_new {
       shelf.found = Load::Loading;
    }
-   query.clone_into(&mut shelf.query);
    shelf.notice = None;
    shared.jobs.retain(|job| !matches!(job, Job::Search(_)));
+   finished.into_iter().for_each(|job| shared.add(job));
    if !query.trim().is_empty() {
       shared.add(Job::Search(query.to_owned()));
    }
@@ -54,7 +61,22 @@ pub(in super::super) fn open_found(index: u64) {
    let mut shared = shared();
    let shelf = shared.shelf.as_ref();
    if let Some(list) = shelf.and_then(|shelf| shelf.results().get(index as usize)).cloned() {
+      shared.remember_result(Item::List(list.clone()));
       shared.open_clicked(list);
+   }
+}
+
+impl Shared {
+   /// Something that the search has found was clicked.
+   pub(super) fn remember_result(&mut self, item: Item) {
+      let shelf = self.shelf.as_mut().filter(|shelf| shelf.is_searching());
+      let job = shelf.map(|shelf| {
+         shelf.has_clicked_result = true;
+         shelf.remember(item)
+      });
+      if let Some(job) = job {
+         self.add(job);
+      }
    }
 }
 
@@ -76,7 +98,7 @@ pub(in super::super) fn load_more() {
 
 /// The same, but only if somebody has scrolled down to the end.
 pub(in super::super) fn load_more_at_end() {
-   if scroll::is_near_end(scroll::SONGS) && current().is_some_and(|shelf| !shelf.is_searching()) {
+   if scroll::is_near_end(scroll::SONGS) && current().is_some_and(|shelf| shelf.page() == Page::Opened) {
       load_more();
    }
 }
@@ -124,6 +146,7 @@ pub(in super::super) fn retry() {
    };
    let query = shelf.query.clone();
    let opened = shelf.opened.as_ref().filter(|(_, tracks)| tracks.ready().is_none());
+   shelf.home.load_again();
    if shelf.is_searching() {
       shelf.found = Load::Loading;
       shared.add(Job::Search(query));

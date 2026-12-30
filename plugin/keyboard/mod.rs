@@ -28,6 +28,7 @@ use super::{
    library,
    overlay,
    scroll,
+   together,
    source::now_ms,
    view,
    worker::{
@@ -105,6 +106,9 @@ pub(crate) fn on_key(key: usize, has_shift: bool, is_held: bool) -> bool {
 
 /// The same as a click on this button at the bottom.
 fn run(key: u32) {
+   if together::is_ended_by(key) {
+      together::stop();
+   }
    if let Some(command) = command_for(UiAction::new(key, 0)) {
       worker::send(command);
       worker::redraw(true);
@@ -128,6 +132,7 @@ fn step(is_forward: bool) {
             let ms = now.position(time);
             let ms = if is_forward { ms + STEP_MS } else { ms.saturating_sub(STEP_MS) };
             let ms = ms.min(now.song().duration_ms);
+            together::stop();
             now.seek(ms, time);
             Some(Command::Seek(ms))
          })

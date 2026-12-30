@@ -12,6 +12,7 @@ use windows::{
       MediaPlaybackAutoRepeatMode as Mode,
    },
    Storage::Streams::DataReader,
+   System::UserProfile::GlobalizationPreferences,
    core::Result,
 };
 
@@ -194,6 +195,13 @@ fn download_cover(properties: &Properties) -> Result<Vec<u8>> {
    let mut bytes = vec![0; reader.LoadAsync(size)?.join()? as usize];
    reader.ReadBytes(&mut bytes)?;
    Ok(bytes)
+}
+
+/// The languages from Windows' settings, like `de-DE`. The favorite one is first.
+pub(in super::super) fn languages() -> Vec<String> {
+   GlobalizationPreferences::Languages()
+      .map(|languages| languages.into_iter().map(|language| language.to_string_lossy()).collect())
+      .unwrap_or_default()
 }
 
 /// Opens a website, or Spotify's window with `spotify:`.

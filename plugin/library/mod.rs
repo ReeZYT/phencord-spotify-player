@@ -5,9 +5,10 @@
 //! - `shelf` is what the big player shows, `music` are the songs and lists in it
 //! - `picker` is the window that asks for playlists, `edit` and `change` do what
 //!   was chosen there
-//! - `load` gets what is shown, `browse` are the requests for albums and artists
+//! - `job` is what the thread can do, `load` gets what is shown, `browse` are the requests for albums and artists
+//! - `home` is the start page, `history` are the recent searches, `profile` is you
 //! - `queue` is what plays next, `menu` is the one of a song
-//! - `clicks` changes what is shown
+//! - `clicks` changes what is shown, `page` says what that is
 
 mod answers;
 mod browse;
@@ -16,12 +17,17 @@ mod browse;
 mod change;
 mod clicks;
 mod edit;
+mod history;
+pub(super) mod home;
 #[cfg(test)] mod edit_tests;
+mod job;
 mod load;
 mod menu;
 mod music;
+mod page;
 mod picker;
 mod play;
+mod profile;
 mod queue;
 mod shelf;
 mod suggester;
@@ -63,11 +69,26 @@ pub(super) use menu::{
 };
 pub(super) use music::{
    Found,
+   Item,
    Kind,
    List,
    Load,
    Track,
    Tracks,
+};
+pub(super) use page::{
+   Filter,
+   Page,
+   Side,
+   forget,
+   go_home,
+   is_searched,
+   leave_recent,
+   notify,
+   place,
+   show_all,
+   show_profile,
+   show_recent,
 };
 pub(super) use picker::{
    close_picker,
@@ -78,62 +99,36 @@ pub(super) use picker::{
    toggle,
 };
 pub(super) use play::{
+   open_item,
    play,
+   play_along,
    play_found,
+   play_item,
+   play_link,
    play_own,
    play_queued,
 };
 pub(super) use queue::Origin;
 pub(super) use shelf::{
    Corner,
-   Filter,
    Picker,
    Shelf,
-   Side,
 };
+#[cfg(test)] pub(super) use profile::Profile;
 pub(super) use web::Access;
 
-use super::account;
+use job::{
+   Job,
+   Play,
+};
+
+use super::{
+   account,
+   worker as player,
+};
 
 /// Spotify gives us this many songs at once.
 const PAGE: u64 = 50;
-
-/// What the thread has to do.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Job {
-   /// The playlists and liked songs.
-   LoadLists,
-   /// Your albums or artists.
-   LoadMine(Kind),
-   LoadQueue(queue::Moment),
-   LoadTracks { list: List, offset: u64 },
-   Search(String),
-   Play(Play),
-   /// Puts a song that fits to the playlist with this link into the queue.
-   Suggest(String),
-   /// Opens the album or the artist of the song.
-   GoTo { track: Track, kind: Kind },
-   /// Plays it after the current song.
-   Queue(Track),
-   Remove { track: Track, list: List },
-   /// Adds the song to these lists, or removes it from the ones that have it.
-   Save { track: Track, lists: Vec<List> },
-   Create { name: String, track: Track },
-}
-
-/// Something that was clicked to be played.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Play {
-   /// Link of the playlist or album, so that it goes on with the next song.
-   context: Option<String>,
-   /// The first one is where it starts. Only this one matters if there is a
-   /// `context`, and without any it starts at the beginning.
-   tracks:  Vec<String>,
-   /// How many songs there are, if it can start with any of them.
-   length:  u64,
-   /// The position of the first song in the `context`.
-   start:   Option<u64>,
-}
 
 struct Shared {
    is_open:    bool,
@@ -162,8 +157,18 @@ fn shared() -> MutexGuard<'static, Shared> {
 
 impl Shared {
    fn add(&mut self, job: Job) {
+      if let (Job::Play(_), Some(shelf)) = (&job, &mut self.shelf) {
+         shelf.plays_liked = false;
+      }
       self.jobs.push_back(job);
       WAKE_UP.notify_all();
+   }
+
+   fn play_liked(&mut self, play: Play) {
+      self.add(Job::Play(play));
+      if let Some(shelf) = &mut self.shelf {
+         shelf.plays_liked = true;
+      }
    }
 
    fn start_thread(&mut self) {
@@ -187,7 +192,9 @@ impl Shared {
    /// After a click, so whatever went wrong before isn't interesting anymore.
    fn open_clicked(&mut self, list: List) {
       if let Some(shelf) = &mut self.shelf {
-         shelf.notice = None;
+         let finished = shelf.finish_search();
+         shelf.leave();
+         self.jobs.extend(finished);
       }
       self.open_list(list);
    }
@@ -223,10 +230,19 @@ pub(super) fn set_open(is_open: bool) {
    let mut shared = shared();
    shared.is_open = is_open;
    if !is_open {
+      let finished = shared.shelf.as_mut().and_then(Shelf::finish_search);
+      finished.into_iter().for_each(|job| shared.add(job));
       return;
    }
-   let shelf = shared.shelf.get_or_insert_with(Shelf::empty);
+   let shelf = shared.shelf.get_or_insert_with(|| {
+      Shelf {
+         history: history::load(),
+         ..Shelf::empty()
+      }
+   });
    shelf.notice = None;
+   shelf.on_top = None;
+   shelf.home.load_if_old();
    shelf.picker = None;
    shelf.menu = None;
    shared.queue_for = None;
@@ -234,11 +250,22 @@ pub(super) fn set_open(is_open: bool) {
    shared.load_lists();
 }
 
-/// Somebody has signed in, so there could be more to see.
+/// Somebody has signed in or out, so there could be more or less to see.
 pub(super) fn reload() {
    let mut shared = shared();
+   if let Some(shelf) = &mut shared.shelf {
+      shelf.home.load_again();
+   }
    if shared.is_open {
       shared.load_lists();
+   }
+}
+
+/// One of your friends plays something else, that can have a new cover.
+pub(super) fn friends_changed() {
+   if open_side() == Some(Side::Friends) {
+      WAKE_UP.notify_all();
+      player::redraw(true);
    }
 }
 
@@ -297,6 +324,13 @@ pub(super) fn suggestions_for_tests() -> usize {
 #[cfg(test)]
 pub(super) fn plays_for_tests() -> usize {
    shared().jobs.iter().filter(|job| matches!(job, Job::Play(_))).count()
+}
+
+/// The first song that was told to play last.
+#[cfg(test)]
+pub(super) fn last_play_for_tests() -> Option<String> {
+   let play = |job: &Job| if let Job::Play(play) = job { play.tracks.first().cloned() } else { None };
+   shared().jobs.iter().rev().find_map(play)
 }
 
 /// How often playlists should be changed.

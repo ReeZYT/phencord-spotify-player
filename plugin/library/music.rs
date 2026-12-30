@@ -1,8 +1,16 @@
 //! Songs, and what they are in.
 
-use super::super::state::Song;
+use serde::{
+   Deserialize,
+   Serialize,
+};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+use super::super::{
+   language::say,
+   state::Song,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(in super::super) enum Kind {
    /// The songs with a heart. Spotify has no link for them.
    Liked,
@@ -13,7 +21,7 @@ pub(in super::super) enum Kind {
 }
 
 /// Anything with songs in it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub(in super::super) struct List {
    pub(in super::super) kind:      Kind,
    pub(in super::super) id:        String,
@@ -53,9 +61,9 @@ impl List {
       }
    }
 
-   /// Whether the song is played from this list.
-   pub(in super::super) fn is_source_of(&self, song: &Song) -> bool {
-      self.uri().is_some_and(|link| song.context.as_ref() == Some(&link))
+   /// Its name as it's shown. The liked songs have none of their own.
+   pub(in super::super) fn title(&self) -> &str {
+      if self.kind == Kind::Liked { say(&self.name) } else { &self.name }
    }
 
    /// `None` for the liked songs.
@@ -69,7 +77,7 @@ impl List {
    }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(in super::super) struct Track {
    pub(in super::super) uri:         String,
    /// Its link in the playlist. Spotify can play another version than that.
@@ -128,6 +136,35 @@ impl Track {
          album_id:    None,
          duration_ms: 222_000,
          cover_url:   None,
+      }
+   }
+}
+
+/// Something on the home page or in the recent searches.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(in super::super) enum Item {
+   Song(Track),
+   List(List),
+   /// Words that were searched for. They are only in the recent searches.
+   Search(String),
+}
+
+impl Item {
+   /// Also if Spotify has changed its name or cover in the meantime.
+   pub(super) fn is_same(&self, other: &Self) -> bool {
+      match (self, other) {
+         (Self::Song(one), Self::Song(other)) => one.uri == other.uri,
+         (Self::List(one), Self::List(other)) => one == other,
+         (Self::Search(one), Self::Search(other)) => one.to_lowercase() == other.to_lowercase(),
+         _ => false,
+      }
+   }
+
+   pub(in super::super) const fn cover_url(&self) -> Option<&String> {
+      match self {
+         Self::Song(track) => track.cover_url.as_ref(),
+         Self::List(list) => list.cover_url.as_ref(),
+         Self::Search(_) => None,
       }
    }
 }

@@ -57,6 +57,8 @@ pub(super) enum Status {
    Waiting,
    Failed,
    SignedIn,
+   /// The same, but an older version has asked for less.
+   Outdated,
 }
 
 struct Shared {
@@ -65,6 +67,8 @@ struct Shared {
    /// Goes up when an old login doesn't count anymore.
    generation: u64,
    tokens:     Option<Tokens>,
+   /// What we may do with them, see [`sign_in::SCOPES`].
+   scopes:     String,
    /// Don't ask for a new token before this.
    retry_at:   u64,
 }
@@ -74,6 +78,7 @@ static SHARED: Mutex<Shared> = Mutex::new(Shared {
    status:     Status::Off,
    generation: 0,
    tokens:     None,
+   scopes:     String::new(),
    retry_at:   0,
 });
 
@@ -99,13 +104,15 @@ pub(super) fn configure(client_id: &str) {
    client_id.clone_into(&mut shared.client_id);
    shared.generation += 1;
    shared.retry_at = 0;
-   shared.tokens = saved(client_id);
+   let (tokens, scopes) = saved(client_id).unzip();
+   shared.tokens = tokens;
+   shared.scopes = scopes.unwrap_or_default();
    shared.status = if client_id.is_empty() {
       Status::Off
    } else if client_id.len() != ID_LENGTH || !client_id.bytes().all(|b| b.is_ascii_alphanumeric()) {
       Status::WrongId
    } else if shared.tokens.is_some() {
-      Status::SignedIn
+      if shared.scopes == sign_in::SCOPES { Status::SignedIn } else { Status::Outdated }
    } else {
       Status::SignedOut
    };
@@ -119,31 +126,47 @@ pub(super) fn stop() {
    shared.tokens = None;
 }
 
-/// The login from last time, if it was made with the same app.
-fn saved(client_id: &str) -> Option<Tokens> {
+/// Forgets the login. Spotify only forgets it on the page of your account.
+pub(super) fn sign_out() {
+   let mut shared = shared();
+   if !matches!(shared.status, Status::SignedIn | Status::Outdated) {
+      return;
+   }
+   shared.generation += 1;
+   shared.status = Status::SignedOut;
+   shared.tokens = None;
+   drop(shared);
+   if let Some(Err(e)) = file().map(fs::remove_file) {
+      log::warn!("spotify player: could not delete the login: {e}");
+   }
+   library::reload();
+}
+
+/// The login from last time, if it was made with the same app. The other one is
+/// what we may do with it.
+fn saved(client_id: &str) -> Option<(Tokens, String)> {
    from_file(&serde_json::from_slice(&fs::read(file()?).ok()?).ok()?, client_id)
 }
 
-fn from_file(json: &Value, client_id: &str) -> Option<Tokens> {
+fn from_file(json: &Value, client_id: &str) -> Option<(Tokens, String)> {
    let refresh = json["refresh_token"].as_str()?;
-   // An older version may have asked for less.
-   let is_same = json["client_id"] == client_id && json["scopes"] == sign_in::SCOPES;
-   is_same.then(|| Tokens::to_renew(refresh))
+   let scopes = json["scopes"].as_str()?;
+   (json["client_id"] == client_id).then(|| (Tokens::to_renew(refresh), scopes.to_owned()))
 }
 
-fn to_file(client_id: &str, tokens: &Tokens) -> Value {
+fn to_file(client_id: &str, tokens: &Tokens, scopes: &str) -> Value {
    json!({
       "client_id": client_id,
-      "scopes": sign_in::SCOPES,
+      "scopes": scopes,
       "refresh_token": tokens.refresh,
    })
 }
 
-fn save(client_id: &str, tokens: &Tokens) {
+fn save(client_id: &str, tokens: &Tokens, scopes: &str) {
    let Some(file) = file() else {
       return;
    };
-   if let Err(e) = cover::write(&file, to_file(client_id, tokens).to_string().as_bytes()) {
+   if let Err(e) = cover::write(&file, to_file(client_id, tokens, scopes).to_string().as_bytes()) {
       log::warn!("spotify player: could not save the login: {e:#}");
    }
 }
@@ -182,8 +205,9 @@ fn finish(generation: u64, client_id: &str, tokens: anyhow::Result<Tokens>) {
    match tokens {
       Ok(tokens) => {
          log::info!("spotify player: signed in");
-         save(client_id, &tokens);
+         save(client_id, &tokens, sign_in::SCOPES);
          shared.tokens = Some(tokens);
+         sign_in::SCOPES.clone_into(&mut shared.scopes);
          shared.status = Status::SignedIn;
       },
       Err(e) => {
@@ -220,7 +244,7 @@ fn token() -> Option<String> {
    }
    match answer {
       Ok(tokens) => {
-         save(&client_id, &tokens);
+         save(&client_id, &tokens, &shared.scopes);
          let access = tokens.access.clone();
          shared.tokens = Some(tokens);
          shared.retry_at = 0;

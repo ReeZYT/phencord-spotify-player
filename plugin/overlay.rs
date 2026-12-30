@@ -3,10 +3,12 @@
 
 use super::{
    account,
+   caret,
    command_for,
    fade,
    keyboard,
    library,
+   pages,
    popup,
    scroll,
    source::now_ms,
@@ -93,6 +95,30 @@ pub(super) fn type_or_not(is_typing: bool) {
 fn focus() {
    if let Some(shelf) = library::current() {
       native_input::focus(SEARCH, typed_text(&shelf));
+      library::show_recent();
+      caret::show();
+   }
+}
+
+/// As if somebody had typed this.
+pub(super) fn search_for(words: &str) {
+   library::search(words);
+   native_input::clear_field_if_focused(SEARCH, words);
+   native_input::focus(SEARCH, words);
+   caret::show();
+}
+
+/// `is_typing` says whether somebody wants to type something else then.
+pub(super) fn empty_search(is_typing: bool) {
+   library::search("");
+   native_input::clear_field_if_focused(SEARCH, "");
+   type_or_not(is_typing);
+}
+
+/// The same as the button for play and pause at the bottom.
+pub(super) fn toggle() {
+   if let Some(command) = command_for(UiAction::new(view::TOGGLE, 0)) {
+      worker::send(command);
    }
 }
 
@@ -118,10 +144,12 @@ pub(crate) fn give_up() {
    fade::finish();
 }
 
-/// Closes the menu or the picker, or the whole window without one.
+/// Closes what is on top of everything else, or the whole window.
 pub(super) fn on_escape() {
    if popup::is_open() {
       popup::close();
+      worker::redraw(true);
+   } else if library::leave_recent() {
       worker::redraw(true);
    } else {
       close_big();
@@ -146,6 +174,7 @@ pub(crate) fn on_typed() {
    let Some(shelf) = library::current() else {
       return;
    };
+   caret::show();
    library::search(&native_input::display_value(SEARCH, typed_text(&shelf)));
    worker::redraw(true);
 }
@@ -158,9 +187,13 @@ fn is_loaded(action: UiAction) -> bool {
    let (song, index) = (now.song(), action.arg as usize);
    match action.key {
       view::PLAY_TRACK => shelf.position_of(song) == Some(index),
-      view::PLAY_ALL => shelf.opened.is_some_and(|(list, _)| list.is_source_of(song)),
+      view::PLAY_ALL => shelf.opened.as_ref().is_some_and(|(list, _)| shelf.is_source(list, song)),
+      view::PLAY_LIST => {
+         let list = shelf.own().ready().and_then(|lists| lists.get(index));
+         list.is_some_and(|list| shelf.is_source(list, song))
+      },
       view::PLAY_FOUND => {
-         shelf.results().get(index).is_some_and(|list| list.is_source_of(song))
+         shelf.results().get(index).is_some_and(|list| shelf.is_source(list, song))
       },
       _ => false,
    }
@@ -197,11 +230,7 @@ pub(super) fn on_action(action: UiAction) -> bool {
       },
       view::CLOSE => close_big(),
       view::FOCUS => focus(),
-      view::CLEAR => {
-         library::search("");
-         native_input::clear_field_if_focused(SEARCH, "");
-         focus();
-      },
+      view::CLEAR => empty_search(true),
       view::SIGN_IN => account::start_sign_in(),
       view::LIKE => {
          if let Some(now) = worker::current() {
@@ -246,17 +275,17 @@ pub(super) fn on_action(action: UiAction) -> bool {
          library::open_found(action.arg);
       },
       // The second click of a double click would pause it again.
-      view::PLAY_TRACK if action.clicks > 1 => {},
-      view::PLAY_TRACK | view::PLAY_ALL | view::PLAY_FOUND if is_loaded(action) => {
-         // Same as the button at the bottom, so it also goes on where it was.
-         if let Some(command) = command_for(UiAction::new(view::TOGGLE, 0)) {
-            worker::send(command);
-         }
+      view::PLAY_TRACK | view::PLAY_LIST if action.clicks > 1 => {},
+      view::PLAY_LIST | view::PLAY_TRACK | view::PLAY_ALL | view::PLAY_FOUND if is_loaded(action) => {
+         // It also goes on where it was.
+         toggle();
       },
       view::PLAY_TRACK => library::play(Some(action.arg)),
       view::PLAY_ALL => library::play(None),
+      view::PLAY_LIST => library::play_own(action.arg),
       view::PLAY_FOUND => library::play_found(action.arg),
       view::MORE => library::load_more(),
+      _ if pages::on_action(action) => {},
       _ => return false,
    }
    worker::redraw(true);

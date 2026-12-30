@@ -12,17 +12,30 @@ use std::{
 use super::{
    super::{
       account,
+      friends,
+      language::say,
       state::Song,
+   },
+   home::{
+      self,
+      Home,
    },
    menu::Menu,
    music::{
       Found,
+      Item,
       Kind,
       List,
       Load,
       Track,
       Tracks,
    },
+   page::{
+      Filter,
+      Page,
+      Side,
+   },
+   profile::Profile,
    queue::Queue,
 };
 
@@ -38,7 +51,7 @@ pub(in super::super) struct Notice {
 impl Notice {
    pub(super) fn new(text: impl Into<String>) -> Self {
       Self {
-         text:  text.into(),
+         text:  say(&text.into()).to_owned(),
          until: Instant::now() + NOTICE,
       }
    }
@@ -76,56 +89,6 @@ pub(in super::super) struct Corner {
    pub(in super::super) bottom: f32,
 }
 
-/// Which lists to show, on the left or of the search results.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in super::super) enum Filter {
-   All,
-   Songs,
-   Playlists,
-   Albums,
-   Artists,
-}
-
-impl Filter {
-   /// In the order of their buttons.
-   pub(in super::super) const OWN: [Self; 3] = [Self::Playlists, Self::Albums, Self::Artists];
-   pub(in super::super) const FOUND: [Self; 5] =
-      [Self::All, Self::Songs, Self::Artists, Self::Albums, Self::Playlists];
-
-   /// Those are only loaded when somebody wants to see them.
-   pub(super) const fn kind_to_load(self) -> Option<Kind> {
-      match self {
-         Self::Albums => Some(Kind::Album),
-         Self::Artists => Some(Kind::Artist),
-         _ => None,
-      }
-   }
-
-   pub(in super::super) fn has(self, kind: Kind) -> bool {
-      match self {
-         Self::All => true,
-         Self::Songs => false,
-         Self::Playlists => matches!(kind, Kind::Playlist | Kind::Liked),
-         Self::Albums => kind == Kind::Album,
-         Self::Artists => kind == Kind::Artist,
-      }
-   }
-}
-
-/// What is shown on the right side.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in super::super) enum Side {
-   Playing,
-   Lyrics,
-   Queue,
-   Info,
-}
-
-impl Side {
-   /// In the order of their buttons.
-   pub(in super::super) const ALL: [Self; 4] = [Self::Playing, Self::Lyrics, Self::Queue, Self::Info];
-}
-
 /// What the big player shows.
 #[derive(Clone, Debug)]
 pub(in super::super) struct Shelf {
@@ -136,7 +99,18 @@ pub(in super::super) struct Shelf {
    pub(in super::super) artists: Option<Load<Vec<List>>>,
    /// One of [`Filter::OWN`].
    pub(in super::super) shown: Filter,
-   /// The opened list with its songs.
+   /// The recent searches or your profile, on top of the opened list.
+   pub(in super::super) on_top: Option<Page>,
+   pub(in super::super) home: Home,
+   /// The part of the home page that shows everything.
+   pub(in super::super) expanded: Option<home::Part>,
+   /// What you have searched for before, the newest one first.
+   pub(in super::super) history: Vec<Item>,
+   /// Whether something was clicked that this search has found.
+   pub(in super::super) has_clicked_result: bool,
+   /// The liked songs were the last thing that was played here.
+   pub(in super::super) plays_liked: bool,
+   /// The opened list with its songs. Without one it's the home page.
    pub(in super::super) opened: Option<(List, Load<Tracks>)>,
    /// Text in the search field. The results are shown as long as it's not empty.
    pub(in super::super) query:  String,
@@ -152,6 +126,8 @@ pub(in super::super) struct Shelf {
    pub(in super::super) covers: HashMap<String, Option<String>>,
    /// How far our own login is, playlists can only be changed with that.
    pub(in super::super) account: account::Status,
+   /// Your name and picture, from any of the logins.
+   pub(in super::super) profile: Option<Profile>,
    /// Id of the account that is signed in.
    pub(in super::super) me: Option<String>,
    /// Which songs are in your lists, by the id of the list. Reading them takes a
@@ -170,6 +146,12 @@ impl Shelf {
          albums: None,
          artists: None,
          shown: Filter::Playlists,
+         on_top: None,
+         home: Home::default(),
+         expanded: None,
+         history: Vec::new(),
+         has_clicked_result: false,
+         plays_liked: false,
          opened: None,
          query:  String::new(),
          found:  Load::Loading,
@@ -179,6 +161,7 @@ impl Shelf {
          notice: None,
          covers: HashMap::new(),
          account: account::Status::Off,
+         profile: None,
          me: None,
          contents: HashMap::new(),
          picker: None,
@@ -235,21 +218,32 @@ impl Shelf {
 
    /// Lists that are in the middle: search results, or albums of an artist.
    pub(in super::super) fn results(&self) -> &[List] {
-      if self.is_searching() {
-         self.found.ready().map_or(&[], |found| &found.lists)
-      } else {
-         let tracks = self.opened.as_ref().and_then(|(_, tracks)| tracks.ready());
-         tracks.map_or(&[], |tracks| &tracks.albums)
+      match self.page() {
+         Page::Found => self.found.ready().map_or(&[], |found| &found.lists),
+         Page::Opened => self.opened_tracks().map_or(&[], |tracks| &tracks.albums),
+         _ => &[],
       }
    }
 
    /// The songs that are on the screen right now.
    pub(in super::super) fn tracks(&self) -> &[Track] {
-      if self.is_searching() {
-         self.found.ready().map_or(&[], |found| &found.tracks)
-      } else {
-         let tracks = self.opened.as_ref().and_then(|(_, tracks)| tracks.ready());
-         tracks.map_or(&[], |tracks| &tracks.items)
+      match self.page() {
+         Page::Found => self.found.ready().map_or(&[], |found| &found.tracks),
+         Page::Opened => self.opened_tracks().map_or(&[], |tracks| &tracks.items),
+         _ => &[],
+      }
+   }
+
+   fn opened_tracks(&self) -> Option<&Tracks> {
+      self.opened.as_ref()?.1.ready()
+   }
+
+   /// Songs and lists on the home page and in the recent searches.
+   fn items(&self) -> Vec<&Item> {
+      match self.page() {
+         Page::Home => self.home.parts().flat_map(|(.., items)| items).collect(),
+         Page::Recent => self.history.iter().chain(self.home.items(home::Part::Recent)).collect(),
+         _ => Vec::new(),
       }
    }
 
@@ -273,14 +267,16 @@ impl Shelf {
          .chain(self.own().ready().into_iter().flatten())
          .chain(self.lists.ready().into_iter().flatten());
       let queue = self.queue.ready().filter(|_| self.side == Some(Side::Queue));
-      let mut missing: Vec<String> = Vec::new();
-      for url in self
-         .tracks()
-         .iter()
-         .chain(queue.into_iter().flat_map(Queue::tracks))
+      let friends = if self.side == Some(Side::Friends) { friends::pictures() } else { Vec::new() };
+      let songs = self.tracks().iter().chain(queue.into_iter().flat_map(Queue::tracks));
+      let urls = songs
          .filter_map(|track| track.cover_url.as_ref())
-         .chain(lists.filter_map(|list| list.cover_url.as_ref()))
-      {
+         .chain(self.profile.iter().filter_map(|profile| profile.picture.as_ref()))
+         .chain(&friends)
+         .chain(self.items().into_iter().filter_map(Item::cover_url))
+         .chain(lists.filter_map(|list| list.cover_url.as_ref()));
+      let mut missing: Vec<String> = Vec::new();
+      for url in urls {
          if !self.covers.contains_key(url) && !missing.contains(url) {
             missing.push(url.clone());
          }

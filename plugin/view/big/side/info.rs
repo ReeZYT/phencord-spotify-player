@@ -9,6 +9,7 @@ use phencord_themes::{
 use super::super::{
    super::{
       super::{
+         language::say,
          scroll,
          state::Repeat,
       },
@@ -43,10 +44,10 @@ const MISSING: f32 = 76.0;
 
 /// Things that somebody could look for here.
 const NOT_POSSIBLE: [(&str, &str); 4] = [
+   ("Canvas and videos", "Spotify only shows them in its own apps"),
    ("Crossfade and Automix", "Turn them on in the Spotify app. Other apps can't change them"),
    ("Equalizer", "Spotify plays the sound itself, so nobody else can change it"),
    ("Play in a voice channel", "Only you can hear it. Spotify doesn't allow playing it for others"),
-   ("Listen along", "Discord doesn't tell plugins who is listening with you"),
 ];
 
 pub(super) fn info(scene: &Scene<'_>) -> Ui {
@@ -54,7 +55,7 @@ pub(super) fn info(scene: &Scene<'_>) -> Ui {
    let mut rows = vec![Row::new(HEADING, move |_| heading("Right now", width - 16.0))];
    rows.extend(facts(scene).into_iter().map(|(name, value)| {
       Row::new(FACT, move |_| {
-         let value = words(&value, Font::TITLE, width - 40.0, UiColor::Strong);
+         let value = words(say(&value), Font::TITLE, width - 40.0, UiColor::Strong);
          both(name, UiColor::Muted, value)
       })
    }));
@@ -106,5 +107,5 @@ fn both(name: &str, color: UiColor, value: Ui) -> Ui {
       padding: edges(4.0, 8.0, 0.0, 8.0),
       ..ElementStyle::default()
    };
-   boxed(panel(look, vec![words(name, Font::SMALL, 280.0, color), value]))
+   boxed(panel(look, vec![words(say(name), Font::SMALL, 280.0, color), value]))
 }

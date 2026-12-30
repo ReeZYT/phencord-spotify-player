@@ -10,6 +10,7 @@ use super::{
          Login,
          download,
       },
+      together,
       worker::{
          self as player,
          hurry,
@@ -27,6 +28,8 @@ use super::{
       self,
       Reader,
    },
+   history,
+   home,
    load,
    queue,
    shelf::Notice,
@@ -60,13 +63,15 @@ pub(super) fn start(generation: u64) -> bool {
 
 enum Next {
    Job(Job),
+   Home(home::Part),
    Covers(Vec<String>),
    /// Find out which songs are in it.
    Read(List),
 }
 
 /// Waits for something to do. `None` means the plugin was turned off.
-fn wait(generation: u64, may_read: bool) -> Option<Next> {
+/// `is_covers_turn` is there so that the home page and the covers take turns.
+fn wait(generation: u64, may_read: bool, is_covers_turn: bool) -> Option<Next> {
    let mut shared = shared();
    loop {
       if shared.generation != generation {
@@ -76,6 +81,10 @@ fn wait(generation: u64, may_read: bool) -> Option<Next> {
          return Some(Next::Job(job));
       }
       let mut covers = shared.shelf.as_ref().map(Shelf::missing_covers).unwrap_or_default();
+      let part = shared.shelf.as_ref().and_then(|shelf| shelf.home.next());
+      if let Some(part) = part.filter(|_| shared.is_open && (covers.is_empty() || !is_covers_turn)) {
+         return Some(Next::Home(part));
+      }
       if shared.is_open && !covers.is_empty() {
          covers.truncate(COVERS_AT_ONCE);
          return Some(Next::Covers(covers));
@@ -117,8 +126,11 @@ pub(super) fn change(generation: u64, change: impl FnOnce(&mut Shelf)) {
 pub(super) fn run(generation: u64, mut web: Web, mut own: Web) {
    let mut suggester = Suggester::default();
    let mut reader = Reader::default();
-   while let Some(next) = wait(generation, !reader.has_stopped) {
+   let mut is_covers_turn = false;
+   while let Some(next) = wait(generation, !reader.has_stopped, is_covers_turn) {
+      is_covers_turn = matches!(next, Next::Home(_));
       match next {
+         Next::Home(part) => home::load(generation, &mut web, &mut own, &mut suggester, part),
          Next::Job(Job::LoadLists) => {
             load::playlists(generation, &mut web, &mut own);
             reader.has_stopped = false;
@@ -136,9 +148,16 @@ pub(super) fn run(generation: u64, mut web: Web, mut own: Web) {
                play.shuffle();
             }
             let problem = start_music(&mut web, &play).err().map(Notice::new);
-            change(generation, |shelf| shelf.notice = problem);
+            if problem.is_some() {
+               together::stop();
+            }
+            // It already says who the music comes from.
+            if problem.is_some() || play.since.is_none() {
+               change(generation, |shelf| shelf.notice = problem);
+            }
             hurry();
          },
+         Next::Job(Job::PlayLiked(liked)) => load::play_liked(generation, &mut web, &mut own, &liked),
          Next::Job(Job::Suggest(playlist)) => {
             let song = suggester.next(&mut web, &playlist);
             if let Err(problem) = song.and_then(|song| web.queue(&song)) {
@@ -148,6 +167,10 @@ pub(super) fn run(generation: u64, mut web: Web, mut own: Web) {
          Next::Job(Job::Save { track, lists }) => edit::save(generation, &mut own, &track, &lists),
          Next::Job(Job::Remove { track, list }) => edit::remove(generation, &mut own, &track, &list),
          Next::Job(Job::Create { name, track }) => edit::create(generation, &mut own, &name, &track),
+         Next::Job(Job::SaveHistory) => {
+            let history = shared().shelf.as_ref().map(|shelf| shelf.history.clone());
+            history::save(&history.unwrap_or_default());
+         },
          Next::Read(list) => reader.read_page(generation, &mut own, list),
          Next::Covers(urls) => load_covers(generation, &web, urls),
       }

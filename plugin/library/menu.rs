@@ -5,6 +5,7 @@ use super::{
       account,
       state::Song,
    },
+   Item,
    Job,
    Kind,
    List,
@@ -48,6 +49,8 @@ impl Choice {
 pub(in super::super) enum Target<'a> {
    /// Position of a song in the middle.
    Shown(u64),
+   /// On the home page or in the recent searches, see [`super::place`].
+   Item(u64),
    /// Position in the queue.
    Queued(u64),
    Playing(&'a Song),
@@ -60,6 +63,12 @@ pub(in super::super) fn open_menu(target: Target<'_>, corner: Option<Corner>) {
    };
    let track = match target {
       Target::Shown(index) => shelf.tracks().get(index as usize).cloned(),
+      Target::Item(place) => {
+         match shelf.item(place) {
+            Some(Item::Song(track)) => Some(track.clone()),
+            _ => None,
+         }
+      },
       Target::Queued(index) => shelf.queued(index).cloned(),
       Target::Playing(song) => Track::playing(song),
    };

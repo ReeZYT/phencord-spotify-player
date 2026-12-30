@@ -8,6 +8,10 @@ use phencord_themes::{
 use super::{
    super::{
       super::{
+         language::{
+            say,
+            say_with,
+         },
          library::{
             Kind,
             List,
@@ -54,7 +58,7 @@ pub(super) fn head(scene: &Scene<'_>, list: &List, can_play: bool) -> Ui {
    let width = scene.room.name(COVER + PLAY);
    let lines = vec![
       words(kind, Font::SMALL, width, UiColor::Strong),
-      words(&list.name, Font::HUGE, width, UiColor::Strong),
+      words(list.title(), Font::HUGE, width, UiColor::Strong),
       words(&about(list), Font::SMALL, width, UiColor::Muted),
    ];
    let mut parts = vec![list_cover(scene.shelf, list, COVER), column(lines)];
@@ -82,5 +86,5 @@ fn about(list: &List) -> String {
 }
 
 pub(super) fn songs(count: u64) -> String {
-   if count == 1 { "1 song".to_owned() } else { format!("{count} songs") }
+   if count == 1 { say("1 song").to_owned() } else { say_with("{} songs", count) }
 }

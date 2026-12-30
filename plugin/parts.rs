@@ -148,4 +148,9 @@ pub(crate) enum Glyph {
    Person,
    Disc,
    Link,
+   Home,
+   Friends,
+   /// Listen along with a friend.
+   Headphones,
+   Cross,
 }

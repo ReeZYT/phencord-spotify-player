@@ -35,9 +35,12 @@ use sha2::{
 };
 
 use super::{
-   super::source::{
-      agent,
-      open,
+   super::{
+      language::say,
+      source::{
+         agent,
+         open,
+      },
    },
    spotify::{
       self,
@@ -48,11 +51,13 @@ use super::{
 /// The README tells everyone to enter this address at Spotify.
 const PORT: u16 = 43_821;
 const AUTHORIZE: &str = "https://accounts.spotify.com/authorize";
-/// See and change playlists and the songs with a heart.
+/// See and change playlists and the songs with a heart, and see what you listen to
+/// the most.
 pub(super) const SCOPES: &str = "playlist-read-private playlist-read-collaborative \
                                  playlist-modify-public playlist-modify-private user-library-read \
                                  user-library-modify user-follow-read \
-                                 user-read-playback-state user-read-recently-played";
+                                 user-read-playback-state user-read-recently-played \
+                                 user-top-read";
 const PATIENCE: Duration = Duration::from_mins(5);
 const MAX_REQUEST_BYTES: u64 = 16 * 1024;
 
@@ -196,10 +201,10 @@ fn answer(mut stream: TcpStream, attempt: &Attempt) -> Result<Option<Result<Stri
    let (head, text, result) = match attempt.understand(&first) {
       Request::Start => (format!("302 Found\r\nLocation: {}", attempt.question()?), "", None),
       Request::Done(code) => {
-         ("200 OK".to_owned(), "Done! You can close this and go back to Discord.", Some(Ok(code)))
+         ("200 OK".to_owned(), say("Done! You can close this and go back to Discord."), Some(Ok(code)))
       },
       Request::Refused(why) => {
-         let text = "Spotify didn't give the permission. Go back to Discord to try it again.";
+         let text = say("Spotify didn't give the permission. Go back to Discord to try it again.");
          ("200 OK".to_owned(), text, Some(Err(anyhow!("Spotify said {why}"))))
       },
       Request::Other => ("404 Not Found".to_owned(), "", None),

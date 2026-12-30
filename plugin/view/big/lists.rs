@@ -6,6 +6,7 @@ use super::{
    super::{
       super::{
          account::Status,
+         language::say,
          library::{
             Filter,
             Kind,
@@ -20,6 +21,7 @@ use super::{
       },
       OPEN_LIST,
       OWN_FILTER,
+      PLAY_LIST,
       SIGN_IN,
       style::{
          boxed,
@@ -45,6 +47,7 @@ use super::{
       icon,
       line_around,
       list_cover,
+      playable_cover,
       round_button,
       row,
       words,
@@ -65,7 +68,7 @@ use crate::plugins::api::{
    UiColor,
 };
 
-const COVER: f32 = 44.0;
+pub(super) const COVER: f32 = 44.0;
 pub(super) const ROW: f32 = COVER + 12.0;
 /// Everything next to the name: cover, sign and space.
 const REST: f32 = 116.0;
@@ -86,10 +89,14 @@ pub(super) fn lists(scene: &Scene<'_>) -> Ui {
                let action = UiAction::new(OPEN_LIST, index);
                let ground = ground_of(opened == Some(list), is_hovered);
                if room.is_narrow {
-                  only_cover(scene, list, action, ground)
-               } else {
-                  entry(scene, list, action, ground, None, room.lists - REST)
+                  return only_cover(scene, list, action, ground);
                }
+               let cover = if is_hovered {
+                  playable_cover(scene, list, COVER, UiAction::new(PLAY_LIST, index))
+               } else {
+                  list_cover(shelf, list, COVER)
+               };
+               entry(scene, list, cover, action, ground, None, room.lists - REST)
             })
          });
          let name = format!("phencord-player-lists-{:?}", shelf.shown);
@@ -128,15 +135,16 @@ fn nothing(shown: Filter, width: f32) -> Ui {
 /// How to get the permission to change playlists, if a client id is there.
 fn login(account: Status) -> Option<Ui> {
    let button = |text: &str| {
-      let text = words(text, Font::BUTTON, 230.0, GREEN);
+      let text = words(say(text), Font::BUTTON, 230.0, GREEN);
       row(UiAction::new(SIGN_IN, 0), None, vec![text])
    };
    let content = match account {
       Status::Off | Status::SignedIn => return None,
-      Status::WrongId => words("The client ID looks wrong", Font::TEXT, 230.0, UiColor::Muted),
+      Status::WrongId => words(say("The client ID looks wrong"), Font::TEXT, 230.0, UiColor::Muted),
       Status::SignedOut => button("Sign in to Spotify"),
       // Another click opens the browser again.
       Status::Waiting => button("Waiting for your browser"),
+      Status::Outdated => button("Sign in again to see more"),
       Status::Failed => button("That didn't work, try again"),
    };
    let look = ElementStyle {
@@ -168,6 +176,7 @@ fn only_cover(scene: &Scene<'_>, list: &List, action: UiAction, ground: Option<(
 pub(super) fn entry(
    scene: &Scene<'_>,
    list: &List,
+   cover: Ui,
    action: UiAction,
    ground: Option<(UiColor, f32)>,
    play: Option<UiAction>,
@@ -182,9 +191,9 @@ pub(super) fn entry(
    let is_playing = scene.is_playing(list);
    let color = if scene.is_source(list) { GREEN } else { UiColor::Strong };
    let mut parts = vec![
-      list_cover(scene.shelf, list, COVER),
+      cover,
       column(vec![
-         words(&list.name, Font::TITLE, width, color),
+         words(list.title(), Font::TITLE, width, color),
          words(&about, Font::SMALL, width, UiColor::Muted),
       ]),
    ];

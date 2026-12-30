@@ -1,9 +1,10 @@
 //! The big player, a window over the rest of Discord. It looks a lot like Spotify.
 //!
 //! ```text
-//!              search field             close
-//! library    | cover, name, play button       | the song that plays,
-//!            | number, song, album, length    | lyrics, queue or info
+//!         home | search field         profile, close
+//! library    | the home page, or a list:      | the song that plays,
+//!            | cover, name, play button       | lyrics, queue, friends
+//!            | number, song, album, length    | or info
 //!            | ...                            |
 //! cover, title, plus | buttons, bar | open the right side, volume
 //! ```
@@ -13,11 +14,14 @@
 
 mod chips;
 mod head;
+mod home;
 mod lists;
 mod menu;
 mod picker;
 mod pieces;
 mod playing;
+mod profile;
+mod recent;
 mod room;
 mod scroller;
 mod search;
@@ -43,7 +47,9 @@ pub(in super::super) use search::Typing;
 
 use super::{
    super::{
+      language::say,
       library::{
+         Item,
          List,
          Shelf,
          Side,
@@ -118,7 +124,12 @@ impl Scene<'_> {
 
    /// Whether the music comes from this list, also if it's paused.
    fn is_source(&self, list: &List) -> bool {
-      self.now.is_some_and(|now| list.is_source_of(now.song()))
+      self.now.is_some_and(|now| self.shelf.is_source(list, now.song()))
+   }
+
+   /// The same for a card.
+   fn comes_from(&self, item: &Item) -> bool {
+      self.now.is_some_and(|now| self.shelf.comes_from(item, now.song()))
    }
 
    fn is_playing(&self, list: &List) -> bool {
@@ -243,7 +254,7 @@ fn toast(text: &str) -> Ui {
    };
    let toast = Panel {
       ground: Some((WHITE, 1.0)),
-      ..panel(look, vec![pieces::words(text, Font::BUTTON, 600.0, DARK)])
+      ..panel(look, vec![pieces::words(say(text), Font::BUTTON, 600.0, DARK)])
    };
    boxed(panel(around, vec![boxed(toast)]))
 }

@@ -1,6 +1,7 @@
 //! What a click on a play button starts.
 
 use super::{
+   Item,
    Job,
    Kind,
    List,
@@ -8,6 +9,8 @@ use super::{
    PAGE,
    Play,
    Shelf,
+   Track,
+   page::is_searched,
    shared,
    suggester::random,
 };
@@ -20,7 +23,30 @@ impl Play {
          // Spotify can't start in the middle of an artist.
          length:  list.count.filter(|_| list.kind != Kind::Artist).unwrap_or(0),
          start:   None,
+         since:   None,
       })
+   }
+
+   /// Starts with any of these songs if it's shuffled.
+   pub(super) fn any_of(tracks: &[Track]) -> Self {
+      Self {
+         context: None,
+         tracks:  tracks.iter().map(|track| track.uri.clone()).collect(),
+         length:  tracks.len() as u64,
+         start:   None,
+         since:   None,
+      }
+   }
+
+   /// Only this song, and then its album. Otherwise the music would stop after it.
+   fn song(track: &Track) -> Self {
+      Self {
+         context: track.album_id.as_ref().map(|id| format!("spotify:album:{id}")),
+         tracks:  vec![track.uri.clone()],
+         length:  0,
+         start:   None,
+         since:   None,
+      }
    }
 
    /// Starts with any of the songs. If Spotify chooses the first one, it's always
@@ -39,6 +65,10 @@ impl Play {
    }
 }
 
+fn play_all(list: &List) -> Job {
+   Play::all_of(list).map_or_else(|| Job::PlayLiked(list.clone()), Job::Play)
+}
+
 /// Plays all of one of your lists, `index` is its position on the left.
 pub(in super::super) fn play_own(index: u64) {
    let mut shared = shared();
@@ -46,22 +76,74 @@ pub(in super::super) fn play_own(index: u64) {
    let Some(list) = lists.and_then(|lists| lists.get(index as usize)) else {
       return;
    };
-   if let Some(play) = Play::all_of(list) {
-      shared.add(Job::Play(play));
-   } else {
-      // The liked songs have no link, so this needs the songs themselves.
-      drop(shared);
-      play(None);
-   }
+   let job = play_all(list);
+   shared.add(job);
 }
 
 /// Plays all of a list in the middle, see [`Shelf::results`].
 pub(in super::super) fn play_found(index: u64) {
    let mut shared = shared();
-   let list = shared.shelf.as_ref().and_then(|shelf| shelf.results().get(index as usize));
-   if let Some(play) = list.and_then(Play::all_of) {
+   let list = shared.shelf.as_ref().and_then(|shelf| shelf.results().get(index as usize)).cloned();
+   if let Some((list, play)) = list.and_then(|list| Play::all_of(&list).map(|play| (list, play))) {
+      shared.remember_result(Item::List(list));
       shared.add(Job::Play(play));
    }
+}
+
+/// Opens a list of the home page or the recent searches, or plays the song. For
+/// `place` see [`super::place`].
+pub(in super::super) fn open_item(place: u64) {
+   match clicked(place) {
+      Some(Item::List(list)) => shared().open_clicked(list),
+      Some(Item::Song(track)) => shared().add(Job::Play(Play::song(&track))),
+      Some(Item::Search(_)) | None => {},
+   }
+}
+
+/// The same, but it also plays lists right away.
+pub(in super::super) fn play_item(place: u64) {
+   match clicked(place) {
+      Some(Item::List(list)) => shared().add(play_all(&list)),
+      Some(Item::Song(track)) => shared().add(Job::Play(Play::song(&track))),
+      Some(Item::Search(_)) | None => {},
+   }
+}
+
+/// What is there. If it's one of the recent searches it comes to the top.
+fn clicked(place: u64) -> Option<Item> {
+   let mut shared = shared();
+   let shelf = shared.shelf.as_mut()?;
+   let item = shelf.item(place)?.clone();
+   if is_searched(place) {
+      let job = shelf.remember(item.clone());
+      shared.add(job);
+   }
+   Some(item)
+}
+
+/// Plays only the song with this link.
+pub(in super::super) fn play_link(link: String) {
+   shared().add(Job::Play(Play {
+      context: None,
+      tracks:  vec![link],
+      length:  0,
+      start:   None,
+      since:   None,
+   }));
+}
+
+/// Plays the same song as somebody else, `since` is when theirs has started.
+pub(in super::super) fn play_along(link: &str, since: u64) {
+   let mut shared = shared();
+   shared.jobs.retain(|job| !matches!(job, Job::Play(_)));
+   shared.add(Job::Play(Play {
+      context: None,
+      tracks:  vec![link.to_owned()],
+      length:  0,
+      start:   None,
+      since:   Some(since),
+   }));
+   shared.start_thread();
 }
 
 /// Plays a song of the queue. `context` is what the music comes from, so that it
@@ -83,6 +165,7 @@ pub(in super::super) fn play_queued(index: u64, context: Option<String>) {
       tracks:  vec![track.uri.clone()],
       length:  0,
       start:   None,
+      since:   None,
    };
    shared.add(Job::Play(play));
 }
@@ -91,8 +174,16 @@ pub(in super::super) fn play_queued(index: u64, context: Option<String>) {
 pub(in super::super) fn play(index: Option<u64>) {
    let mut shared = shared();
    let play = shared.shelf.as_ref().and_then(|shelf| what_to_play(shelf, index));
-   if let Some(play) = play {
-      shared.add(Job::Play(play));
+   let track = shared.shelf.as_ref().zip(index).and_then(|(shelf, index)| shelf.tracks().get(index as usize));
+   if let Some(track) = track.cloned() {
+      shared.remember_result(Item::Song(track));
+   }
+   let opened = shared.shelf.as_ref().filter(|shelf| !shelf.is_searching()).and_then(|shelf| shelf.opened.as_ref());
+   let is_liked = opened.is_some_and(|(list, _)| list.kind == Kind::Liked);
+   match play {
+      Some(play) if is_liked => shared.play_liked(play),
+      Some(play) => shared.add(Job::Play(play)),
+      None => {},
    }
 }
 
@@ -104,8 +195,7 @@ fn what_to_play(shelf: &Shelf, index: Option<u64>) -> Option<Play> {
    let tracks = shelf.tracks().get(index.unwrap_or(0) as usize..)?;
    let first = tracks.first()?;
    let context = if shelf.is_searching() {
-      // Otherwise the music would stop after this song.
-      first.album_id.as_ref().map(|id| format!("spotify:album:{id}"))
+      Play::song(first).context
    } else {
       let list = opened.map(|(list, _)| list);
       // Spotify can't start in the middle of an artist.
@@ -122,5 +212,6 @@ fn what_to_play(shelf: &Shelf, index: Option<u64>) -> Option<Play> {
       tracks: tracks.iter().take(count).map(|track| track.uri.clone()).collect(),
       length: if index.is_none() { count as u64 } else { 0 },
       start: None,
+      since: None,
    })
 }

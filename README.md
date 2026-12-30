@@ -17,7 +17,9 @@ Phencord already has SpotifyControls, but that's only three buttons in the setti
 - Shuffle, previous, play/pause, next and repeat (green when on)
 - Fold it with the arrow, it stays folded after a restart
 - Click the cover to open Spotify
-- A [big player](#playlists-and-search) with your playlists, search, queue and the whole lyrics
+- A [big player](#playlists-and-search) with a home page, your playlists, search, queue and the whole lyrics
+- See what your [friends](#friends) listen to, and listen along
+- English and German
 - Follows your Discord theme colors
 - Also works when Spotify runs on your phone or any other device
 - Can play the music itself, so the Spotify app doesn't have to be open ([optional](#play-without-the-spotify-app))
@@ -63,9 +65,10 @@ The button with the two arrows next to the fold arrow opens the big player.
 
 With **Play without the Spotify app** the music comes from Discord, otherwise from the device you used last. Playing needs Spotify Premium.
 
-- **Left:** your playlists, albums and artists. A click opens one, a double click plays all of it
-- **Middle:** the songs in it, or what the search found. A click on a song plays it, another one pauses it
-- **Right:** the song that plays with a large cover, its lyrics, the queue with what you heard before, or where the music comes from and how good it is. The buttons at the bottom right switch between them. A click on a line of the lyrics jumps there
+- **Left:** your playlists, albums and artists. A click opens one, a double click plays all of it. Put the mouse on one and its cover becomes a button for play and pause
+- **Middle:** the [home page](#home-page), the songs of what you opened, or what the search found. A click on a song plays it, another one pauses it
+- **Top:** the house goes back to the home page, your picture opens your [profile](#profile-sound-and-language). A click into the empty search field shows your last searches
+- **Right:** the song that plays with a large cover, its lyrics, the queue with what you heard before, your friends, or where the music comes from and how good it is. The buttons at the bottom right switch between them. A click on a line of the lyrics jumps there
 - The three dots or a right click on a song open its menu: add it to a playlist or the queue, go to the artist or album, copy the link
 - Put the mouse on the bar of the song to see the time you would jump to
 - In a playlist the shuffle button has a third state with a star: after every three songs it plays one that isn't in the playlist but fits to it
@@ -81,11 +84,44 @@ While it's open it gets all the keys:
 | Tab, Shift+Tab | go through everything, Enter or Space clicks it |
 | Up, down | stay in the same list |
 | Ctrl+A, C, X, V | in the search field |
-| Esc | closes the menu, then the window |
+| Esc | closes the menu or the last searches, then the window |
 
-Spotify doesn't let other apps reorder the queue, or change crossfade, Automix and the equalizer. You can only do that in the Spotify app.
+Spotify doesn't let other apps reorder the queue, change crossfade, Automix and the equalizer, or show Canvas and videos. You can only do that in the Spotify app.
 
 This also goes through the Spotify account you linked in Discord. What you type into the search is only sent to Spotify.
+
+The last 30 things you searched for are saved in `%LOCALAPPDATA%\Phencord\plugin-data\spotify-player\search-history.json` and stay on this PC. Spotify doesn't tell other apps what you searched for on your phone. It does tell what you played there, so that's in the same place below your searches.
+
+### Home page
+
+Spotify keeps its own home page to itself, so the player makes one out of what it's allowed to see:
+
+- your playlists, the ones you played last come first
+- Daily Mix and the like, if Spotify's search finds them
+- songs that fit to what you listen to
+- what you played recently, new releases of your artists
+- your top artists and songs of the last month, only if you are [signed in](#editing-playlists)
+
+Parts that are empty aren't shown. It's loaded again every ten minutes.
+
+### Profile, sound and language
+
+Click your picture at the top right. You can change the language there, normally it's the one of Windows. Words like Artist and Playlist stay English.
+
+If [Discord plays the music itself](#play-without-the-spotify-app), there are two settings for the sound. The music stops for a moment when you change them:
+
+- **Loudness** makes all songs equally loud, or turns that off
+- **Exclusive mode** sends the sound to your device without Windows changing it. Everything else is silent while music plays, Discord calls too
+
+You also see the quality, but Spotify picks that one itself.
+
+### Friends
+
+The button with the two people shows what your Discord friends play on Spotify, and what they played before. This comes from their Discord status, so they need to have Spotify linked and visible there. If the list says that it doesn't know your friends yet, restart Discord once.
+
+The headphones next to a friend play the same song at the same position, and the next ones too. If the friend pauses, your music pauses too. It ends when you pick your own music or click the headphones again. Everybody hears it from their own account, so you need Spotify Premium.
+
+This isn't a real Jam. Only the Spotify app can start one, there's a button for that below your friends.
 
 ## Editing playlists
 
@@ -96,11 +132,13 @@ Spotify doesn't let Discord change your playlists or see the artists you follow,
 3. Copy the **Client ID** into **Spotify client ID** in the settings of the player. You don't need the client secret, so don't enter it anywhere
 4. Open the big player, click **Sign in to Spotify** at the bottom left and say yes in the browser
 
-Now every song has a plus, the one that plays has a heart for your liked songs, and you see the artists you follow. The plus is a green check mark if the song is in one of your playlists already. It opens the same window as in Spotify: check the playlists the song should be in, uncheck the others and click **Done**. **New playlist** makes a private one with this song. It's named like the song, or like what you typed into the search field above it. If a song is in a playlist twice, unchecking removes both.
+Now every song has a plus, the one that plays has a heart for your liked songs, you see the artists you follow, and your top artists and songs on the home page. The plus is a green check mark if the song is in one of your playlists already. It opens the same window as in Spotify: check the playlists the song should be in, uncheck the others and click **Done**. **New playlist** makes a private one with this song. It's named like the song, or like what you typed into the search field above it. If a song is in a playlist twice, unchecking removes both.
 
 To know where the check marks go, the player reads the songs of your own playlists while it's open. With thousands of songs that takes a few seconds.
 
-The login is saved in `%LOCALAPPDATA%\Phencord\plugin-data\spotify-player\login.json` and only goes to Spotify. Delete that file, or remove the app in your [Spotify account](https://www.spotify.com/account/apps/), to sign out.
+The login is saved in `%LOCALAPPDATA%\Phencord\plugin-data\spotify-player\login.json` and only goes to Spotify. To sign out, click **Sign out** in your profile. You can also remove the app in your [Spotify account](https://www.spotify.com/account/apps/).
+
+If you signed in with an older version, everything still works, but the top artists and songs need you to sign in again.
 
 ## Where the song comes from
 
@@ -161,9 +199,13 @@ Then run `install.cmd` in `dist/`.
 |---|---|
 | `plugin/source/` | gets the song: `windows.rs` from this PC, `connect.rs` from other devices |
 | `plugin/soloist/` | plays without the Spotify app: downloads, starts and controls Soloist |
-| `plugin/library/` | your playlists and the search for the big player |
+| `plugin/library/` | your playlists, the search and the home page for the big player |
 | `plugin/account/` | the login that is needed to change playlists |
 | `plugin/keyboard/` | the keys in the big player |
+| `plugin/language/` | the German texts |
+| `plugin/friends.rs` | what your friends listen to |
+| `plugin/together.rs` | listening along with one of them |
+| `plugin/preferences.rs` | what you chose in your profile |
 | `plugin/popup.rs` | where the menu of a song and the window for playlists open |
 | `plugin/scroll.rs` | how far its lists are scrolled |
 | `plugin/lyrics/` | finds the lyrics and knows which line comes when |

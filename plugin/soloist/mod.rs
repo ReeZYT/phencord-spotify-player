@@ -36,6 +36,8 @@ pub(super) use messages::{
 };
 
 use super::{
+   language::say,
+   preferences::Sound,
    state::Song,
    worker::{
       self,
@@ -98,6 +100,9 @@ struct Shared {
    /// notices that it has to end.
    generation: u64,
    key:        Option<String>,
+   sound:      Sound,
+   /// Go on with the music as soon as it runs again.
+   resume:     bool,
    status:     Status,
    live:       Live,
    orders:     VecDeque<Order>,
@@ -106,6 +111,11 @@ struct Shared {
 static SHARED: Mutex<Shared> = Mutex::new(Shared {
    generation: 0,
    key:        None,
+   sound:      Sound {
+      loudness:     None,
+      is_exclusive: false,
+   },
+   resume:     false,
    status:     Status::Off,
    live:       Live::NOTHING,
    orders:     VecDeque::new(),
@@ -115,13 +125,17 @@ fn shared() -> MutexGuard<'static, Shared> {
    SHARED.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Turns it on with the key from the settings, or off with `None`.
-pub(super) fn configure(key: Option<&str>) {
+/// Turns it on with the key from the settings, or off with `None`. Soloist only
+/// takes another `sound` when it starts, so this can restart it.
+pub(super) fn configure(key: Option<&str>, sound: Sound) {
    let key = key.map(|key| key.trim().to_owned());
    let mut shared = shared();
-   if shared.key == key {
+   if shared.key == key && (shared.sound == sound || key.is_none()) {
       return;
    }
+   let is_same_key = shared.key == key;
+   shared.resume = is_same_key && (shared.resume || (shared.live.is_active && shared.live.is_playing()));
+   shared.sound = sound;
    shared.key.clone_from(&key);
    shared.generation += 1;
    shared.live = Live::NOTHING;
@@ -136,7 +150,7 @@ pub(super) fn configure(key: Option<&str>) {
    let generation = shared.generation;
    drop(shared);
    if let Some(key) = key.filter(|_| should_run) {
-      keeper::start(generation, key);
+      keeper::start(generation, key, sound, !is_same_key);
    }
 }
 
@@ -153,6 +167,9 @@ fn set_status(generation: u64, status: Status) {
    let mut shared = shared();
    if shared.generation == generation && shared.status != status {
       shared.status = status;
+      if status == Status::Ready && std::mem::take(&mut shared.resume) {
+         shared.orders.push_back(Order::PlayHere);
+      }
       drop(shared);
       worker::hurry();
    }
@@ -220,7 +237,7 @@ pub(super) fn idle_song() -> Option<Song> {
    (status != Status::Off).then(|| {
       Song {
          title: "Spotify".to_owned(),
-         artist: status.text().to_owned(),
+         artist: say(status.text()).to_owned(),
          is_idle: true,
          can_control: status == Status::Ready,
          ..Song::default()

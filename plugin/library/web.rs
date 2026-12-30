@@ -14,7 +14,6 @@ use super::{
          Login,
          agent,
          now_ms,
-         text,
       },
    },
    Found,
@@ -151,9 +150,8 @@ impl Web {
       self.playlists_at(&format!("/users/{id}/playlists"))
    }
 
-   pub(super) fn my_id(&mut self) -> Result<String, Problem> {
-      let me = self.get("/me", &[])?;
-      text(&me["id"]).ok_or(Problem::NotFound)
+   fn my_id(&mut self) -> Result<String, Problem> {
+      Ok(self.profile()?.id)
    }
 
    fn playlists_at(&mut self, path: &str) -> Result<Vec<List>, Problem> {
@@ -256,7 +254,7 @@ impl Web {
 
    /// Without a `device` it's the one that was used last.
    pub(super) fn play(&mut self, play: &Play, device: Option<&str>) -> Result<(), Problem> {
-      let body = match (&play.context, play.tracks.first()) {
+      let mut body = match (&play.context, play.tracks.first()) {
          (Some(context), None) => play.start.map_or_else(
             || json!({ "context_uri": context }),
             |start| json!({ "context_uri": context, "offset": { "position": start } }),
@@ -269,6 +267,9 @@ impl Web {
             json!({ "uris": tracks })
          },
       };
+      if let Some(since) = play.since {
+         body["position_ms"] = now_ms().saturating_sub(since).into();
+      }
       let query: Vec<_> = device.map(|id| ("device_id", id)).into_iter().collect();
       self
          .request("PUT", "/me/player/play", &query, Some(&body))

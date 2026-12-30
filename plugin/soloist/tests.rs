@@ -271,21 +271,21 @@ fn remembers_the_last_playlist_and_volume() {
 #[test]
 fn says_what_is_missing() {
    let _lock = super::super::tests::lock();
-   configure(None);
+   configure(None, Sound::default());
    assert!(idle_song().is_none());
 
-   configure(Some("  "));
+   configure(Some("  "), Sound::default());
    let song = idle_song().unwrap();
    assert!(song.is_idle && !song.can_control);
    assert_eq!(song.artist, "Add your key in the settings");
    assert_eq!(page(), Some(KEY_PAGE));
 
-   configure(Some("my key"));
+   configure(Some("my key"), Sound::default());
    assert_eq!(idle_song().unwrap().artist, "The key in the settings looks wrong");
-   configure(Some("spak_half"));
+   configure(Some("spak_half"), Sound::default());
    assert_eq!(idle_song().unwrap().artist, "The key in the settings looks wrong");
    assert!(!is_ready() && playing_here().is_none());
-   configure(None);
+   configure(None, Sound::default());
    assert_eq!(page(), None);
 }
 

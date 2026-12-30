@@ -26,6 +26,7 @@ use super::{
    Status,
    super::{
       files,
+      preferences::Sound,
       source::now_ms,
    },
    install,
@@ -55,15 +56,16 @@ const TOO_OLD: i32 = 10;
 /// Two at the same time would fight over the same files.
 static ONLY_ONE: Mutex<()> = Mutex::new(());
 
-pub(super) fn start(generation: u64, key: String) {
+/// Waits a bit if somebody `is_typing` the key.
+pub(super) fn start(generation: u64, key: String, sound: Sound, is_typing: bool) {
    let thread = std::thread::Builder::new()
       .name("phencord-spotify-soloist".to_owned())
       .spawn(move || {
-         if !pause(generation, WHILE_TYPING) {
+         if is_typing && !pause(generation, WHILE_TYPING) {
             return;
          }
          let _only_one = ONLY_ONE.lock().unwrap_or_else(PoisonError::into_inner);
-         run(generation, &key);
+         run(generation, &key, sound);
       });
    if let Err(e) = thread {
       log::warn!("spotify player: could not start the thread for Soloist: {e}");
@@ -80,7 +82,7 @@ fn pause(generation: u64, pause: Duration) -> bool {
    is_current(generation)
 }
 
-fn run(generation: u64, key: &str) {
+fn run(generation: u64, key: &str, sound: Sound) {
    let Some(dir) = files::dir() else {
       log::warn!("spotify player: there is no folder for Soloist");
       set_status(generation, Status::Failed);
@@ -89,7 +91,7 @@ fn run(generation: u64, key: &str) {
    let mut retry = FIRST_RETRY;
    while is_current(generation) {
       let started = Instant::now();
-      let result = keep(generation, key, &dir);
+      let result = keep(generation, key, sound, &dir);
       if !is_current(generation) {
          return;
       }
@@ -109,7 +111,7 @@ fn run(generation: u64, key: &str) {
 }
 
 /// Starts Soloist and stays connected until it ends or the settings change.
-fn keep(generation: u64, key: &str, dir: &Path) -> Result<()> {
+fn keep(generation: u64, key: &str, sound: Sound, dir: &Path) -> Result<()> {
    let exe = exe(generation, dir)?;
    if !is_current(generation) {
       return Ok(());
@@ -117,7 +119,7 @@ fn keep(generation: u64, key: &str, dir: &Path) -> Result<()> {
    set_status(generation, Status::Starting);
    process::save_key(&exe, &dir.join("data"), key)?;
    let mut memory = Memory::load(dir);
-   let mut process = Process::start(&exe, dir, memory.volume, key)?;
+   let mut process = Process::start(&exe, dir, memory.volume, sound, key)?;
    let port = wait_for_port(generation, dir, &mut process)?;
    let mut session = session::connect(port)?;
    log::info!("spotify player: Soloist is running");

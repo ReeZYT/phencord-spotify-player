@@ -63,7 +63,7 @@ use crate::plugins::api::{
 
 const COVER: f32 = 56.0;
 /// Both sides are equally wide, that keeps the buttons in the middle.
-const SIDE: f32 = 320.0;
+const SIDE: f32 = 344.0;
 const NARROW_SIDE: f32 = 210.0;
 const VOLUME: f32 = 120.0;
 const NARROW_VOLUME: f32 = 28.0;

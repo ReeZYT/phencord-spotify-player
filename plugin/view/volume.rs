@@ -10,6 +10,7 @@ use phencord_themes::{
 
 use super::{
    super::{
+      language::say_with,
       parts::{
          Drag,
          Glyph,
@@ -56,7 +57,7 @@ pub(super) fn volume(now: &NowPlaying, looks: Looks) -> Option<Ui> {
          MUTE,
          0,
          Glyph::Volume,
-         &format!("Mute ({percent}%)"),
+         &say_with("Mute ({}%)", percent),
          false,
          BUTTON,
       )

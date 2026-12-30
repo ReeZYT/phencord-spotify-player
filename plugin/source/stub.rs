@@ -22,3 +22,7 @@ impl Windows {
 }
 
 pub(in super::super) fn open(_link: &str) {}
+
+pub(in super::super) fn languages() -> Vec<String> {
+   Vec::new()
+}

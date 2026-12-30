@@ -8,6 +8,7 @@ use phencord_themes::{
 use super::{
    super::{
       super::{
+         language::say,
          library::Filter,
          parts::Panel,
       },
@@ -49,8 +50,19 @@ const fn name(filter: Filter) -> &'static str {
 
 /// `key` is the action of a click, its argument is the position in `filters`.
 pub(super) fn chips(filters: &[Filter], chosen: Filter, key: u32) -> Ui {
-   let chip = |(&filter, index): (&Filter, u64)| {
-      let is_chosen = filter == chosen;
+   let names: Vec<_> = filters.iter().map(|&filter| name(filter)).collect();
+   let chosen = filters.iter().position(|&filter| filter == chosen);
+   let look = ElementStyle {
+      padding: edges(0.0, 8.0, 0.0, 8.0),
+      ..ElementStyle::default()
+   };
+   boxed(panel(look, vec![choices(&names, chosen, key)]))
+}
+
+/// The same for anything else, `chosen` is the position in `names`.
+pub(super) fn choices(names: &[&str], chosen: Option<usize>, key: u32) -> Ui {
+   let chip = |(index, name): (usize, &&str)| {
+      let is_chosen = chosen == Some(index);
       let look = ElementStyle {
          align_items: Some(AlignVal::Center),
          height: px(HEIGHT),
@@ -61,18 +73,17 @@ pub(super) fn chips(filters: &[Filter], chosen: Filter, key: u32) -> Ui {
       };
       let color = if is_chosen { DARK } else { UiColor::Strong };
       boxed(Panel {
-         press: Some(UiAction::new(key, index)),
+         press: Some(UiAction::new(key, index as u64)),
          ground: Some(if is_chosen { (WHITE, 1.0) } else { (UiColor::Muted, ground::CHOSEN) }),
-         ..panel(look, vec![words(name(filter), Font { size: 13.0, ..Font::BUTTON }, 100.0, color)])
+         ..panel(look, vec![words(say(name), Font { size: 13.0, ..Font::BUTTON }, 100.0, color)])
       })
    };
    let look = ElementStyle {
       align_items: Some(AlignVal::Center),
       column_gap: px(6.0),
       height: px(ROW),
-      padding: edges(0.0, 8.0, 0.0, 8.0),
       flex_shrink: Some(0.0),
       ..ElementStyle::default()
    };
-   boxed(panel(look, filters.iter().zip(0..).map(chip).collect()))
+   boxed(panel(look, names.iter().enumerate().map(chip).collect()))
 }

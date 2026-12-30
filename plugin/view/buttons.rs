@@ -9,6 +9,7 @@ use phencord_themes::{
 
 use super::{
    super::{
+      language::say,
       parts::{
          Glyph,
          GlyphButton,
@@ -132,7 +133,7 @@ pub(super) fn button(key: u32, arg: u64, glyph: Glyph, tooltip: &str, is_on: boo
       glyph,
       icon,
       fallback,
-      tooltip: tooltip.to_owned(),
+      tooltip: say(tooltip).to_owned(),
       size,
       color: if is_on { GREEN } else { UiColor::Muted },
       action: UiAction::new(key, arg),
@@ -158,6 +159,8 @@ const fn stand_in(glyph: Glyph) -> (&'static str, &'static str) {
       Glyph::Lyrics => ("VoiceNormal", "♪"),
       Glyph::Queue => ("Menu", "≡"),
       Glyph::Info => ("CircleInformation", "i"),
+      Glyph::Home => ("Menu", "⌂"),
+      Glyph::Friends => ("Menu", "☺"),
       // The other ones are only used without a button of Discord.
       Glyph::Plus | Glyph::PlusCircle => ("Plus", "+"),
       _ => ("Check", "✓"),

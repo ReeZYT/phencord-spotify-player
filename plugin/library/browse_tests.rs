@@ -104,7 +104,8 @@ fn shows_albums_artists_and_the_queue() {
    assert_eq!(choose(Choice::Queue), None);
    until(|shelf| shelf.notice.as_ref().is_some_and(|notice| notice.text == "Added to queue"));
    open_menu(Target::Queued(0), None);
-   assert_eq!(choose(Choice::Copy).as_deref(), Some("https://open.spotify.com/track/next"));
+   let link = "https://open.spotify.com/track/next".to_owned();
+   assert_eq!(choose(Choice::Copy), Some(link));
 
    let requests: Vec<_> = requests.try_iter().collect();
    let asked = requests.iter().filter(|request| request.starts_with("GET /me/player/queue"));

@@ -102,9 +102,9 @@ fn the_right_side_shows_lyrics_queue_and_info() {
    click(view::LINE, 10_000);
    let position = worker::current().unwrap().position(now_ms());
    assert!((10_000..11_000).contains(&position), "{position}");
-   click(view::SIDE + 3, 0);
+   click(view::SIDE + 4, 0);
    assert!(has("iPhone") && has("Equalizer"));
-   click(view::SIDE + 3, 0);
+   click(view::SIDE + 4, 0);
    assert!(!has("Equalizer"));
    worker::set(None);
    library::stop();
@@ -125,7 +125,7 @@ fn every_button_on_the_right_works() {
       keys.sort_unstable();
       keys.dedup();
       assert_eq!(keys.len(), count, "two buttons have the same key");
-      assert!((0..4).all(|index| keys.contains(&(view::SIDE + index))));
+      assert!((0..5).all(|index| keys.contains(&(view::SIDE + index))));
       let is_open = keys.contains(&view::CLOSE_SIDE);
       assert_eq!(is_open, library::current().unwrap().side.is_some());
       library::current().unwrap().side
