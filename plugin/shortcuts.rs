@@ -108,7 +108,7 @@ fn key_name(key: u8) -> Option<String> {
       0x27 => "→",
       0x28 => "↓",
       0x2D => "Insert",
-      0x2E => "Delete",
+      0x2E => "Del",
       0x6A => "Num *",
       0x6B => "Num +",
       0x6D => "Num -",

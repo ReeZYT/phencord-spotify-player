@@ -1,13 +1,7 @@
 //! The middle: the songs of the opened list, or what the search found. The other
 //! pages have files of their own.
 
-use phencord_themes::{
-   AlignVal,
-   EdgeLengths,
-   ElementStyle,
-   JustifyVal,
-   LengthVal,
-};
+use phencord_themes::ElementStyle;
 
 use super::{
    super::{
@@ -19,41 +13,20 @@ use super::{
             List,
             Load,
             Page,
-            Track,
             Tracks,
          },
-         parts::{
-            Glyph,
-            Panel,
-         },
+         parts::Glyph,
          scroll,
-         state::{
-            NowPlaying,
-            Song,
-         },
-         text,
       },
-      ADD,
       FOUND_FILTER,
-      MENU,
       MORE,
       OPEN_FOUND,
       PLAY_FOUND,
-      PLAY_TRACK,
       style::{
          ZERO,
          boxed,
-         edges,
-         line,
-         panel,
-         px,
       },
-      tokens::{
-         Font,
-         GAP,
-         GREEN,
-         HAIRLINE,
-      },
+      tokens::Font,
    },
    Scene,
    chips::chips,
@@ -65,26 +38,19 @@ use super::{
    },
    pane,
    pieces::{
-      SMALL_BUTTON,
-      add_button,
-      centered,
-      column,
-      cover,
       ground_of,
       heading,
-      icon,
       list_cover,
-      muted,
       row,
-      small_button,
-      song_row,
       words,
    },
-   podcast::{
-      second_line,
-      texts,
-   },
    profile,
+   rows::{
+      COVER,
+      ROW,
+      columns,
+      track_rows,
+   },
    scroller::{
       Row,
       scroller,
@@ -94,6 +60,7 @@ use super::{
       failed,
       loading,
    },
+   tools::tools,
 };
 use crate::plugins::api::{
    Ui,
@@ -101,12 +68,7 @@ use crate::plugins::api::{
    UiColor,
 };
 
-const COVER: f32 = 40.0;
-const ROW: f32 = COVER + 14.0;
 const HEADING: f32 = 48.0;
-/// For the number or the play sign.
-const NUMBER: f32 = 28.0;
-const LENGTH: f32 = 40.0;
 /// So many songs are above everything else that the search found.
 const FIRST_SONGS: usize = 6;
 
@@ -170,7 +132,7 @@ fn result_rows<'a>(scene: &'a Scene<'a>, part: Filter) -> Vec<Row<'a>> {
             let action = UiAction::new(OPEN_FOUND, index);
             let play = UiAction::new(PLAY_FOUND, index);
             let cover = list_cover(scene.shelf, list, lists::COVER);
-            entry(scene, list, cover, action, ground_of(false, is_hovered), Some(play), width - 150.0)
+            boxed(entry(scene, list, cover, action, ground_of(false, is_hovered), Some(play), width - 150.0))
          })
       })
       .collect();
@@ -196,109 +158,30 @@ fn opened(scene: &Scene<'_>, list: &List, tracks: &Load<Tracks>) -> Vec<Ui> {
       Load::Ready(tracks) => {
          let mut rows = track_rows(scene);
          if tracks.next.is_some() {
-            // They are loaded by themselves if somebody scrolls down to this.
-            rows.push(Row::new(ROW, |is_hovered| {
-               let more = words(say("Show more"), Font::BUTTON, 200.0, UiColor::Strong);
+            // They are loaded by themselves if somebody scrolls down to this. To sort or
+            // find songs all of them are needed.
+            let is_loading = scene.shelf.is_ordered() || list.kind == Kind::Radio;
+            let text = if is_loading { "Loading the other songs" } else { "Show more" };
+            rows.push(Row::new(ROW, move |is_hovered| {
+               let more = words(say(text), Font::BUTTON, 300.0, UiColor::Strong);
                row(UiAction::new(MORE, 0), ground_of(false, is_hovered), vec![more])
             }));
          }
          rows.extend(result_rows(scene, Filter::Albums));
-         let name = format!("phencord-player-songs-{:?}-{}", list.kind, list.id);
-         (true, vec![columns(scene), scroller(scene, scroll::SONGS, 0.0, &name, &rows)])
+         let order = &scene.shelf.order;
+         let order = (order.by, order.is_reversed, &order.words);
+         let name = format!("phencord-player-songs-{:?}-{}-{order:?}", list.kind, list.id);
+         let mut parts: Vec<_> = tools(scene).into_iter().collect();
+         if rows.is_empty() {
+            parts.push(empty(Glyph::Search, "Nothing found", "No song in this playlist has these words", width));
+         } else {
+            parts.extend([columns(scene), scroller(scene, scroll::SONGS, 0.0, &name, &rows)]);
+         }
+         // A radio without its songs would stop after the first one.
+         (list.kind != Kind::Radio || tracks.next.is_none(), parts)
       },
    };
    let mut parts = vec![head(scene, list, can_play || list.kind == Kind::Artist)];
    parts.extend(content);
    parts
-}
-
-fn fixed(width: f32, side: JustifyVal, child: Ui) -> Ui {
-   let look = ElementStyle {
-      justify_content: Some(side),
-      width: px(width),
-      flex_shrink: Some(0.0),
-      ..ElementStyle::default()
-   };
-   boxed(panel(look, vec![child]))
-}
-
-/// What the columns below are.
-fn columns(scene: &Scene<'_>) -> Ui {
-   let [title, album] = texts(scene);
-   let mut parts = vec![
-      fixed(NUMBER, JustifyVal::Center, muted("#", NUMBER)),
-      column(vec![muted(say("Title"), title)]),
-   ];
-   if album > 0.0 {
-      parts.push(fixed(album, JustifyVal::Start, muted("Album", album)));
-   }
-   let buttons = if scene.shelf.can_add() { 2.0 * SMALL_BUTTON + GAP } else { SMALL_BUTTON };
-   parts.push(fixed(LENGTH, JustifyVal::End, icon(Glyph::Clock, 14.0, UiColor::Muted)));
-   parts.push(fixed(buttons, JustifyVal::Start, muted("", 0.0)));
-   let look = ElementStyle {
-      align_items: Some(AlignVal::Center),
-      column_gap: px(GAP),
-      height: px(28.0),
-      // The same space as the rows have.
-      margin: edges(0.0, 8.0, 6.0, 8.0),
-      padding: edges(0.0, 8.0, 0.0, 8.0),
-      border_widths: EdgeLengths {
-         bottom: Some(LengthVal::DevicePx(1.0)),
-         ..EdgeLengths::default()
-      },
-      flex_shrink: Some(0.0),
-      ..ElementStyle::default()
-   };
-   boxed(Panel {
-      line: Some((UiColor::Muted, HAIRLINE)),
-      ..panel(look, parts)
-   })
-}
-
-/// The songs that are on the screen, the playing one is green.
-fn track_rows<'a>(scene: &'a Scene<'a>) -> Vec<Row<'a>> {
-   let current = scene.now.map(NowPlaying::song);
-   let position = current.and_then(|current| scene.shelf.position_of(current));
-   let rows = scene.shelf.tracks().iter().enumerate();
-   rows
-      .map(|(index, track)| {
-         let current = current.filter(|_| position == Some(index));
-         Row::new(ROW, move |is_hovered| song(scene, track, index as u64, current, is_hovered))
-      })
-      .collect()
-}
-
-/// `current` is there if this is the song that plays or is paused.
-fn song(scene: &Scene<'_>, track: &Track, index: u64, current: Option<&Song>, is_hovered: bool) -> Ui {
-   let shelf = scene.shelf;
-   let [title, album] = texts(scene);
-   let (color, sign_color) = match current {
-      Some(_) => (GREEN, GREEN),
-      None => (UiColor::Strong, UiColor::Muted),
-   };
-   let sign = if current.is_some_and(|song| song.is_playing) {
-      icon(Glyph::Pause, 16.0, GREEN)
-   } else if is_hovered || shelf.is_searching() {
-      icon(Glyph::Play, 16.0, sign_color)
-   } else {
-      line((index + 1).to_string(), 14.0, 18.0, 400.0, sign_color)
-   };
-   let mut parts = vec![
-      boxed(centered(NUMBER, sign)),
-      cover(shelf.cover(track.cover_url.as_ref()), COVER),
-      column(vec![
-         words(&track.title, Font::TITLE, title, color),
-         muted(&second_line(scene, track), title),
-      ]),
-   ];
-   if album > 0.0 {
-      parts.push(fixed(album, JustifyVal::Start, muted(&track.album, album)));
-   }
-   parts.push(fixed(LENGTH, JustifyVal::End, muted(&text::time(track.duration_ms), LENGTH + 10.0)));
-   if shelf.can_add() {
-      parts.push(add_button(shelf.is_saved(&track.uri), UiAction::new(ADD, index)));
-   }
-   let menu = UiAction::new(MENU, index);
-   parts.push(small_button(Glyph::Dots, UiColor::Muted, menu));
-   song_row(UiAction::new(PLAY_TRACK, index), menu, ground_of(false, is_hovered), parts)
 }

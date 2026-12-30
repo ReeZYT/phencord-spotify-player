@@ -100,6 +100,9 @@ pub(crate) struct Drag {
    /// Length of the knob, relative to the height of the box.
    pub(crate) knob:        f32,
    pub(crate) is_vertical: bool,
+   /// Key of the action for when it's let go, its argument is 1. It's 0 if we have
+   /// missed that.
+   pub(crate) end:         Option<u32>,
 }
 
 /// Button with one of our own icons. If that can't be drawn it uses Discord's
@@ -162,4 +165,16 @@ pub(crate) enum Glyph {
    /// Listen along with a friend.
    Headphones,
    Cross,
+   /// Lines of different lengths.
+   Sort,
+   ArrowUp,
+   ArrowDown,
+   /// An arrow to a line.
+   ToTop,
+   ToEnd,
+   Pencil,
+   Trash,
+   /// Six dots, moves a song.
+   Grip,
+   Radio,
 }

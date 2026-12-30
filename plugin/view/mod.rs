@@ -30,6 +30,8 @@ use bar::{
 #[cfg(test)] pub(super) use bar::PARTS;
 pub(super) use bar::position_of;
 pub(super) use big::{
+   MENU_WIDTH,
+   menu_height,
    Scene,
    Typing,
    big,
@@ -157,6 +159,25 @@ pub(super) const SHORTCUT: u32 = 81;
 pub(super) const SET_SHORTCUT: u32 = 82;
 /// Saves the opened album, or follows the artist or podcast. Also takes that back.
 pub(super) const KEEP: u32 = 83;
+/// The field that looks for songs in the opened playlist.
+pub(super) const FILTER: u32 = 84;
+pub(super) const CLEAR_FILTER: u32 = 85;
+/// Opens the menu with the ways to sort it.
+pub(super) const SORT: u32 = 86;
+/// Its argument is the position in `library::SortBy::ALL`.
+pub(super) const SORT_BY: u32 = 87;
+/// The menu of a playlist. 0 is the opened one, the others are one more than their
+/// position on the left.
+pub(super) const LIST_MENU: u32 = 88;
+/// In that menu, `NAME` is the name itself.
+pub(super) const RENAME: u32 = 89;
+pub(super) const NAME: u32 = 94;
+pub(super) const DELETE: u32 = 90;
+/// Yes, really.
+pub(super) const CONFIRM: u32 = 91;
+/// The handle of a song that can be moved, and when that is let go.
+pub(super) const GRAB: u32 = 92;
+pub(super) const DROP: u32 = 93;
 // Your friends, the argument is their id.
 /// Plays the song that a friend has heard.
 pub(super) const PLAY_HEARD: u32 = 77;

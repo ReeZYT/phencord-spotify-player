@@ -19,6 +19,7 @@ use super::{
          },
          scroll,
       },
+      LIST_MENU,
       OPEN_LIST,
       OWN_FILTER,
       PLAY_LIST,
@@ -47,6 +48,7 @@ use super::{
       icon,
       line_around,
       list_cover,
+      plain_row,
       playable_cover,
       round_button,
       row,
@@ -88,15 +90,24 @@ pub(super) fn lists(scene: &Scene<'_>) -> Ui {
             Row::new(ROW, move |is_hovered| {
                let action = UiAction::new(OPEN_LIST, index);
                let ground = ground_of(opened == Some(list), is_hovered);
+               // The opened playlist has 0 there.
+               let menu = shelf.can_manage(list).then(|| UiAction::new(LIST_MENU, index + 1));
+               let with_menu = |row| {
+                  boxed(Panel {
+                     right_press: menu,
+                     tells_place: menu.is_some(),
+                     ..row
+                  })
+               };
                if room.is_narrow {
-                  return only_cover(scene, list, action, ground);
+                  return with_menu(only_cover(scene, list, action, ground));
                }
                let cover = if is_hovered {
                   playable_cover(scene, list, COVER, UiAction::new(PLAY_LIST, index))
                } else {
                   list_cover(shelf, list, COVER)
                };
-               entry(scene, list, cover, action, ground, None, room.lists - REST)
+               with_menu(entry(scene, list, cover, action, ground, None, room.lists - REST))
             })
          });
          let name = format!("phencord-player-lists-{:?}", shelf.shown);
@@ -158,7 +169,7 @@ fn login(account: Status) -> Option<Ui> {
 }
 
 /// For narrow windows. The playing one has a green line around it.
-fn only_cover(scene: &Scene<'_>, list: &List, action: UiAction, ground: Option<(UiColor, f32)>) -> Ui {
+fn only_cover(scene: &Scene<'_>, list: &List, action: UiAction, ground: Option<(UiColor, f32)>) -> Panel {
    let mut around = centered(COVER + 6.0, list_cover(scene.shelf, list, COVER - 2.0));
    around.look.corner_radii = round(radius::ROW);
    around.look.border_widths = line_around();
@@ -169,7 +180,7 @@ fn only_cover(scene: &Scene<'_>, list: &List, action: UiAction, ground: Option<(
       ..centered(COVER + 10.0, boxed(around))
    };
    button.look.corner_radii = round(radius::ROW);
-   boxed(button)
+   button
 }
 
 /// Something with songs in it, the search results use this too. With `play` it has
@@ -182,12 +193,13 @@ pub(super) fn entry(
    ground: Option<(UiColor, f32)>,
    play: Option<UiAction>,
    width: f32,
-) -> Ui {
+) -> Panel {
    let kind = match list.kind {
       Kind::Liked | Kind::Playlist => "Playlist",
       Kind::Album => "Album",
       Kind::Artist => "Artist",
       Kind::Show => "Podcast",
+      Kind::Radio => "Radio",
    };
    let about = if list.by.is_empty() { kind.to_owned() } else { format!("{kind} · {}", list.by) };
    let is_playing = scene.is_playing(list);
@@ -207,5 +219,8 @@ pub(super) fn entry(
       let color = if is_playing { GREEN } else { UiColor::Muted };
       parts.push(icon(Glyph::Volume, 18.0, color));
    }
-   row(action, ground, parts)
+   Panel {
+      press: Some(action),
+      ..plain_row(ground, parts)
+   }
 }

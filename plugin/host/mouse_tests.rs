@@ -18,12 +18,14 @@ const SLIDER: Target = Target {
    // 10 wide
    size:   0.5,
    is_vertical: false,
+   end:    None,
 };
 const BOX: Target = Target {
    plugin: 3,
    key:    11,
    size:   0.0,
    is_vertical: false,
+   end:    None,
 };
 
 /// What is held and hovered is global.
@@ -85,6 +87,24 @@ fn follows_the_mouse_until_the_button_goes_up() {
    call(on_move, SLIDER, left, 125.0);
    assert!(call(on_down, SLIDER, left, 125.0), "something covers it");
    assert!(told().is_empty());
+}
+
+#[test]
+fn says_when_it_was_let_go() {
+   let _alone = alone();
+   let rt = test_rt::Guard::install(true, Some(PROPAGATE), true);
+   let left = MouseButton::Left;
+   let handle = Target {
+      end: Some(12),
+      ..SLIDER
+   };
+   call(on_up, handle, left, 125.0);
+   call(on_down, handle, left, 125.0);
+   call(on_up, handle, left, 125.0);
+   call(on_up, handle, left, 125.0);
+   let actions = rt.take_dispatched().into_iter();
+   let told: Vec<_> = actions.map(|(_, action)| (action.key, action.arg)).collect();
+   assert_eq!(told, [(9, 40), (12, 1)]);
 }
 
 #[test]

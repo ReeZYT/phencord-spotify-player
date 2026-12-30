@@ -1,5 +1,6 @@
 use super::super::text::{
    fit,
+   plain,
    time,
    wrap,
 };
@@ -43,4 +44,10 @@ fn wraps_long_lines_between_words() {
    assert!(rows.len() == 2 && rows[1].ends_with('…'), "{rows:?}");
    assert_eq!(rows_of(line, 1).len(), 1);
    assert!(rows_of(&"a".repeat(99), 2)[0].ends_with('…'));
+}
+
+#[test]
+fn compares_texts_without_accents() {
+   assert_eq!(plain("Über ÇA, Straße & İyi"), "uber ca, strasse & iyi");
+   assert_eq!(plain("夜に駆ける 7"), "夜に駆ける 7");
 }

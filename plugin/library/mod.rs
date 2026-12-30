@@ -11,9 +11,15 @@
 //! - `devices` is where the music comes out, and moves it
 //! - `keep` saves albums and follows artists and podcasts
 //! - `queue` is what plays next, `menu` is the one of a song
+//! - `radio` has songs that fit to another one
 //! - `clicks` changes what is shown, `page` says what that is
+//! - `order` sorts the songs of a playlist, `typing` knows which text field is used
+//! - `dialog` is the menu of a playlist, `name` changes what it's called
+//! - `arrange` moves the songs in a playlist
 
 mod answers;
+mod arrange;
+#[cfg(test)] mod arrange_tests;
 mod browse;
 #[cfg(test)] mod browse_tests;
 #[cfg(test)] mod play_tests;
@@ -22,6 +28,7 @@ mod change;
 mod clicks;
 mod contents;
 mod devices;
+mod dialog;
 mod edit;
 mod history;
 pub(super) mod home;
@@ -31,16 +38,22 @@ mod keep;
 mod load;
 mod menu;
 mod music;
+mod name;
+mod order;
+#[cfg(test)] mod order_tests;
 mod page;
 mod picker;
 mod play;
 mod profile;
 mod queue;
+mod radio;
+#[cfg(test)] mod radio_tests;
 mod reader;
 mod shelf;
 mod small;
 mod suggester;
 #[cfg(test)] mod tests;
+mod typing;
 mod web;
 mod worker;
 
@@ -64,9 +77,9 @@ pub(super) use clicks::{
    open_found,
    open_own,
    retry,
-   search,
    show_side,
 };
+pub(super) use arrange::drop_song;
 pub(super) use devices::{
    Device,
    DeviceKind,
@@ -75,6 +88,14 @@ pub(super) use devices::{
    close_devices,
    is_choosing_device,
    open_devices,
+};
+pub(super) use dialog::{
+   Dialog,
+   Step,
+   ask,
+   close_dialog,
+   confirm,
+   open_dialog,
 };
 pub(super) use keep::toggle_kept;
 pub(super) use menu::{
@@ -97,6 +118,15 @@ pub(super) use music::{
    Track,
    Tracks,
 };
+pub(super) use order::{
+   SortBy,
+   sort_by,
+};
+pub(super) use name::{
+   change_name,
+   forget_name,
+   save_name,
+};
 pub(super) use page::{
    Filter,
    Page,
@@ -110,7 +140,6 @@ pub(super) use page::{
    place,
    show_all,
    show_profile,
-   show_recent,
 };
 pub(super) use picker::{
    close_picker,
@@ -142,6 +171,12 @@ pub(super) use small::{
    keep_up,
    saved,
 };
+pub(super) use typing::{
+   Field,
+   search,
+   show_recent,
+   type_in,
+};
 #[cfg(test)] pub(super) use profile::Profile;
 pub(super) use web::Access;
 
@@ -149,6 +184,7 @@ use job::{
    Job,
    Play,
 };
+use order::Order;
 
 use super::{
    account,
@@ -189,16 +225,17 @@ fn shared() -> MutexGuard<'static, Shared> {
 impl Shared {
    fn add(&mut self, job: Job) {
       if let (Job::Play(_), Some(shelf)) = (&job, &mut self.shelf) {
-         shelf.plays_liked = false;
+         shelf.played_from = None;
       }
       self.jobs.push_back(job);
       WAKE_UP.notify_all();
    }
 
-   fn play_liked(&mut self, play: Play) {
+   /// For songs of this list, if Spotify doesn't get the link of the list itself.
+   fn play_songs_of(&mut self, list: &List, play: Play) {
       self.add(Job::Play(play));
       if let Some(shelf) = &mut self.shelf {
-         shelf.plays_liked = true;
+         shelf.played_from = Some(list.id.clone());
       }
    }
 
@@ -247,6 +284,7 @@ impl Shared {
       };
       let can_keep = shelf.can_add() && list.kind.can_be_kept();
       shelf.query.clear();
+      shelf.order = Order::default();
       shelf.opened = Some((list.clone(), Load::Loading));
       self.jobs.retain(|job| !matches!(job, Job::Search(_) | Job::LoadTracks { .. } | Job::CheckKept(_)));
       self.add(Job::LoadTracks {
@@ -295,6 +333,8 @@ pub(super) fn set_open(is_open: bool) {
    shelf.home.load_if_old();
    shelf.picker = None;
    shelf.menu = None;
+   shelf.dialog = None;
+   shelf.new_name = None;
    shared.queue_for = None;
    // New playlists should be there without a restart, so ask every time.
    shared.load_lists();
@@ -409,6 +449,16 @@ pub(super) fn last_play_for_tests() -> Option<String> {
 /// How often playlists should be changed.
 #[cfg(test)]
 pub(super) fn edits_for_tests() -> usize {
-   let is_edit = |job: &&Job| matches!(job, Job::Save { .. } | Job::Remove { .. } | Job::Create { .. });
+   let is_edit = |job: &&Job| {
+      matches!(
+         job,
+         Job::Save { .. }
+            | Job::Remove { .. }
+            | Job::Create { .. }
+            | Job::Move { .. }
+            | Job::Rename { .. }
+            | Job::Delete(_)
+      )
+   };
    shared().jobs.iter().filter(is_edit).count()
 }

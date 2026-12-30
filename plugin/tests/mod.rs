@@ -3,6 +3,7 @@
 mod big;
 mod effects;
 mod pages;
+mod playlist;
 mod plugin;
 mod side;
 mod small;
@@ -20,7 +21,7 @@ use std::sync::{
 
 use super::{
    keyboard,
-   overlay,
+   fields,
    state::{
       NowPlaying,
       Position,
@@ -37,7 +38,7 @@ const T: u64 = 1_800_000_000_000;
 pub(super) fn lock() -> MutexGuard<'static, ()> {
    static LOCK: Mutex<()> = Mutex::new(());
    let guard = LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-   overlay::type_or_not(false);
+   fields::type_or_not(false);
    keyboard::choose(None);
    guard
 }

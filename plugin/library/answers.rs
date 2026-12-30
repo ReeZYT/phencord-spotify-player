@@ -128,9 +128,12 @@ pub(super) fn artists_of(page: &Value) -> Vec<List> {
 
 /// Songs of `list`. The ones of an album or podcast don't say which one that is.
 pub(super) fn tracks(page: &Value, list: &List) -> Tracks {
-   let read = |entry: &Value| {
+   let offset = page["offset"].as_u64().unwrap_or(0);
+   let read = |(index, entry): (usize, &Value)| {
       let wrapped = [&entry["item"], &entry["track"]].into_iter().find(|item| item.is_object());
       let mut track = track(wrapped.unwrap_or(entry))?;
+      track.added = text(&entry["added_at"]).unwrap_or_default();
+      track.place = offset + index as u64;
       if list.kind == Kind::Album {
          track.album.clone_from(&list.name);
          track.cover_url.clone_from(&list.cover_url);
@@ -142,7 +145,7 @@ pub(super) fn tracks(page: &Value, list: &List) -> Tracks {
       Some(track)
    };
    Tracks {
-      items: items(page).filter_map(read).collect(),
+      items: items(page).enumerate().filter_map(read).collect(),
       next: next(page),
       total: page["total"].as_u64(),
       ..Tracks::default()
@@ -150,7 +153,7 @@ pub(super) fn tracks(page: &Value, list: &List) -> Tracks {
 }
 
 /// `None` for songs that were removed from Spotify and for files on a PC.
-fn track(item: &Value) -> Option<Track> {
+pub(super) fn track(item: &Value) -> Option<Track> {
    let album = &item["album"];
    let is_podcast = item["type"] == "episode";
    let uri = text(&item["uri"]).filter(|uri| !uri.starts_with("spotify:local:"))?;
@@ -175,6 +178,7 @@ fn track(item: &Value) -> Option<Track> {
             is_finished: heard["fully_played"] == true,
          }
       }),
+      ..Track::default()
    })
 }
 

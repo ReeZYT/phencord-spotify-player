@@ -33,7 +33,9 @@ use super::{
       },
       CANCEL,
       CHECK,
+      CLEAR,
       CREATE,
+      FOCUS,
       SAVE,
       style::{
          FULL,
@@ -87,6 +89,14 @@ const NOTHING: f32 = 130.0;
 /// Everything except the playlists.
 const REST: f32 = 188.0;
 const HIGHEST: f32 = 480.0;
+
+const FIELD: search::Field = search::Field {
+   hint:   "Find a playlist",
+   glyph:  Glyph::Search,
+   height: 32.0,
+   focus:  FOCUS,
+   clear:  CLEAR,
+};
 
 /// The picker, and something behind it that takes the clicks next to it.
 pub(super) fn picker(scene: &Scene<'_>, picker: &Picker) -> [Ui; 2] {
@@ -177,16 +187,16 @@ fn window(scene: &Scene<'_>, picker: &Picker) -> Ui {
       layer: Some(Layer::Window),
       ..panel(look, vec![
          small_heading("Add to playlist"),
-         around(32.0, search::field(scene.typing, "Find a playlist", 32.0)),
+         around(32.0, search::field(scene.typing, &FIELD)),
          around(40.0, new_list(picker)),
          boxed(divider),
          lists,
-         footer(!picker.toggled.is_empty()),
+         footer((!picker.toggled.is_empty()).then_some(("Done", SAVE, WHITE))),
       ])
    })
 }
 
-fn small_heading(text: &str) -> Ui {
+pub(super) fn small_heading(text: &str) -> Ui {
    let look = ElementStyle {
       align_items: Some(AlignVal::End),
       height: px(HEADING),
@@ -198,7 +208,7 @@ fn small_heading(text: &str) -> Ui {
 }
 
 /// The same space on both sides as the playlists have.
-fn around(height: f32, child: Ui) -> Ui {
+pub(super) fn around(height: f32, child: Ui) -> Ui {
    let look = ElementStyle {
       height: px(height),
       margin: edges(2.0, 8.0, 2.0, 8.0),
@@ -244,7 +254,8 @@ fn choice(scene: &Scene<'_>, picker: &Picker, list: &List, index: u64, is_hovere
    row(UiAction::new(CHECK, index), ground_of(false, is_hovered), parts)
 }
 
-fn footer(has_changes: bool) -> Ui {
+/// Cancel, and a button with this text, key and color.
+pub(super) fn footer(done: Option<(&str, u32, UiColor)>) -> Ui {
    let button = |text: &str, key, ground: Option<UiColor>| {
       let look = ElementStyle {
          align_items: Some(AlignVal::Center),
@@ -261,9 +272,7 @@ fn footer(has_changes: bool) -> Ui {
       })
    };
    let mut buttons = vec![button("Cancel", CANCEL, None)];
-   if has_changes {
-      buttons.push(button("Done", SAVE, Some(WHITE)));
-   }
+   buttons.extend(done.map(|(text, key, color)| button(text, key, Some(color))));
    let look = ElementStyle {
       align_items: Some(AlignVal::Center),
       justify_content: Some(JustifyVal::End),

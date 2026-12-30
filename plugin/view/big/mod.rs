@@ -14,6 +14,7 @@
 
 mod chips;
 mod devices;
+mod dialog;
 mod head;
 mod home;
 mod lists;
@@ -25,12 +26,14 @@ mod podcast;
 mod profile;
 mod recent;
 mod room;
+mod rows;
 mod scroller;
 mod search;
 mod shortcuts;
 mod side;
 mod songs;
 mod states;
+mod tools;
 
 use phencord_themes::{
    AlignVal,
@@ -43,6 +46,10 @@ use phencord_themes::{
    PositionVal,
 };
 pub(super) use devices::tooltip as devices_tooltip;
+pub(in super::super) use menu::{
+   WIDTH as MENU_WIDTH,
+   height as menu_height,
+};
 pub(in super::super) use room::{
    Opened,
    Room,
@@ -96,7 +103,7 @@ const RISE: f32 = 32.0;
 /// Everything that decides how the big player looks right now.
 pub(in super::super) struct Scene<'a> {
    pub(in super::super) shelf:    &'a Shelf,
-   /// The search field, or the one in the picker while that's open.
+   /// The text field that is used right now, see `library::Field`.
    pub(in super::super) typing:   &'a Typing,
    pub(in super::super) now:      Option<&'a NowPlaying>,
    /// Now in ms since 1970.
@@ -207,6 +214,9 @@ pub(in super::super) fn big(scene: &Scene<'_>) -> Ui {
    }
    if let Some(menu) = &scene.shelf.menu {
       layers.extend(menu::menu(scene, menu));
+   }
+   if let Some(dialog) = &scene.shelf.dialog {
+      layers.extend(dialog::dialog(scene, dialog));
    }
    if let Some(devices) = &scene.shelf.devices {
       layers.extend(devices::window(devices));

@@ -5,6 +5,7 @@ use crate::plugins::api::UiColor;
 pub(super) const GREEN: UiColor = UiColor::Rgb(0x001E_D760);
 pub(super) const WHITE: UiColor = UiColor::Rgb(0x00FF_FFFF);
 pub(super) const DARK: UiColor = UiColor::Rgb(0);
+pub(super) const RED: UiColor = UiColor::Rgb(0x00F2_3F43);
 pub(super) const PURPLE: UiColor = UiColor::Rgb(0x0050_38A0);
 
 /// How strong a gray ground is. Everything lies on Discord's own background, so
@@ -52,6 +53,8 @@ impl Font {
    pub(super) const HEADING: Self = Self::new(16.0, 20.0, 700.0);
    pub(super) const TITLE: Self = Self::new(15.0, 20.0, 500.0);
    pub(super) const TEXT: Self = Self::new(14.0, 18.0, 400.0);
+   /// What somebody types.
+   pub(super) const FIELD: Self = Self::new(14.0, 20.0, 400.0);
    pub(super) const BUTTON: Self = Self::new(14.0, 18.0, 500.0);
    pub(super) const SMALL: Self = Self::new(13.0, 17.0, 400.0);
    pub(super) const TINY: Self = Self::new(12.0, 16.0, 400.0);

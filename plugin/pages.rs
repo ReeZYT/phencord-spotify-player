@@ -8,6 +8,7 @@ use super::{
       self,
       Item,
    },
+   fields,
    overlay,
    source::open,
    together,
@@ -28,12 +29,12 @@ fn open_item(place: u64) {
       Some(Item::Song(_)) => {
          play(place);
          if library::leave_recent() {
-            overlay::type_or_not(false);
+            fields::type_or_not(false);
          }
       },
-      Some(Item::Search(words)) => overlay::search_for(&words),
+      Some(Item::Search(words)) => fields::search_for(&words),
       Some(Item::List(_)) => {
-         overlay::type_or_not(false);
+         fields::type_or_not(false);
          library::open_item(place);
       },
       None => {},
@@ -45,15 +46,15 @@ pub(super) fn on_action(action: UiAction) -> bool {
    let place = action.arg;
    match action.key {
       view::HOME => {
-         overlay::empty_search(false);
+         fields::empty_search(false);
          library::go_home();
       },
       view::PROFILE => {
-         overlay::empty_search(false);
+         fields::empty_search(false);
          library::show_profile();
       },
       view::LEAVE_RECENT => {
-         overlay::type_or_not(false);
+         fields::type_or_not(false);
          library::leave_recent();
       },
       view::SHOW_ALL => library::show_all(place),

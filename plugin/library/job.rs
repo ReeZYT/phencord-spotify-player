@@ -33,6 +33,10 @@ pub(super) enum Job {
    /// Adds the song to these lists, or removes it from the ones that have it.
    Save { track: Track, lists: Vec<List> },
    Create { name: String, track: Track },
+   Rename { list: List, name: String },
+   Delete(List),
+   /// Puts the song in front of the one at `before`. `count` is how many there are.
+   Move { list: List, track: Track, before: u64, count: u64 },
    /// Finds out whether it's in your library, or changes that. See `keep`.
    CheckKept(List),
    Keep { list: List, is_kept: bool },

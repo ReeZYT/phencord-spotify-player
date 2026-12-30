@@ -18,23 +18,28 @@ use super::{
       },
    },
    Job,
+   Kind,
    List,
    Load,
    Play,
    Shelf,
    Track,
    WAKE_UP,
+   arrange,
    contents,
    devices::{
       self,
       Device,
    },
+   dialog,
    edit,
    history,
    home,
    keep,
    load,
+   name,
    queue,
+   radio,
    reader::Reader,
    shelf::Notice,
    shared,
@@ -155,6 +160,9 @@ pub(super) fn run(generation: u64, mut web: Web, mut own: Web) {
             load::playlists(generation, &mut web, &mut own);
             reader.try_all_again();
          },
+         Next::Job(Job::LoadTracks { list, .. }) if list.kind == Kind::Radio => {
+            radio::load(generation, &mut web, &mut own, &mut suggester, &list);
+         },
          Next::Job(Job::LoadTracks { list, offset }) => {
             load::songs(generation, &mut web, &mut own, &list, offset);
          },
@@ -187,6 +195,11 @@ pub(super) fn run(generation: u64, mut web: Web, mut own: Web) {
          Next::Job(Job::Save { track, lists }) => edit::save(generation, &mut own, &track, &lists),
          Next::Job(Job::Remove { track, list }) => edit::remove(generation, &mut own, &track, &list),
          Next::Job(Job::Create { name, track }) => edit::create(generation, &mut own, &name, &track),
+         Next::Job(Job::Rename { list, name }) => name::rename(generation, &mut own, &list, &name),
+         Next::Job(Job::Delete(list)) => dialog::delete(generation, &mut own, &list),
+         Next::Job(Job::Move { list, track, before, count }) => {
+            arrange::move_song(generation, &mut own, &list, &track, before, count);
+         },
          Next::Job(Job::CheckKept(list)) => keep::check(generation, &mut own, &list),
          Next::Job(Job::Keep { list, is_kept }) => keep::save(generation, &mut own, list, is_kept),
          Next::Job(Job::SaveHistory) => {

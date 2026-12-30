@@ -83,7 +83,7 @@ fn shows_albums_artists_and_the_queue() {
       ..Song::default()
    };
    // From the menu of a song to the artist and to one of the albums.
-   open_menu(Target::Playing(&song), None);
+   open_menu(Target::Playing(&song), |_| None);
    assert_eq!(choose(Choice::Artist), None);
    let shelf = until(|shelf| names(shelf.results()) == ["maps"]);
    assert_eq!(titles(&shelf), ["hit"]);
@@ -100,10 +100,10 @@ fn shows_albums_artists_and_the_queue() {
    assert_eq!(queue, ["next", "later", "old", "older"]);
    play_queued(1, Some("spotify:playlist:party".to_owned()));
    play_queued(2, Some("spotify:playlist:party".to_owned()));
-   open_menu(Target::Queued(0), None);
+   open_menu(Target::Queued(0), |_| None);
    assert_eq!(choose(Choice::Queue), None);
    until(|shelf| shelf.notice.as_ref().is_some_and(|notice| notice.text == "Added to queue"));
-   open_menu(Target::Queued(0), None);
+   open_menu(Target::Queued(0), |_| None);
    let link = "https://open.spotify.com/track/next".to_owned();
    assert_eq!(choose(Choice::Copy), Some(link));
 

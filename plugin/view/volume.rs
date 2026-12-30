@@ -113,6 +113,7 @@ fn slider(volume: f32) -> Ui {
          key:  VOLUME,
          knob: KNOB / SLIDER,
          is_vertical: false,
+         end: None,
       }),
       ..panel(look, vec![
          line(volume, UiColor::Strong, 1.0),

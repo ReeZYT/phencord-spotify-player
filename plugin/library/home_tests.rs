@@ -201,8 +201,11 @@ fn loads_the_covers_of_what_is_opened() {
    go_home();
    wake_up();
    until(|shelf| shelf.covers.contains_key(&url));
+   // The thread has to end first, or it could have tried it already.
+   shared().generation += 1;
+   wake_up();
+   thread.join().unwrap();
    set_open(true);
    assert!(current().unwrap().covers.is_empty(), "it tries again");
    stop();
-   thread.join().unwrap();
 }

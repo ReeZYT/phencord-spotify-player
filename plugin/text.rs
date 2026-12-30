@@ -11,6 +11,33 @@ pub(super) fn time(ms: u64) -> String {
    }
 }
 
+/// Small letters without accents, for comparing texts.
+pub(super) fn plain(text: &str) -> String {
+   let mut plain = String::with_capacity(text.len());
+   for c in text.chars().flat_map(char::to_lowercase) {
+      match c {
+         'à'..='å' | 'ā' | 'ă' | 'ą' => plain.push('a'),
+         'ç' | 'ć' | 'č' => plain.push('c'),
+         'è'..='ë' | 'ē' | 'ę' | 'ě' => plain.push('e'),
+         'ğ' => plain.push('g'),
+         'ì'..='ï' | 'ī' | 'ı' => plain.push('i'),
+         'ł' => plain.push('l'),
+         'ñ' | 'ń' | 'ň' => plain.push('n'),
+         'ò'..='ö' | 'ø' | 'ō' | 'ő' => plain.push('o'),
+         'ř' => plain.push('r'),
+         'ś' | 'ş' | 'š' => plain.push('s'),
+         'ß' => plain.push_str("ss"),
+         'ù'..='ü' | 'ū' | 'ů' | 'ű' => plain.push('u'),
+         'ý' | 'ÿ' => plain.push('y'),
+         'ź' | 'ż' | 'ž' => plain.push('z'),
+         // What is left of letters like İ.
+         '\u{300}'..='\u{36F}' => {},
+         c => plain.push(c),
+      }
+   }
+   plain
+}
+
 /// Rough width of a character relative to the font size. We can't measure text in
 /// Discord, so these are a bit too wide on purpose.
 fn width_of(c: char) -> f32 {

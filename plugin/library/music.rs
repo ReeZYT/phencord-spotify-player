@@ -20,6 +20,8 @@ pub(in super::super) enum Kind {
    Artist,
    /// A podcast, its episodes are treated like songs.
    Show,
+   /// Songs that fit to another one, its id is the link of that. See `radio`.
+   Radio,
 }
 
 /// Anything with songs in it.
@@ -68,10 +70,10 @@ impl List {
       if self.kind == Kind::Liked { say(&self.name) } else { &self.name }
    }
 
-   /// `None` for the liked songs.
+   /// `None` for the liked songs, and for the radio because Spotify doesn't know ours.
    pub(super) fn uri(&self) -> Option<String> {
       match self.kind {
-         Kind::Liked => None,
+         Kind::Liked | Kind::Radio => None,
          Kind::Playlist => Some(format!("spotify:playlist:{}", self.id)),
          Kind::Album => Some(format!("spotify:album:{}", self.id)),
          Kind::Artist => Some(format!("spotify:artist:{}", self.id)),
@@ -80,7 +82,7 @@ impl List {
    }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(in super::super) struct Track {
    pub(in super::super) uri:         String,
    /// Its link in the playlist. Spotify can play another version than that.
@@ -94,6 +96,12 @@ pub(in super::super) struct Track {
    /// Only for podcasts.
    #[serde(default)]
    pub(in super::super) episode:     Option<Episode>,
+   /// When it was added to the playlist, like `2026-12-30T18:02:00Z`.
+   #[serde(skip)]
+   pub(super) added:                 String,
+   /// How many songs come before it in the playlist, also the ones we can't show.
+   #[serde(skip)]
+   pub(super) place:                 u64,
 }
 
 /// What an episode of a podcast has and a song doesn't.
@@ -116,10 +124,8 @@ impl Track {
          title:       song.title.clone(),
          artist:      song.artist.clone(),
          album:       song.album.clone(),
-         album_id:    None,
          duration_ms: song.duration_ms,
-         cover_url:   None,
-         episode:     None,
+         ..Self::default()
       })
    }
 
@@ -154,12 +160,26 @@ impl Track {
          uri:         format!("spotify:track:{title}"),
          saved_as:    format!("spotify:track:{title}"),
          title:       title.to_owned(),
-         artist:      String::new(),
-         album:       String::new(),
-         album_id:    None,
          duration_ms: 222_000,
-         cover_url:   None,
-         episode:     None,
+         ..Self::default()
+      }
+   }
+}
+
+#[cfg(test)]
+impl Tracks {
+   /// Songs with these titles, and there are no other ones.
+   pub(in super::super) fn for_tests(titles: &[&str]) -> Self {
+      let song = |(title, place): (&&str, u64)| {
+         Track {
+            place,
+            ..Track::for_tests(title)
+         }
+      };
+      Self {
+         items: titles.iter().zip(0..).map(song).collect(),
+         total: Some(titles.len() as u64),
+         ..Self::default()
       }
    }
 }

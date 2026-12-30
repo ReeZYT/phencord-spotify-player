@@ -84,7 +84,9 @@ With **Play without the Spotify app** the music comes from Discord, unless you [
 - **Right:** the song that plays with a large cover, its lyrics, the queue with what you heard before, your friends, or where the music comes from and how good it is. The buttons at the bottom right switch between them. A click on a line of the lyrics jumps there
 - An opened album has a heart that saves it, and you can follow an artist or a podcast there. Needs you to be [signed in](#editing-playlists)
 - Podcasts go on where you stopped, and you see how much of an episode is left
-- The three dots or a right click on a song open its menu: add it to a playlist or the queue, go to the artist or album, copy the link
+- Above the songs of a playlist you can search in it and sort it by title, artist or when a song was added. Another click on the same one turns it around. It then plays in that order too, but only the next 50 songs. Long playlists need a moment first, because all of their songs have to be loaded for that
+- The three dots or a right click on a song open its menu: add it to a playlist or the queue, go to its radio, the artist or the album, copy the link
+- The radio of a song has up to 50 songs that fit to it. Spotify doesn't let apps see its own ones, so these are the songs that it recommends for this one, and another time they are different
 - Put the mouse on the bar of the song to see the time you would jump to
 - In a playlist the shuffle button has a third state with a star: after every three songs it plays one that isn't in the playlist but fits to it
 - In a small window the left side only shows the covers, and the right side takes the place of the songs
@@ -171,6 +173,10 @@ Spotify doesn't let Discord change your playlists or see the artists you follow,
 
 Now every song has a plus, the one that plays has a heart for your liked songs, you can save albums, you see and follow artists and podcasts, and your top artists and songs on the home page. The plus is a green check mark if the song is in one of your playlists already. It opens the same window as in Spotify: check the playlists the song should be in, uncheck the others and click **Done**. **New playlist** makes a private one with this song. It's named like the song, or like what you typed into the search field above it. If a song is in a playlist twice, unchecking removes both.
 
+Your own playlists have three dots next to the play button, a right click on them at the left does the same. You can rename and delete them there. The name turns into a text field then, a click on the name does the same: Enter or a click somewhere else saves it, Escape keeps the old one. Spotify keeps a deleted playlist for 90 days, you can bring it back in your Spotify account under [Recover playlists](https://support.spotify.com/article/save-recover-playlists/).
+
+To move a song in one of them, put the mouse on it and drag the six dots at its left. The mouse wheel scrolls while you hold it, and Escape lets it go. For long ways its menu has **Move to the top** and **Move to the end**. The songs only move while they are in the order of the playlist, so not while they are sorted.
+
 The heart and the plus are in the small player too, right of the title. They aren't there while it's folded.
 
 To know where the check marks go, the player reads the songs of your own playlists. With thousands of songs that takes a while the first time, because Spotify only answers a few requests. It remembers them in `playlist-songs.json` next to the login, goes on there after a restart, and later only reads the playlists that have changed. Signing out deletes that file.
@@ -246,8 +252,10 @@ Then run `install.cmd` in `dist/`.
 | `plugin/friends.rs` | what your friends listen to |
 | `plugin/together.rs` | listening along with one of them |
 | `plugin/preferences.rs` | what you chose in your profile |
-| `plugin/popup.rs` | where the menu of a song and the window for playlists open |
+| `plugin/popup.rs` | where the menus and the window for playlists open |
 | `plugin/scroll.rs` | how far its lists are scrolled |
+| `plugin/dragging.rs` | moves a song of a playlist with the mouse |
+| `plugin/fields.rs` | the text fields of the big player |
 | `plugin/lyrics/` | finds the lyrics and knows which line comes when |
 | `plugin/worker.rs` | background thread, asks for the song about once a second |
 | `plugin/ticker.rs` | redraws the lyrics for every word |

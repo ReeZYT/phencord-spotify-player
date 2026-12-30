@@ -20,6 +20,7 @@ use super::{
       },
       lyrics::tests::from_lrc,
       on_key,
+      fields,
       overlay,
       source::now_ms,
       state::{
@@ -159,15 +160,15 @@ fn space_and_m_work_without_choosing_anything() {
       position: Some(Position { ms: 1_000, at: now_ms() }),
       ..song()
    })));
-   overlay::type_or_not(false);
+   fields::type_or_not(false);
    let now = || worker::current().unwrap();
    assert!(on_key(SPACE, false, false) && !now().song().is_playing);
    assert!(on_key(RIGHT, false, false) && now().position(now_ms()) >= 6_000);
    assert!(on_key(M, false, false) && now().song().volume == Some(0));
    assert!(on_key(M, false, true) && now().song().volume == Some(0), "only once while it's held");
-   overlay::type_or_not(true);
+   fields::type_or_not(true);
    assert!(!on_key(M, false, false), "it's typed into the field");
-   overlay::type_or_not(false);
+   fields::type_or_not(false);
    worker::set(None);
    library::stop();
 }

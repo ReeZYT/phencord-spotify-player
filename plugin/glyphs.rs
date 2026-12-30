@@ -60,6 +60,15 @@ const fn mask_of(glyph: Glyph) -> &'static [u8] {
       Glyph::Headphones => include_bytes!("glyphs/headphones.png"),
       Glyph::Cross => include_bytes!("glyphs/cross.png"),
       Glyph::Link => include_bytes!("glyphs/link.png"),
+      Glyph::Sort => include_bytes!("glyphs/sort.png"),
+      Glyph::ArrowUp => include_bytes!("glyphs/arrow-up.png"),
+      Glyph::ArrowDown => include_bytes!("glyphs/arrow-down.png"),
+      Glyph::ToTop => include_bytes!("glyphs/to-top.png"),
+      Glyph::ToEnd => include_bytes!("glyphs/to-end.png"),
+      Glyph::Pencil => include_bytes!("glyphs/pencil.png"),
+      Glyph::Trash => include_bytes!("glyphs/trash.png"),
+      Glyph::Grip => include_bytes!("glyphs/grip.png"),
+      Glyph::Radio => include_bytes!("glyphs/radio.png"),
    }
 }
 
@@ -101,6 +110,15 @@ pub(crate) const fn id(glyph: Glyph) -> &'static str {
       Glyph::Headphones => "phencord-glyph-headphones",
       Glyph::Cross => "phencord-glyph-cross",
       Glyph::Link => "phencord-glyph-link",
+      Glyph::Sort => "phencord-glyph-sort",
+      Glyph::ArrowUp => "phencord-glyph-arrow-up",
+      Glyph::ArrowDown => "phencord-glyph-arrow-down",
+      Glyph::ToTop => "phencord-glyph-to-top",
+      Glyph::ToEnd => "phencord-glyph-to-end",
+      Glyph::Pencil => "phencord-glyph-pencil",
+      Glyph::Trash => "phencord-glyph-trash",
+      Glyph::Grip => "phencord-glyph-grip",
+      Glyph::Radio => "phencord-glyph-radio",
    }
 }
 
@@ -183,6 +201,15 @@ mod tests {
          Glyph::Headphones,
          Glyph::Cross,
          Glyph::Link,
+         Glyph::Sort,
+         Glyph::ArrowUp,
+         Glyph::ArrowDown,
+         Glyph::ToTop,
+         Glyph::ToEnd,
+         Glyph::Pencil,
+         Glyph::Trash,
+         Glyph::Grip,
+         Glyph::Radio,
       ] {
          let picture = decode_picture_bytes(&paint(glyph, 0x1ED7_60FF).unwrap()).unwrap();
          assert_eq!((picture.width, picture.height), (36, 36));

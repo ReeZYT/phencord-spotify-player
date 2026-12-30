@@ -187,7 +187,8 @@ impl Web {
          Kind::Liked => self.page("/me/tracks", offset),
          Kind::Album => self.page(&format!("/albums/{}/tracks", list.id), offset),
          Kind::Show => self.page(&format!("/shows/{}/episodes", list.id), offset),
-         Kind::Playlist => self.playlist_page(list, offset, None),
+         Kind::Radio => return Err(Problem::NotFound),
+         Kind::Playlist => self.playlist_page(list, offset, PAGE, None),
       }?;
       Ok(answers::tracks(&page, list))
    }
@@ -214,10 +215,17 @@ impl Web {
       Ok(found)
    }
 
-   pub(super) fn recommendations(&mut self, song: &Track) -> Result<Vec<Track>, Problem> {
+   pub(super) fn recommendations(&mut self, song: &Track, count: u64) -> Result<Vec<Track>, Problem> {
       let id = song.uri.strip_prefix("spotify:track:").ok_or(Problem::NotFound)?;
-      let answer = self.get("/recommendations", &[("seed_tracks", id), ("limit", "20")])?;
+      let answer = self.get("/recommendations", &[("seed_tracks", id), ("limit", &count.to_string())])?;
       Ok(answers::recommendations(&answer))
+   }
+
+   /// Everything about this song.
+   pub(super) fn track(&mut self, song: &Track) -> Result<Track, Problem> {
+      let id = song.uri.strip_prefix("spotify:track:").ok_or(Problem::NotFound)?;
+      let answer = self.get(&format!("/tracks/{id}"), &[])?;
+      answers::track(&answer).ok_or(Problem::NotFound)
    }
 
    pub(super) fn songs_by(&mut self, artist: &str, offset: u64) -> Result<Vec<Track>, Problem> {

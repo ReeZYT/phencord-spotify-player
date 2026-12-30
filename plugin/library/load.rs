@@ -94,7 +94,19 @@ fn tracks_of(
    either(first, second, |web| web.tracks(list, offset))
 }
 
+/// Whether nobody has loaded these songs in the meantime.
+fn is_missing(list: &List, offset: u64) -> bool {
+   let shared = shared();
+   let opened = shared.shelf.as_ref().and_then(|shelf| shelf.opened.as_ref());
+   opened.is_some_and(|(opened, tracks)| {
+      opened == list && tracks.ready().map_or(offset == 0, |tracks| tracks.next == Some(offset))
+   })
+}
+
 pub(super) fn songs(generation: u64, web: &mut Web, own: &mut Web, list: &List, offset: u64) {
+   if !is_missing(list, offset) {
+      return;
+   }
    let is_mine = {
       let shared = shared();
       let mut shelf = shared.shelf.iter();
@@ -104,6 +116,7 @@ pub(super) fn songs(generation: u64, web: &mut Web, own: &mut Web, list: &List, 
    if let Err(problem) = &loaded {
       log::info!("spotify player: no songs of a {:?}: {problem:?}", list.kind);
    }
+   let has_worked = loaded.is_ok();
    change(generation, |shelf| {
       // Something else could have been opened by now.
       let Some((_, tracks)) = shelf.opened.as_mut().filter(|(opened, _)| opened == list) else {
@@ -114,11 +127,18 @@ pub(super) fn songs(generation: u64, web: &mut Web, own: &mut Web, list: &List, 
             items.extend(more.items);
             *next = more.next;
          },
+         // It was opened again in the meantime.
+         (Ok(_), Load::Ready(_)) => {},
+         (Ok(_), _) if offset > 0 => {},
          (Ok(all), _) => *tracks = Load::Ready(all),
          (Err(problem), Load::Ready(_)) => shelf.notice = Some(Notice::new(problem.text())),
          (Err(problem), _) => *tracks = Load::Failed(problem.text().to_owned()),
       }
    });
+   let mut shared = shared();
+   if has_worked && shared.generation == generation {
+      shared.load_rest();
+   }
 }
 
 pub(super) fn play_liked(generation: u64, web: &mut Web, own: &mut Web, liked: &List) {
@@ -126,7 +146,7 @@ pub(super) fn play_liked(generation: u64, web: &mut Web, own: &mut Web, liked: &
       Ok(songs) => {
          let mut shared = shared();
          if shared.generation == generation && !songs.items.is_empty() {
-            shared.play_liked(Play::any_of(&songs.items));
+            shared.play_songs_of(liked, Play::any_of(&songs.items));
          }
       },
       Err(problem) => change(generation, |shelf| shelf.notice = Some(Notice::new(problem.text()))),

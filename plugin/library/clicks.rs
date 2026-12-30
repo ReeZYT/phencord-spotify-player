@@ -18,35 +18,6 @@ use super::{
    shared,
 };
 
-/// The text in the search field has changed, or the one in the picker.
-pub(in super::super) fn search(query: &str) {
-   let mut shared = shared();
-   let Some(shelf) = &mut shared.shelf else {
-      return;
-   };
-   if let Some(picker) = &mut shelf.picker {
-      query.clone_into(&mut picker.query);
-      return;
-   }
-   if shelf.query == query {
-      return;
-   }
-   let is_new = !shelf.is_searching() || shelf.found.ready().is_none();
-   let finished = if query.is_empty() { shelf.finish_search() } else { None };
-   query.clone_into(&mut shelf.query);
-   shelf.has_clicked_result = false;
-   if is_new {
-      shelf.found = Load::Loading;
-   }
-   shelf.notice = None;
-   shared.jobs.retain(|job| !matches!(job, Job::Search(_)));
-   finished.into_iter().for_each(|job| shared.add(job));
-   if !query.trim().is_empty() {
-      shared.add(Job::Search(query.to_owned()));
-   }
-   super::wake_up();
-}
-
 /// Opens one of your lists, `index` is its position on the left.
 pub(in super::super) fn open_own(index: u64) {
    let mut shared = shared();
@@ -82,17 +53,22 @@ impl Shared {
 
 /// Loads the next songs of the opened list.
 pub(in super::super) fn load_more() {
-   let mut shared = shared();
-   let opened = shared.shelf.as_ref().and_then(|shelf| shelf.opened.as_ref());
-   let Some((list, Load::Ready(Tracks { next: Some(offset), .. }))) = opened else {
-      return;
-   };
-   let job = Job::LoadTracks {
-      list:   list.clone(),
-      offset: *offset,
-   };
-   if !shared.jobs.contains(&job) {
-      shared.add(job);
+   shared().load_more();
+}
+
+impl Shared {
+   pub(super) fn load_more(&mut self) {
+      let opened = self.shelf.as_ref().and_then(|shelf| shelf.opened.as_ref());
+      let Some((list, Load::Ready(Tracks { next: Some(offset), .. }))) = opened else {
+         return;
+      };
+      let job = Job::LoadTracks {
+         list:   list.clone(),
+         offset: *offset,
+      };
+      if !self.jobs.contains(&job) {
+         self.add(job);
+      }
    }
 }
 

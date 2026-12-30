@@ -14,6 +14,8 @@ use super::{
 const MAX_PAGES: usize = 10;
 /// How many songs of the playlist to start from before giving up.
 const TRIES: usize = 4;
+/// How many songs to ask for to find a new one.
+pub(super) const SIMILAR: u64 = 20;
 
 #[derive(Default)]
 pub(super) struct Suggester {
@@ -34,7 +36,7 @@ impl Suggester {
          let Some(start) = pick(&self.songs).cloned() else {
             break;
          };
-         let songs = self.similar(web, &start)?;
+         let songs = self.similar(web, &start, SIMILAR)?;
          let new: Vec<Track> = songs.into_iter().filter(|song| self.is_new(song)).collect();
          if let Some(song) = pick(&new) {
             self.used.push(song.clone());
@@ -67,9 +69,10 @@ impl Suggester {
    }
 
    /// Spotify's own suggestions if we get them, otherwise more of the same artist.
-   pub(super) fn similar(&mut self, web: &mut Web, song: &Track) -> Result<Vec<Track>, Problem> {
+   /// There can be fewer than `count`, that's 100 at most.
+   pub(super) fn similar(&mut self, web: &mut Web, song: &Track, count: u64) -> Result<Vec<Track>, Problem> {
       if !self.no_recommendations {
-         match web.recommendations(song) {
+         match web.recommendations(song, count) {
             Err(problem @ (Problem::NoAccess | Problem::TooManyRequests(_))) => return Err(problem),
             Err(problem) => {
                log::info!("spotify player: no recommendations, using the artists: {problem:?}");

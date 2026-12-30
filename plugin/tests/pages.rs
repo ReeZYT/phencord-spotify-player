@@ -34,6 +34,7 @@ use super::{
          place,
       },
       on_key,
+      fields,
       overlay,
       preferences,
       scroll,
@@ -149,13 +150,13 @@ fn a_click_into_the_empty_search_shows_the_last_ones() {
    assert_eq!(scroll::visible(scroll::RECENT, "a", [50.0].into_iter(), None).unwrap().hovered, Some(0));
    scroll::forget();
    click(view::OPEN_ITEM, place(0, 1));
-   assert!(!has("Recent searches") && !overlay::is_typing(), "it's gone after a song was chosen");
+   assert!(!has("Recent searches") && !fields::is_typing(), "it's gone after a song was chosen");
    click(view::FOCUS, 0);
    // That song is the first one now.
    click(view::FORGET, place(0, 1));
    assert!(!has("Mix") && has("Wannsee"));
    click(view::LEAVE_RECENT, 0);
-   assert!(!has("Recent searches") && !overlay::is_typing());
+   assert!(!has("Recent searches") && !fields::is_typing());
    click(view::FOCUS, 0);
    click(view::FORGET_ALL, 0);
    assert!(has("Recent searches") && !has("Wannsee"));
@@ -168,7 +169,7 @@ fn a_click_into_the_empty_search_shows_the_last_ones() {
    assert!(has("wann") && has("Recently played on all your devices") && has("Wannsee"));
    click(view::OPEN_ITEM, place(0, 0));
    let shelf = library::current().unwrap();
-   assert!(shelf.query == "wann" && shelf.page() == Page::Found && overlay::is_typing());
+   assert!(shelf.query == "wann" && shelf.page() == Page::Found && fields::is_typing());
    library::stop();
 }
 

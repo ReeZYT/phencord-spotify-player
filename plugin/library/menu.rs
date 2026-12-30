@@ -26,6 +26,8 @@ pub(in super::super) struct Menu {
    pub(in super::super) corner: Option<Corner>,
    /// The list that it's in, if it can be removed from there.
    pub(super) list:             Option<List>,
+   /// Where it is in there, if it can be moved.
+   place:                       Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,15 +35,29 @@ pub(in super::super) enum Choice {
    Like,
    Pick,
    Remove,
+   /// To the start of the playlist.
+   Top,
+   End,
    Queue,
+   Radio,
    Artist,
    Album,
    Copy,
 }
 
 impl Choice {
-   pub(in super::super) const ALL: [Self; 7] =
-      [Self::Pick, Self::Like, Self::Remove, Self::Queue, Self::Artist, Self::Album, Self::Copy];
+   pub(in super::super) const ALL: [Self; 10] = [
+      Self::Pick,
+      Self::Like,
+      Self::Remove,
+      Self::Top,
+      Self::End,
+      Self::Queue,
+      Self::Radio,
+      Self::Artist,
+      Self::Album,
+      Self::Copy,
+   ];
 }
 
 /// What was clicked.
@@ -56,7 +72,8 @@ pub(in super::super) enum Target<'a> {
    Playing(&'a Song),
 }
 
-pub(in super::super) fn open_menu(target: Target<'_>, corner: Option<Corner>) {
+/// `corner` gets how many choices there are.
+pub(in super::super) fn open_menu(target: Target<'_>, corner: impl FnOnce(usize) -> Option<Corner>) {
    let mut shared = shared();
    let Some(shelf) = &mut shared.shelf else {
       return;
@@ -75,11 +92,19 @@ pub(in super::super) fn open_menu(target: Target<'_>, corner: Option<Corner>) {
    let is_in_list = matches!(target, Target::Shown(_)) && !shelf.is_searching();
    let list = shelf.opened.as_ref().map(|(list, _)| list).filter(|_| is_in_list);
    let list = list.filter(|list| list.kind == Kind::Playlist && shelf.can_change(list)).cloned();
-   shelf.menu = track.map(|track| {
+   let place = if let Target::Shown(index) = target { shelf.place_of(index) } else { None };
+   let menu = track.map(|track| {
       Menu {
          track,
-         corner,
+         corner: None,
          list,
+         place,
+      }
+   });
+   shelf.menu = menu.map(|menu| {
+      Menu {
+         corner: corner(Choice::ALL.into_iter().filter(|&choice| shelf.has_choice(&menu, choice)).count()),
+         ..menu
       }
    });
 }
@@ -112,7 +137,13 @@ pub(in super::super) fn choose(choice: Choice) -> Option<String> {
             list: menu.list?,
          }
       },
+      Choice::Top => shelf.arrange(menu.place?, Some(0))?,
+      Choice::End => shelf.arrange(menu.place?, None)?,
       Choice::Queue => Job::Queue(track),
+      Choice::Radio => {
+         shared.open_radio(track);
+         return None;
+      },
       Choice::Artist => Job::GoTo {
          track,
          kind: Kind::Artist,
@@ -179,7 +210,12 @@ impl Shelf {
 
    /// Whether the choice is in this menu at all.
    pub(in super::super) fn has_choice(&self, menu: &Menu, choice: Choice) -> bool {
-      choice != Choice::Remove || menu.list.is_some()
+      match choice {
+         Choice::Remove => menu.list.is_some(),
+         Choice::Top => menu.place.is_some_and(|place| place > 0),
+         Choice::End => menu.place.is_some(),
+         _ => true,
+      }
    }
 
    /// Why a choice doesn't work right now, `None` if it does.
@@ -192,7 +228,7 @@ impl Shelf {
                _ => "Sign in on the left first",
             })
          },
-         Choice::Like | Choice::Artist | Choice::Album if is_podcast => Some("Only for songs"),
+         Choice::Like | Choice::Radio | Choice::Artist | Choice::Album if is_podcast => Some("Only for songs"),
          Choice::Like if self.is_liked(&menu.track.uri).is_none() => Some("Still reading your songs"),
          _ => None,
       }

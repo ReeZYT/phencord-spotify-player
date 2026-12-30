@@ -26,6 +26,7 @@ use stops::{
 use super::{
    command_for,
    library,
+   fields,
    overlay,
    popup,
    scroll,
@@ -60,7 +61,7 @@ const STEP_PERCENT: u8 = 5;
 /// What would be clicked, `None` while the mouse is used.
 static CHOSEN: Mutex<Option<UiAction>> = Mutex::new(None);
 
-fn chosen() -> Option<UiAction> {
+pub(super) fn chosen() -> Option<UiAction> {
    *CHOSEN.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -79,9 +80,16 @@ pub(crate) fn on_key(key: usize, has_shift: bool, is_held: bool) -> bool {
       }
       return is_closing;
    }
-   let is_typing = overlay::is_typing();
+   let is_typing = fields::is_typing();
    match key {
       TAB => go(|stops, now| next(stops, now, has_shift)),
+      // The one that has opened the field could still be held.
+      ENTER if fields::is_renaming() && is_held => {},
+      ENTER if fields::is_renaming() => {
+         fields::leave_name();
+         worker::redraw(true);
+      },
+      ESCAPE if fields::is_renaming() => overlay::on_escape(),
       // The text field needs all the other ones.
       _ if is_typing => return false,
       UP => go(|stops, now| neighbor(stops, now, true)),
@@ -96,7 +104,7 @@ pub(crate) fn on_key(key: usize, has_shift: bool, is_held: bool) -> bool {
          if let Some(action) = chosen().filter(|action| !is_bar(*action)) {
             crate::plugins::call_on_ui_action(0, action);
             // Clicks take it away, but this one wasn't with the mouse.
-            if overlay::is_big() && !overlay::is_typing() {
+            if overlay::is_big() && !fields::is_typing() {
                choose(Some(action));
             }
          }
@@ -184,15 +192,11 @@ fn go(find: impl Fn(&[UiAction], Option<UiAction>) -> Option<UiAction>) {
       known.push(*stop);
       is_new
    });
-   let now = if overlay::is_typing() {
-      Some(UiAction::new(view::FOCUS, 0))
-   } else {
-      chosen()
-   };
+   let now = fields::typing_with().map(|key| UiAction::new(key, 0)).or_else(chosen);
    let next = find(&stops, now);
    if let Some(action) = next {
-      overlay::type_or_not(action.key == view::FOCUS);
-      choose(Some(action).filter(|action| action.key != view::FOCUS));
+      let is_field = fields::type_with(action.key);
+      choose(Some(action).filter(|_| !is_field));
       if let Some((area, row)) = row_of(&ui, action) {
          scroll::reveal(area, row);
          library::load_more_at_end();
@@ -219,12 +223,11 @@ fn neighbor(stops: &[UiAction], now: Option<UiAction>, up: bool) -> Option<UiAct
    let Some(now) = now else {
       return next(stops, None, up);
    };
-   let mut same = stops.iter().filter(|stop| stop.key == now.key);
-   if up {
-      same.rfind(|stop| stop.arg < now.arg).copied()
-   } else {
-      same.find(|stop| stop.arg > now.arg).copied()
-   }
+   // Not by their arguments, a sorted playlist has those in another order.
+   let same: Vec<_> = stops.iter().filter(|stop| stop.key == now.key).collect();
+   let index = same.iter().position(|&&stop| stop == now)?;
+   let index = if up { index.checked_sub(1)? } else { index + 1 };
+   same.get(index).map(|&&stop| stop)
 }
 
 /// Puts a line around the chosen button.

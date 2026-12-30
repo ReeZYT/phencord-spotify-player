@@ -37,7 +37,7 @@ impl Shelf {
          Kind::Album => Some(&mut self.albums),
          Kind::Artist => Some(&mut self.artists),
          Kind::Show => Some(&mut self.shows),
-         Kind::Liked | Kind::Playlist => None,
+         Kind::Liked | Kind::Playlist | Kind::Radio => None,
       }
    }
 }

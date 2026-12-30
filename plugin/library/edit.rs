@@ -20,6 +20,9 @@ use super::{
    worker::change,
 };
 
+/// For [`Track::added`]. It's newer than every date there.
+const JUST_NOW: &str = "now";
+
 /// Adds the song to these lists, or removes it from the ones that have it.
 pub(super) fn save(generation: u64, own: &mut Web, track: &Track, lists: &[List]) {
    let mut done = Vec::new();
@@ -119,18 +122,27 @@ impl Shelf {
       let mut difference = if removed.is_some() { -1 } else { 1 };
       if let Some((opened, Load::Ready(tracks))) = &mut self.opened {
          if opened == list {
-            let before = tracks.items.len();
+            let mut new = Track {
+               added: JUST_NOW.to_owned(),
+               ..track.clone()
+            };
             if let Some(link) = removed {
-               tracks.items.retain(|other| other.saved_as != link);
-               difference = tracks.items.len() as i64 - before as i64;
+               let gone = tracks.items.extract_if(.., |other| other.saved_as == link);
+               let gone: Vec<_> = gone.map(|track| track.place).collect();
+               tracks.close_gaps(&gone);
+               difference = -(gone.len() as i64);
                tracks.next = tracks.next.map(|next| next.saturating_add_signed(difference));
             } else if list.kind == Kind::Liked {
                // The new ones are at the top there.
-               tracks.items.insert(0, track.clone());
+               tracks.items.iter_mut().for_each(|track| track.place += 1);
+               new.place = 0;
+               tracks.items.insert(0, new);
                tracks.next = tracks.next.map(|next| next + 1);
             } else if tracks.next.is_none() {
-               tracks.items.push(track.clone());
+               new.place = tracks.end();
+               tracks.items.push(new);
             }
+            tracks.total = tracks.total.map(|total| total.saturating_add_signed(difference));
          }
       }
       let lists = match &mut self.lists {
@@ -147,7 +159,7 @@ impl Shelf {
    }
 }
 
-fn explain(problem: &Problem) -> String {
+pub(super) fn explain(problem: &Problem) -> String {
    log::info!("spotify player: could not change the playlist: {problem:?}");
    match problem {
       Problem::NotAllowed => "Spotify doesn't let you change this".to_owned(),

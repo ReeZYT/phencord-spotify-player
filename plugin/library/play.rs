@@ -11,6 +11,7 @@ use super::{
    Shelf,
    Track,
    page::is_searched,
+   player,
    shared,
    suggester::random,
 };
@@ -167,38 +168,48 @@ pub(in super::super) fn play_queued(index: u64, context: Option<String>) {
 
 /// Plays the song at this position, or the whole opened list with `None`.
 pub(in super::super) fn play(index: Option<u64>) {
+   let is_shuffled = player::current().and_then(|now| now.song().shuffle) == Some(true);
    let mut shared = shared();
-   let play = shared.shelf.as_ref().and_then(|shelf| what_to_play(shelf, index));
+   let play = shared.shelf.as_ref().and_then(|shelf| what_to_play(shelf, index, is_shuffled));
    let track = shared.shelf.as_ref().zip(index).and_then(|(shelf, index)| shelf.tracks().get(index as usize));
    if let Some(track) = track.cloned() {
       shared.remember_result(Item::Song(track));
    }
    let opened = shared.shelf.as_ref().filter(|shelf| !shelf.is_searching()).and_then(|shelf| shelf.opened.as_ref());
-   let is_liked = opened.is_some_and(|(list, _)| list.kind == Kind::Liked);
-   match play {
-      Some(play) if is_liked => shared.play_liked(play),
-      Some(play) => shared.add(Job::Play(play)),
-      None => {},
+   let list = opened.map(|(list, _)| list).filter(|list| matches!(list.kind, Kind::Liked | Kind::Playlist | Kind::Radio)).cloned();
+   match (play, list) {
+      (Some(play), Some(list)) if play.context.is_none() => shared.play_songs_of(&list, play),
+      (Some(play), _) => shared.add(Job::Play(play)),
+      (None, _) => {},
    }
 }
 
-fn what_to_play(shelf: &Shelf, index: Option<u64>) -> Option<Play> {
+fn what_to_play(shelf: &Shelf, index: Option<u64>, is_shuffled: bool) -> Option<Play> {
    let opened = shelf.opened.as_ref().filter(|_| !shelf.is_searching());
-   if let Some(play) = opened.filter(|_| index.is_none()).and_then(|(list, _)| Play::all_of(list)) {
+   // Spotify only knows the order of the playlist. It doesn't matter for shuffle.
+   let is_sorted = shelf.is_sorted() && !(index.is_none() && is_shuffled);
+   let whole = opened.filter(|_| index.is_none() && !is_sorted);
+   if let Some(play) = whole.and_then(|(list, _)| Play::all_of(list)) {
       return Some(play);
    }
-   let tracks = shelf.tracks().get(index.unwrap_or(0) as usize..)?;
-   let first = tracks.first()?;
+   let order = shelf.order();
+   let start = match index {
+      Some(index) => order.iter().position(|&other| other == index as usize)?,
+      None => 0,
+   };
+   let tracks: Vec<_> = order[start..].iter().map(|&index| &shelf.tracks()[index]).collect();
+   let first = *tracks.first()?;
    let at_ms = index.and_then(|_| first.resume_ms());
    let context = if shelf.is_searching() {
       Play::song(first).context
    } else {
       let list = opened.map(|(list, _)| list);
       // Spotify can't start in the middle of an artist.
-      list.filter(|list| list.kind != Kind::Artist).and_then(List::uri)
+      list.filter(|list| list.kind != Kind::Artist && !is_sorted).and_then(List::uri)
    };
    let count = match (&context, index) {
       (Some(_), _) => 1,
+      (None, _) if is_sorted => PAGE as usize,
       (None, Some(_)) => PAGE as usize,
       // All of them, so that any of them can be the first one.
       (None, None) => tracks.len(),
@@ -206,7 +217,7 @@ fn what_to_play(shelf: &Shelf, index: Option<u64>) -> Option<Play> {
    Some(Play {
       context,
       tracks: tracks.iter().take(count).map(|track| track.uri.clone()).collect(),
-      length: if index.is_none() { count as u64 } else { 0 },
+      length: if index.is_none() && !is_sorted { count as u64 } else { 0 },
       at_ms,
       ..Play::default()
    })

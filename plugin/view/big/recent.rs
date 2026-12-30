@@ -198,6 +198,7 @@ fn entry(scene: &Scene<'_>, item: &Item, place: u64, is_hovered: bool) -> Ui {
             Kind::Album => "Album",
             Kind::Artist => "Artist",
             Kind::Show => "Podcast",
+            Kind::Radio => "Radio",
             Kind::Liked | Kind::Playlist => "Playlist",
          };
          (list.title(), kind, list.by.as_str())

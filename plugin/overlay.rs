@@ -3,10 +3,11 @@
 
 use super::{
    account,
-   caret,
    command_for,
+   dragging,
    effects,
    fade,
+   fields,
    keyboard,
    library,
    pages,
@@ -23,18 +24,12 @@ use super::{
    },
 };
 use crate::{
-   native_input::{
-      self,
-      InputField,
-   },
    plugins::api::{
       Ui,
       UiAction,
    },
    ui_tap::take_pressed,
 };
-
-const SEARCH: InputField = InputField::SpotifySearch;
 
 pub(crate) fn is_big() -> bool {
    library::is_open()
@@ -72,12 +67,7 @@ pub(crate) fn window() -> Option<Ui> {
 /// Without what the keyboard has chosen. For `all_rows` see [`view::Scene`].
 pub(super) fn content(all_rows: bool) -> Option<Ui> {
    let shelf = library::last_shown().filter(|_| has_window())?;
-   let has_focus = is_typing();
-   let typing = view::Typing {
-      text: native_input::display_value(SEARCH, typed_text(&shelf)),
-      has_focus,
-      all_selected: has_focus && native_input::is_select_all(SEARCH),
-   };
+   let typing = fields::typing(&shelf);
    let now = worker::current();
    let screen = scroll::window().map(|[width, _]| width);
    let scene = view::Scene {
@@ -93,48 +83,6 @@ pub(super) fn content(all_rows: bool) -> Option<Ui> {
    Some(if is_big_visible() { view::big(&scene) } else { view::popup_alone(&scene) })
 }
 
-/// What is in the text field. The picker has its own one, but there is never more
-/// than one that can be used.
-fn typed_text(shelf: &library::Shelf) -> &str {
-   shelf.picker.as_ref().map_or(&shelf.query, |picker| &picker.query)
-}
-
-pub(super) fn is_typing() -> bool {
-   native_input::is_focused(SEARCH)
-}
-
-/// Whether the keys go to the search field.
-pub(super) fn type_or_not(is_typing: bool) {
-   if is_typing {
-      focus();
-   } else {
-      blur();
-   }
-}
-
-fn focus() {
-   if let Some(shelf) = library::last_shown().filter(|_| takes_keys()) {
-      native_input::focus(SEARCH, typed_text(&shelf));
-      library::show_recent();
-      caret::show();
-   }
-}
-
-/// As if somebody had typed this.
-pub(super) fn search_for(words: &str) {
-   library::search(words);
-   native_input::clear_field_if_focused(SEARCH, words);
-   native_input::focus(SEARCH, words);
-   caret::show();
-}
-
-/// `is_typing` says whether somebody wants to type something else then.
-pub(super) fn empty_search(is_typing: bool) {
-   library::search("");
-   native_input::clear_field_if_focused(SEARCH, "");
-   type_or_not(is_typing);
-}
-
 /// The same as the button for play and pause at the bottom.
 pub(super) fn toggle() {
    if let Some(command) = command_for(UiAction::new(view::TOGGLE, 0)) {
@@ -142,17 +90,13 @@ pub(super) fn toggle() {
    }
 }
 
-fn blur() {
-   if is_typing() {
-      native_input::blur();
-   }
-}
-
 fn close_big() {
    if is_big() {
-      blur();
+      fields::leave_name();
+      fields::blur();
       shortcuts::stop_recording();
       library::set_open(false);
+      dragging::forget();
       scroll::forget();
       fade::start(false);
       worker::redraw(true);
@@ -168,7 +112,12 @@ pub(crate) fn give_up() {
 
 /// Closes what is on top of everything else, or the whole window.
 pub(super) fn on_escape() {
-   if popup::is_open() {
+   if dragging::cancel() {
+      worker::redraw(true);
+   } else if library::forget_name() {
+      fields::blur();
+      worker::redraw(true);
+   } else if popup::is_open() {
       popup::close();
       worker::redraw(true);
    } else if library::leave_recent() {
@@ -186,19 +135,10 @@ pub(crate) fn on_wheel(steps: f32) -> bool {
    }
    scroll::on_wheel(steps, popup::is_open());
    library::load_more_at_end();
+   // Other covers are on the screen now.
+   library::wake_up();
    worker::redraw(true);
    true
-}
-
-/// A key was pressed in one of Phencord's text fields.
-#[cfg_attr(any(test, not(target_os = "windows")), allow(dead_code))]
-pub(crate) fn on_typed() {
-   let Some(shelf) = library::last_shown().filter(|_| takes_keys()) else {
-      return;
-   };
-   caret::show();
-   library::search(&native_input::display_value(SEARCH, typed_text(&shelf)));
-   worker::redraw(true);
 }
 
 /// Whether what was clicked is already playing or paused.
@@ -243,6 +183,9 @@ pub(super) fn on_action(action: UiAction) -> bool {
    if action.key != view::SHORTCUT {
       shortcuts::stop_recording();
    }
+   if action.key != view::NAME {
+      fields::leave_name();
+   }
    let place = take_pressed();
    if popup::on_action(action, place) {
       worker::redraw(true);
@@ -256,8 +199,17 @@ pub(super) fn on_action(action: UiAction) -> bool {
       view::CLOSE => close_big(),
       view::SHORTCUT => shortcuts::record(action.arg as usize),
       view::KEEP => library::toggle_kept(),
-      view::FOCUS => focus(),
-      view::CLEAR => empty_search(true),
+      view::FOCUS | view::FILTER => {
+         fields::type_with(action.key);
+      },
+      view::CLEAR => fields::empty_search(true),
+      view::CLEAR_FILTER => {
+         library::type_in(true);
+         fields::empty_field();
+         fields::type_in(true);
+      },
+      view::GRAB => dragging::start(),
+      view::DROP => dragging::end(action.arg == 1),
       view::SIGN_IN => account::start_sign_in(),
       view::LIKE => {
          if let Some(now) = worker::current() {
@@ -294,11 +246,11 @@ pub(super) fn on_action(action: UiAction) -> bool {
       // The first click of a double click has already opened it.
       view::OPEN_LIST if action.clicks == 2 => library::play_own(action.arg),
       view::OPEN_LIST => {
-         blur();
+         fields::blur();
          library::open_own(action.arg);
       },
       view::OPEN_FOUND => {
-         blur();
+         fields::blur();
          library::open_found(action.arg);
       },
       // The second click of a double click would pause it again.

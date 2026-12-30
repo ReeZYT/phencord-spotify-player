@@ -10,15 +10,18 @@
 //! - `friends` is what your friends in Discord listen to, `together` plays the same
 //! - `language` has the German texts, `preferences` is what you chose in the player
 //! - `effects` moves the bar of the song with the music
+//! - `overlay` is the big player as a window, `fields` are the text fields in it
 //! - `keyboard` moves around in the big player, `shortcuts` work everywhere
-//! - `scroll` knows how far its lists are scrolled
+//! - `scroll` knows how far its lists are scrolled, `dragging` moves songs in them
 //! - `view` is the layout, `parts` and `host` draw what Phencord can't
 
 #[cfg_attr(test, allow(dead_code))] mod account;
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))] mod cover;
 mod caret;
+mod dragging;
 pub(crate) mod effects;
 mod fade;
+mod fields;
 #[cfg_attr(test, allow(dead_code))] mod files;
 mod friends;
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))] mod glow;
@@ -86,10 +89,11 @@ const USER_PANEL: &str = "user-panels";
 static IS_VOLUME_OPEN: AtomicBool = AtomicBool::new(false);
 
 #[cfg_attr(any(test, not(target_os = "windows")), allow(unused_imports))]
+pub(crate) use fields::on_typed;
+#[cfg_attr(any(test, not(target_os = "windows")), allow(unused_imports))]
 pub(crate) use overlay::{
    give_up,
    has_window,
-   on_typed,
    on_wheel,
    takes_keys,
    window as big,

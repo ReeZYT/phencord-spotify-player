@@ -19,6 +19,7 @@ use super::{
    Track,
    shared,
    suggester::{
+      SIMILAR,
       Suggester,
       random,
    },
@@ -217,7 +218,7 @@ fn similar(web: &mut Web, suggester: &mut Suggester, home: &Home) -> Vec<Track> 
    let mut found: Vec<Vec<Track>> = Vec::new();
    for _ in 0..SEEDS.min(known.len()) {
       let seed = seeds.swap_remove(random(seeds.len()));
-      match suggester.similar(web, &seed) {
+      match suggester.similar(web, &seed, SIMILAR) {
          Ok(songs) => found.push(songs),
          Err(problem) => {
             log::info!("spotify player: no similar songs: {problem:?}");

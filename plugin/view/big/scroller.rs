@@ -180,6 +180,7 @@ fn bar(index: usize, visible: Visible) -> Ui {
          key:         SCROLL + index as u32,
          knob:        length / visible.height,
          is_vertical: true,
+         end:         None,
       }),
       ..panel(look, vec![boxed(knob)])
    })

@@ -108,13 +108,14 @@ impl Shelf {
 
    /// Whether the music comes from this list, also if it's paused.
    pub(in super::super) fn is_source(&self, list: &List, song: &Song) -> bool {
-      if list.kind != Kind::Liked {
-         return list.uri().is_some_and(|link| song.context.as_ref() == Some(&link));
-      }
       match &song.context {
-         Some(link) => link.ends_with(":collection"),
-         // Spotify doesn't say it if we have played them.
-         None => self.plays_liked && song.link.as_ref().is_some_and(|link| self.is_in(list, link) != Some(false)),
+         Some(link) if list.kind == Kind::Liked => link.ends_with(":collection"),
+         Some(link) => list.uri().as_ref() == Some(link),
+         // Spotify doesn't say it if we have only told it the songs.
+         None => {
+            self.played_from.as_ref() == Some(&list.id)
+               && song.link.as_ref().is_some_and(|link| self.is_in(list, link) != Some(false))
+         },
       }
    }
 
@@ -161,13 +162,6 @@ pub(in super::super) fn show_profile() {
       let is_there = shelf.page() == Page::Profile;
       shelf.leave();
       shelf.on_top = (!is_there).then_some(Page::Profile);
-   }
-}
-
-/// Somebody clicked into the search field.
-pub(in super::super) fn show_recent() {
-   if let Some(shelf) = shared().shelf.as_mut().filter(|shelf| shelf.picker.is_none()) {
-      shelf.is_recent_open = true;
    }
 }
 

@@ -66,6 +66,8 @@ struct Target {
    /// See [`Drag::knob`], or the width of an [`Area`].
    size:   f32,
    is_vertical: bool,
+   /// See [`Drag::end`].
+   end:    Option<u32>,
 }
 
 /// The slider that is held right now, and what we last told the plugin. The
@@ -186,17 +188,29 @@ unsafe extern "C" fn on_move(
       )
    };
    let mut held = lock(&HELD);
-   if !matches!(*held, Some((which, last)) if which.key == slider.key && last != value) {
+   let Some((_, last)) = held.filter(|(which, _)| which.key == slider.key) else {
       return;
-   }
+   };
    // We never hear about it if the slider was gone when the button went up.
    if !is_button_down() {
-      *held = None;
+      drop(held);
+      let_go(false);
+      return;
+   }
+   if last == value {
       return;
    }
    *held = Some((slider, value));
    drop(held);
    tell_plugin(slider, value);
+}
+
+/// `is_known` says whether we have seen that.
+fn let_go(is_known: bool) {
+   let held = lock(&HELD).take();
+   if let Some((target, key)) = held.and_then(|(target, _)| Some((target, target.end?))) {
+      tell_plugin(Target { key, ..target }, u64::from(is_known));
+   }
 }
 
 unsafe extern "C" fn on_up(
@@ -207,7 +221,7 @@ unsafe extern "C" fn on_up(
    _window: *mut c_void,
    _app: *mut c_void,
 ) {
-   *lock(&HELD) = None;
+   let_go(true);
 }
 
 /// Doesn't ask Discord whether the box is hovered, because the button in it can
@@ -299,13 +313,17 @@ pub(crate) unsafe fn attach_mouse(inter: *mut u8, plugin: usize, panel: &Panel) 
          key,
          size,
          is_vertical,
+         end: None,
       }
    };
    // SAFETY: same requirements as this function, the offsets are from the
    // running Discord.
    unsafe {
-      if let Some(Drag { key, knob, is_vertical }) = panel.drag {
-         let slider = target(key, knob, is_vertical);
+      if let Some(Drag { key, knob, is_vertical, end }) = panel.drag {
+         let slider = Target {
+            end,
+            ..target(key, knob, is_vertical)
+         };
          attach(inter, syms.mouse_down_vec_off, &DOWN, slider);
          attach(inter, moves, &MOVE, slider);
          attach(inter, syms.mouse_up_vec_off, &UP, slider);

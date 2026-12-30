@@ -1,13 +1,15 @@
-//! The small windows on top of everything else: the menu of a song, the picker that
-//! asks for playlists, and the list of your devices. The small player has the last
+//! The small windows on top of everything else: the menus of songs and playlists, the
+//! picker that asks for playlists, and the list of your devices. The small player has the last
 //! two as well. This decides where they open.
 
 use super::{
    library::{
       self,
       Corner,
+      Step,
       Target,
    },
+   fields,
    overlay,
    scroll,
    view,
@@ -18,10 +20,8 @@ use crate::{
    plugins::api::UiAction,
 };
 
-/// Neither of them is higher than this, before Discord's zoom.
+/// None of them is higher than this, before Discord's zoom.
 const HIGHEST: f32 = 500.0;
-/// The menu is as large as this, together with some space.
-const MENU: [f32; 2] = [256.0, 320.0];
 const SPACE: f32 = 8.0;
 
 /// Left, top, width and height in pixels.
@@ -29,30 +29,39 @@ type Place = [f32; 4];
 
 /// Whether one of them is open.
 pub(crate) fn is_open() -> bool {
-   let is_menu = library::current().is_some_and(|shelf| shelf.menu.is_some());
+   let is_menu = library::current().is_some_and(|shelf| shelf.menu.is_some() || shelf.dialog.is_some());
    is_menu || library::is_picking() || library::is_choosing_device()
 }
 
 pub(super) fn close() {
    if library::is_picking() {
-      overlay::type_or_not(false);
+      fields::type_or_not(false);
    }
+   library::close_dialog();
    library::close_picker();
    library::close_menu();
    library::close_devices();
 }
 
-/// Next to the button that was clicked, `place` is where that is.
-fn corner([left, top, width, height]: Place, is_at_bottom: bool) -> Corner {
+/// Which side of the button it opens at.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Side {
+   Left,
+   Above,
+   Below,
+}
+
+/// Next to the button that was clicked, `place` is where that is. `highest` is how high
+/// the window can be.
+fn corner([left, top, width, height]: Place, side: Side, highest: f32) -> Corner {
    let zoom = scroll::zoom();
-   let highest = HIGHEST * zoom;
+   let highest = highest * zoom;
    let is_mouse = width == 0.0;
-   let (right, bottom) = if is_mouse {
-      (left + MENU[0] * zoom, top + MENU[1] * zoom)
-   } else if is_at_bottom {
-      (left + width + 170.0 * zoom, top - SPACE)
-   } else {
-      (left - SPACE, top + height)
+   let (right, bottom) = match side {
+      _ if is_mouse => (left + view::MENU_WIDTH * zoom, top + highest),
+      Side::Above => (left + width + 170.0 * zoom, top - SPACE),
+      Side::Left => (left - SPACE, top + height),
+      Side::Below => (left + width, top + height + SPACE + highest),
    };
    // It has to stay in the window.
    let edge = scroll::window().map(|size| size.map(|side| side * zoom - SPACE));
@@ -76,7 +85,9 @@ fn above([left, top, ..]: Place) -> Corner {
 /// Returns `false` if the click is for something else. `place` is `None` for the
 /// keyboard, then they open in the middle.
 pub(super) fn on_action(action: UiAction, place: Option<Place>) -> bool {
-   let at = |is_at_bottom| place.map(|place| corner(place, is_at_bottom));
+   let side = |is_at_bottom| if is_at_bottom { Side::Above } else { Side::Left };
+   let at = |is_at_bottom| place.map(|place| corner(place, side(is_at_bottom), HIGHEST));
+   let below = |rows| place.map(|place| corner(place, Side::Below, view::menu_height(rows)));
    // The small player is at the bottom too, but on the left.
    let at_bottom = |is_at_bottom| if overlay::is_big() { at(is_at_bottom) } else { place.map(above) };
    let playing = worker::current();
@@ -95,12 +106,12 @@ pub(super) fn on_action(action: UiAction, place: Option<Place>) -> bool {
             type_in_picker();
          }
       },
-      view::MENU => open_menu(Target::Shown(action.arg), at(false)),
-      view::MENU_ITEM => open_menu(Target::Item(action.arg), at(false)),
-      view::MENU_QUEUED => open_menu(Target::Queued(action.arg), at(false)),
+      view::MENU => open_menu(Target::Shown(action.arg), place, Side::Left),
+      view::MENU_ITEM => open_menu(Target::Item(action.arg), place, Side::Left),
+      view::MENU_QUEUED => open_menu(Target::Queued(action.arg), place, Side::Left),
       view::MENU_PLAYING => {
          if let Some(song) = playing {
-            open_menu(Target::Playing(song), at(is_at_bottom));
+            open_menu(Target::Playing(song), place, side(is_at_bottom));
          }
       },
       view::CHOOSE => {
@@ -111,18 +122,25 @@ pub(super) fn on_action(action: UiAction, place: Option<Place>) -> bool {
          type_in_picker();
       },
       view::DEVICES => {
-         overlay::type_or_not(false);
+         fields::type_or_not(false);
          library::open_devices(at_bottom(true));
       },
       view::MOVE_TO => library::choose_device(action.arg),
+      view::SORT => open_dialog(Step::Sort, None, below(library::SortBy::ALL.len())),
+      view::SORT_BY => library::sort_by(action.arg),
+      // 0 is the opened playlist, the others are on the left.
+      view::LIST_MENU => open_dialog(Step::Menu, action.arg.checked_sub(1), below(2)),
+      view::RENAME | view::NAME => fields::type_name(),
+      view::DELETE => library::ask(),
+      view::CONFIRM => library::confirm(),
       view::CANCEL | view::CLOSE_MENU => close(),
       view::CHECK => library::toggle(action.arg),
       view::SAVE => {
-         overlay::type_or_not(false);
+         fields::type_or_not(false);
          library::save();
       },
       view::CREATE => {
-         overlay::type_or_not(false);
+         fields::type_or_not(false);
          library::create_list();
       },
       _ => return false,
@@ -130,9 +148,14 @@ pub(super) fn on_action(action: UiAction, place: Option<Place>) -> bool {
    true
 }
 
-fn open_menu(target: Target<'_>, corner: Option<Corner>) {
-   overlay::type_or_not(false);
-   library::open_menu(target, corner);
+fn open_menu(target: Target<'_>, place: Option<Place>, side: Side) {
+   fields::type_or_not(false);
+   library::open_menu(target, |rows| place.map(|place| corner(place, side, view::menu_height(rows))));
+}
+
+fn open_dialog(step: Step, position: Option<u64>, corner: Option<Corner>) {
+   fields::type_or_not(false);
+   library::open_dialog(step, position, corner);
 }
 
 /// Its text field is ready right away.
@@ -142,8 +165,8 @@ fn type_in_picker() {
       if !overlay::is_big() {
          scroll::forget();
       }
-      overlay::type_or_not(false);
-      overlay::type_or_not(true);
+      fields::type_or_not(false);
+      fields::type_or_not(true);
    }
 }
 
@@ -153,14 +176,16 @@ mod tests {
 
    #[test]
    fn opens_next_to_the_button() {
-      let row = corner([900.0, 600.0, 28.0, 28.0], false);
+      let row = corner([900.0, 600.0, 28.0, 28.0], Side::Left, HIGHEST);
       assert_eq!((row.right, row.bottom), (892.0, 628.0));
       // There has to be enough space above it.
-      assert_eq!(corner([900.0, 100.0, 28.0, 28.0], false).bottom, HIGHEST);
-      let mouse = corner([300.0, 400.0, 0.0, 0.0], false);
-      assert_eq!((mouse.right, mouse.bottom), (556.0, 720.0));
-      let bottom = corner([200.0, 800.0, 28.0, 28.0], true);
+      assert_eq!(corner([900.0, 100.0, 28.0, 28.0], Side::Left, HIGHEST).bottom, HIGHEST);
+      let mouse = corner([300.0, 400.0, 0.0, 0.0], Side::Left, 90.0);
+      assert_eq!((mouse.right, mouse.bottom), (300.0 + view::MENU_WIDTH, 490.0));
+      let bottom = corner([200.0, 800.0, 28.0, 28.0], Side::Above, HIGHEST);
       assert_eq!(bottom.bottom, 792.0);
+      let below = corner([700.0, 200.0, 100.0, 32.0], Side::Below, 90.0);
+      assert_eq!((below.right, below.bottom), (800.0, 330.0));
       let small = above([20.0, 800.0, 32.0, 32.0]);
       assert_eq!((small.left, small.bottom), (Some(20.0), 792.0));
    }

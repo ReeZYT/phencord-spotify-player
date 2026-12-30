@@ -18,6 +18,7 @@ use super::{
          Tracks,
       },
       on_key,
+      fields,
       overlay,
       parts::Glyph,
       state::{
@@ -186,10 +187,10 @@ fn opens_and_closes() {
    click(view::EXPAND);
    assert!(overlay::is_big());
    let ui = overlay::window().expect("it's open");
-   assert!(!overlay::is_typing(), "the search waits for a click, so Space and M work right away");
+   assert!(!fields::is_typing(), "the search waits for a click, so Space and M work right away");
    assert!(texts(&ui).iter().any(|text| text.starts_with("Search")));
    click(view::FOCUS);
-   assert!(overlay::is_typing());
+   assert!(fields::is_typing());
 
    click(view::CLOSE);
    assert!(!overlay::is_big());
@@ -197,12 +198,12 @@ fn opens_and_closes() {
    fade::finish();
    assert!(!overlay::has_window() && overlay::window().is_none());
    click(view::EXPAND);
-   assert!(!overlay::is_typing(), "also when it was open before");
+   assert!(!fields::is_typing(), "also when it was open before");
    click(view::FOCUS);
    const TAB: usize = 0x09;
    const ESCAPE: usize = 0x1B;
    assert!(!on_key(ESCAPE, false, false), "the text field takes it first");
-   assert!(on_key(TAB, false, false) && !overlay::is_typing());
+   assert!(on_key(TAB, false, false) && !fields::is_typing());
    assert!(on_key(ESCAPE, false, false) && overlay::is_big(), "first the recent searches");
    assert!(on_key(ESCAPE, false, false) && !overlay::is_big());
    assert!(!on_key(TAB, false, false), "it's closed");
@@ -358,7 +359,7 @@ fn works_without_a_mouse() {
       on_key(LEFT, true, true);
    }
    assert!(worker::current().unwrap().song().volume < volume);
-   overlay::type_or_not(false);
+   fields::type_or_not(false);
    assert!(on_key(ENTER, false, true), "nobody else gets it");
    overlay::on_action(UiAction::new(view::CLOSE, 0));
    worker::set(None);

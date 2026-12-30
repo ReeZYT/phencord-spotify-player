@@ -9,6 +9,7 @@ use super::{
       fade,
       library,
       on_key,
+      fields,
       overlay,
       parts::Glyph,
       state::Song,
@@ -70,14 +71,14 @@ fn asks_for_playlists_without_the_big_player() {
    assert!(!overlay::has_window() && !overlay::takes_keys());
 
    click(view::ADD_PLAYING, 0);
-   assert!(overlay::has_window() && overlay::takes_keys() && overlay::is_typing() && !overlay::is_big());
+   assert!(overlay::has_window() && overlay::takes_keys() && fields::is_typing() && !overlay::is_big());
    let ui = overlay::window().unwrap();
    assert!(texts(&ui).contains(&"Add to playlist") && texts(&ui).contains(&"Party"));
    assert!(!click_keys(&ui).contains(&view::CLOSE), "the big player isn't there");
    click(view::CHECK, 1);
    click(view::SAVE, 0);
    assert_eq!(library::edits_for_tests(), 1);
-   assert!(!overlay::has_window() && !overlay::is_typing());
+   assert!(!overlay::has_window() && !fields::is_typing());
 
    click(view::ADD_PLAYING, 0);
    assert!(on_key(0x1B, false, false) && !overlay::has_window());

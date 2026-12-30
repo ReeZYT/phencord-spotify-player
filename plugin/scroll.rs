@@ -5,6 +5,7 @@
 //! Discord scrolls after all.
 
 use std::{
+   ops::Range,
    sync::{
       Mutex,
       MutexGuard,
@@ -17,6 +18,7 @@ use std::{
 };
 
 use super::{
+   dragging,
    library,
    worker,
 };
@@ -133,6 +135,21 @@ impl Area {
       let row = self.ends.partition_point(|&end| end <= y);
       (row < self.ends.len()).then_some(row)
    }
+
+   /// The row below the closest gap between two of them.
+   fn gap(&self) -> Option<usize> {
+      let y = self.mouse? / self.zoom + self.offset;
+      let row = self.ends.partition_point(|&end| end <= y);
+      let top = row.checked_sub(1).map_or(0.0, |above| self.ends[above]);
+      let is_lower_half = self.ends.get(row).is_some_and(|&end| y > top.midpoint(end));
+      Some(row + usize::from(is_lower_half))
+   }
+
+   fn in_sight(&self) -> Option<Range<usize>> {
+      let bottom = self.offset + self.height()?;
+      let first = self.ends.partition_point(|&end| end <= self.offset);
+      Some(first..self.ends.partition_point(|&end| end < bottom) + 1)
+   }
 }
 
 /// Has to be called for every frame. `None` means that Discord has to scroll. The
@@ -174,6 +191,7 @@ pub(super) fn visible(
 pub(crate) fn on_mouse(index: usize, size: [f32; 2], mouse: Option<[f32; 2]>, width: f32) {
    let is_covered = matches!(index, LISTS | SONGS | SIDE) && library::covers_lists();
    let mouse = mouse.filter(|_| !is_covered);
+   let is_dragging = dragging::held().is_some();
    let mut areas = areas();
    if width > 0.0 {
       areas.iter_mut().for_each(|area| area.zoom = size[0] / width);
@@ -187,7 +205,8 @@ pub(crate) fn on_mouse(index: usize, size: [f32; 2], mouse: Option<[f32; 2]>, wi
          SONGS => ACROSS,
          _ => 1.0,
       };
-      (area.size, area.hovered(), area.point.map(|point| (point * steps) as u32))
+      let gap = area.gap().filter(|_| index == SONGS && is_dragging);
+      (area.size, area.hovered(), gap, area.point.map(|point| (point * steps) as u32))
    };
    let before = look(area);
    area.size = Some(size);
@@ -225,6 +244,22 @@ pub(super) fn pointer() -> Option<f32> {
 /// The same for the songs in the middle.
 pub(super) fn across() -> Option<f32> {
    areas()[SONGS].point
+}
+
+/// The row that the mouse is on.
+pub(super) fn hovered(area: usize) -> Option<usize> {
+   areas()[area].hovered()
+}
+
+/// The row that something would be in front of if it was dropped at the mouse. That can
+/// be one more than there are.
+pub(super) fn gap(area: usize) -> Option<usize> {
+   areas()[area].gap()
+}
+
+/// Which rows can be seen, `None` if we don't know the size of the list yet.
+pub(super) fn rows_in_sight(area: usize) -> Option<Range<usize>> {
+   areas()[area].in_sight()
 }
 
 /// Other lists are shown now, so the mouse isn't on any of them until it moves.
@@ -294,48 +329,5 @@ pub(super) fn forget() {
 }
 
 #[cfg(test)]
-mod tests {
-   use super::*;
-
-   fn area(rows: usize) -> Area {
-      Area {
-         ends: (1..=rows).map(|row| row as f32 * 50.0).collect(),
-         size: Some([200.0, 400.0]),
-         zoom: 2.0,
-         ..Area::new()
-      }
-   }
-
-   #[test]
-   fn only_scrolls_if_something_does_not_fit() {
-      let mut small = area(4);
-      small.scroll_to(70.0);
-      assert_eq!((small.height(), small.offset), (Some(200.0), 0.0));
-      let mut large = area(10);
-      large.scroll_to(900.0);
-      assert_eq!(large.offset, 300.0);
-   }
-
-   #[test]
-   fn keeps_a_row_in_the_middle_until_somebody_scrolls() {
-      let mut area = area(10);
-      area.center(5);
-      assert_eq!(area.offset, 175.0);
-      area.center(0);
-      assert_eq!(area.offset, 0.0);
-      area.move_to(60.0);
-      area.center(5);
-      assert_eq!(area.offset, 60.0);
-   }
-
-   #[test]
-   fn knows_the_row_below_the_mouse() {
-      let mut area = area(10);
-      area.mouse = Some(30.0);
-      assert_eq!(area.hovered(), Some(0));
-      area.scroll_to(100.0);
-      assert_eq!(area.hovered(), Some(2));
-      area.mouse = None;
-      assert_eq!(area.hovered(), None);
-   }
-}
+#[path = "scroll_tests.rs"]
+mod tests;

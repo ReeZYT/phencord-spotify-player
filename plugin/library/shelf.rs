@@ -9,14 +9,18 @@ use std::{
 };
 
 use super::{
+   PAGE,
    super::{
       account,
       friends,
       language::say,
+      scroll,
       state::Song,
    },
    contents::Known,
    devices::Devices,
+   dialog::Dialog,
+   name::NewName,
    home::{
       self,
       Home,
@@ -31,6 +35,7 @@ use super::{
       Track,
       Tracks,
    },
+   order::Order,
    page::{
       Filter,
       Page,
@@ -41,6 +46,8 @@ use super::{
 };
 
 const NOTICE: Duration = Duration::from_secs(4);
+/// Covers of so many songs are loaded before somebody scrolls there.
+const FURTHER: usize = 20;
 
 /// A sentence that disappears by itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,10 +113,13 @@ pub(in super::super) struct Shelf {
    pub(in super::super) history: Vec<Item>,
    /// Whether something was clicked that this search has found.
    pub(in super::super) has_clicked_result: bool,
-   /// The liked songs were the last thing that was played here.
-   pub(in super::super) plays_liked: bool,
+   /// Id of the list that was played last, if Spotify only knows its songs and not
+   /// the list. The liked songs have an empty one.
+   pub(in super::super) played_from: Option<String>,
    /// The opened list with its songs. Without one it's the home page.
    pub(in super::super) opened: Option<(List, Load<Tracks>)>,
+   /// Which of its songs are shown, and how they are sorted.
+   pub(in super::super) order:  Order,
    /// Text in the search field. The results are shown as long as it's not empty.
    pub(in super::super) query:  String,
    pub(in super::super) found:  Load<Found>,
@@ -136,6 +146,12 @@ pub(in super::super) struct Shelf {
    pub(in super::super) picker: Option<Picker>,
    /// The menu of a song.
    pub(in super::super) menu: Option<Menu>,
+   /// The menu of a playlist, or what that has opened.
+   pub(in super::super) dialog: Option<Dialog>,
+   /// Only there while somebody changes the name of a playlist.
+   pub(in super::super) new_name: Option<NewName>,
+   /// When songs of this list were moved for the last time.
+   pub(in super::super) moved: Option<(List, Instant)>,
    /// The window with your devices.
    pub(in super::super) devices: Option<Devices>,
    /// Somebody has moved the music to another device than Discord.
@@ -157,8 +173,9 @@ impl Shelf {
          expanded: None,
          history: Vec::new(),
          has_clicked_result: false,
-         plays_liked: false,
+         played_from: None,
          opened: None,
+         order:  Order::default(),
          query:  String::new(),
          found:  Load::Loading,
          found_shown: Filter::All,
@@ -173,6 +190,9 @@ impl Shelf {
          knows_more: false,
          picker: None,
          menu: None,
+         dialog: None,
+         new_name: None,
+         moved: None,
          devices: None,
          is_moved: false,
       }
@@ -187,7 +207,7 @@ impl Shelf {
       match list.kind {
          Kind::Liked => self.me.is_some(),
          Kind::Playlist => self.me.as_ref() == Some(&list.owner),
-         Kind::Album | Kind::Artist | Kind::Show => false,
+         Kind::Album | Kind::Artist | Kind::Show | Kind::Radio => false,
       }
    }
 
@@ -222,6 +242,19 @@ impl Shelf {
          Page::Opened => self.opened_tracks().map_or(&[], |tracks| &tracks.items),
          _ => &[],
       }
+   }
+
+   /// The ones that are on the screen, and a few more. Long playlists have too many
+   /// covers to load all of them.
+   fn tracks_in_sight(&self) -> Vec<&Track> {
+      let tracks = self.tracks();
+      if self.page() != Page::Opened {
+         return tracks.iter().collect();
+      }
+      let rows = scroll::rows_in_sight(scroll::SONGS).unwrap_or(0..PAGE as usize);
+      let first = rows.start.saturating_sub(FURTHER);
+      let order = self.order().into_iter().skip(first).take(rows.len() + 2 * FURTHER);
+      order.map(|index| &tracks[index]).collect()
    }
 
    fn opened_tracks(&self) -> Option<&Tracks> {
@@ -268,7 +301,7 @@ impl Shelf {
          .chain(self.lists.ready().into_iter().flatten());
       let queue = self.queue.ready().filter(|_| self.side == Some(Side::Queue));
       let friends = if self.side == Some(Side::Friends) { friends::pictures() } else { Vec::new() };
-      let songs = self.tracks().iter().chain(queue.into_iter().flat_map(Queue::tracks));
+      let songs = self.tracks_in_sight().into_iter().chain(queue.into_iter().flat_map(Queue::tracks));
       let urls = songs
          .filter_map(|track| track.cover_url.as_ref())
          .chain(self.profile.iter().filter_map(|profile| profile.picture.as_ref()))

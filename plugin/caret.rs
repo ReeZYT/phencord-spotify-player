@@ -16,6 +16,7 @@ use std::{
 };
 
 use super::{
+   fields,
    overlay,
    worker,
 };
@@ -59,8 +60,13 @@ pub(super) fn show() {
 
 /// Redraws the field twice per second, as long as somebody can type there.
 fn run() {
-   while overlay::takes_keys() && overlay::is_typing() {
+   while overlay::takes_keys() && fields::is_typing() {
       std::thread::sleep(until_next(elapsed()));
+      worker::redraw(true);
+   }
+   // Phencord doesn't tell us about a click next to the field.
+   if !fields::is_typing() {
+      fields::leave_name();
       worker::redraw(true);
    }
    IS_RUNNING.store(false, Ordering::Release);
