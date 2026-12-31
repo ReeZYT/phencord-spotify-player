@@ -148,7 +148,12 @@ fn time_goes_on_without_the_window() {
    let mut screen = Screen::new();
    let page = Place::SettingsPage(1);
    let mut frames = 0;
-   while screen.stage.see(page).is_some() {
+   loop {
+      screen.stage.see(page);
+      // Also moves when animations are turned off in Windows, unlike `see`.
+      if screen.stage.look(page).is_none() {
+         break;
+      }
       std::thread::sleep(Duration::from_millis(5));
       frames += 1;
       assert!(frames < 200, "it never ends");

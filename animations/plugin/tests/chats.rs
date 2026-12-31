@@ -90,14 +90,13 @@ fn a_message_from_before_is_not_new() {
 #[test]
 fn your_own_message_moves_only_once() {
    // The first id can be anything, also a time that is later than the real one.
-   let (now, later) = (id_from(Duration::from_secs(1), 0), id_from(Duration::ZERO, 7));
+   let ago = |seconds| id_from(Duration::from_secs(seconds), 0);
    let far = u64::MAX / 3;
-   for (first, second, sent_ago) in [(now, later, 0), (now, later, 4), (3, 4, 0), (far, far + 1, 0)] {
-      let sent_ago = Duration::from_secs(sent_ago);
+   for (first, second, sent_ago) in [(ago(9), ago(3), 6), (ago(9), ago(3), 12), (3, 4, 6), (far, far + 1, 6)] {
       let ids = messages(5);
       let mut screen = open(&ids);
       let unsent = [&ids[..], &[first]].concat();
-      let sent = [&ids[..], &[id_from(sent_ago, 5)]].concat();
+      let sent = [&ids[..], &[ago(sent_ago)]].concat();
       for _ in 0..12 {
          screen.frame(FRAME, &chat(CHAT, 1, &unsent));
       }
@@ -110,7 +109,7 @@ fn your_own_message_moves_only_once() {
       let next = [&sent[..], &[second]].concat();
       screen.settle(&chat(CHAT, 1, &next));
       screen.frame(Duration::from_secs(1), &chat(CHAT, 1, &next));
-      let next = [&sent[..], &[id_from(Duration::ZERO, 9)]].concat();
+      let next = [&sent[..], &[ago(0)]].concat();
       assert!(screen.is_still(&chat(CHAT, 1, &next)));
    }
 }
