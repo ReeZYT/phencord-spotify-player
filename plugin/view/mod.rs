@@ -23,6 +23,63 @@ mod title;
 mod tokens;
 mod volume;
 
+/// What the soundboard uses as well, so that both look the same.
+pub(crate) mod kit {
+   pub(crate) use super::super::library::Corner;
+   pub(crate) use super::{
+      SCROLL,
+      big::{
+         AnyTyping as Typing,
+         Field,
+         MARGIN,
+         Row,
+         SMALL_BUTTON,
+         any_scroller,
+         at_corner,
+         centered,
+         choice,
+         column,
+         cross,
+         empty,
+         field,
+         ground_of,
+         height_of_menu,
+         icon,
+         line_around,
+         line_button,
+         over_everything,
+         pane,
+         paragraph,
+         plain_row,
+         rest,
+         round_button,
+         small_button,
+         small_heading,
+         small_window,
+         toast,
+         typed,
+         words,
+      },
+      buttons::button,
+      style::*,
+      tokens::{
+         Font,
+         BETWEEN,
+         DARK,
+         GAP,
+         GREEN,
+         HAIRLINE,
+         PURPLE,
+         RED,
+         SPACE,
+         WHITE,
+         ground,
+         radius,
+      },
+      volume::slider,
+   };
+}
+
 use bar::{
    bar,
    times,
@@ -138,7 +195,7 @@ pub(super) const LEAVE_RECENT: u32 = 48;
 /// Moves the music, its argument is the position in the list of devices.
 pub(super) const MOVE_TO: u32 = 49;
 /// The scrollbar of a list, this plus one of the constants in `scroll`.
-pub(super) const SCROLL: u32 = 50;
+pub(crate) const SCROLL: u32 = 50;
 /// Opens something on the right, this plus the position in `library::Side::ALL`.
 /// Every button needs a key of its own, or Discord mixes them up.
 pub(super) const SIDE: u32 = 60;

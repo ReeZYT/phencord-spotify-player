@@ -21,7 +21,7 @@ const MIN_SONGS: f32 = 400.0;
 /// Without this much for the texts there is no album in a row.
 const MIN_WITH_ALBUM: f32 = 400.0;
 /// Space next to the rows of a list, for the scrollbar.
-pub(super) const MARGIN: f32 = 8.0;
+pub(crate) const MARGIN: f32 = 8.0;
 /// Number, cover, two buttons and the length, with the space between them.
 const ROW_REST: f32 = 232.0;
 

@@ -11,21 +11,25 @@
 //! - `language` has the German texts, `preferences` is what you chose in the player
 //! - `effects` moves the bar of the song with the music
 //! - `overlay` is the big player as a window, `fields` are the text fields in it
+//! - `focus` decides whether this or the soundboard gets the keys
 //! - `keyboard` moves around in the big player, `shortcuts` work everywhere
+//! - `hotkeys` asks Windows for them, and for the ones of the soundboard
 //! - `scroll` knows how far its lists are scrolled, `dragging` moves songs in them
 //! - `view` is the layout, `parts` and `host` draw what Phencord can't
 
 #[cfg_attr(test, allow(dead_code))] mod account;
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))] mod cover;
-mod caret;
+pub(crate) mod caret;
 mod dragging;
 pub(crate) mod effects;
 mod fade;
 mod fields;
 #[cfg_attr(test, allow(dead_code))] mod files;
+#[cfg_attr(any(test, not(target_os = "windows")), allow(dead_code))] mod focus;
 mod friends;
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))] mod glow;
 pub(crate) mod glyphs;
+pub(crate) mod hotkeys;
 mod keyboard;
 mod language;
 #[cfg_attr(test, allow(dead_code))] mod library;
@@ -36,7 +40,7 @@ mod pages;
 pub(crate) mod parts;
 mod popup;
 mod preferences;
-mod scroll;
+pub(crate) mod scroll;
 mod settings;
 pub(crate) mod shortcuts;
 #[cfg_attr(test, allow(dead_code))] mod soloist;
@@ -44,10 +48,11 @@ pub(crate) mod shortcuts;
 mod state;
 mod suggestions;
 #[cfg(test)] mod tests;
-mod text;
+pub(crate) mod text;
 mod together;
 #[cfg_attr(test, allow(dead_code))] mod ticker;
 mod view;
+pub(crate) use view::kit;
 #[cfg_attr(test, allow(dead_code))] mod worker;
 
 use std::sync::atomic::{
@@ -89,23 +94,32 @@ const USER_PANEL: &str = "user-panels";
 static IS_VOLUME_OPEN: AtomicBool = AtomicBool::new(false);
 
 #[cfg_attr(any(test, not(target_os = "windows")), allow(unused_imports))]
-pub(crate) use fields::on_typed;
+pub(crate) use focus::{
+   is_recording,
+   knows_lists,
+   on_key,
+   on_recorded,
+   on_typed,
+   on_wheel,
+   takes_keys,
+};
 #[cfg_attr(any(test, not(target_os = "windows")), allow(unused_imports))]
 pub(crate) use overlay::{
    give_up,
    has_window,
-   on_wheel,
-   takes_keys,
    window as big,
 };
-#[cfg_attr(not(target_os = "windows"), allow(unused_imports))]
-pub(crate) use keyboard::on_key;
 #[cfg_attr(any(test, not(target_os = "windows")), allow(unused_imports))]
 pub(crate) use scroll::{
-   is_ready as knows_lists,
    on_mouse,
    on_window,
 };
+pub(crate) use popup::beside;
+
+/// The soundboard has no language of its own.
+pub(crate) fn speaks_german() -> bool {
+   preferences::language() == language::Language::German
+}
 
 pub struct SpotifyPlayer;
 

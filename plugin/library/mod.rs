@@ -160,8 +160,8 @@ pub(super) use play::{
    play_queued,
 };
 pub(super) use queue::Origin;
+pub(crate) use shelf::Corner;
 pub(super) use shelf::{
-   Corner,
    Picker,
    Shelf,
 };

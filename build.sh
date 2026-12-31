@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# builds phencord.dll with the player in it, result ends up in dist/
+# builds phencord.dll with the player and the soundboard in it, result ends up in dist/
 #
 #   ./build.sh            newest phencord release
 #   ./build.sh v0.3.13    exactly that one
@@ -20,6 +20,10 @@ fi
 git -C "$src" fetch -q --depth 1 origin "refs/tags/$tag"
 git -C "$src" checkout -q -f FETCH_HEAD
 git -C "$src" clean -fdq -e target
+
+# the soundboard brings this along, discord's voice program loads it
+(cd soundboard/mixer && cargo build --release --target x86_64-pc-windows-msvc)
+cp soundboard/mixer/target/x86_64-pc-windows-msvc/release/soundboard_mixer.dll soundboard/mixer/mixer.dll
 ./hook.sh "$src"
 
 # phencord shows these two and compares them when it looks for updates
@@ -29,6 +33,8 @@ export PHENCORD_BUILD_COMMIT
 
 if [ -n "${RUN_TESTS:-}" ]; then
   (cd "$src" && cargo test -p phencord-host --lib spotify_player)
+  (cd "$src" && cargo test -p phencord-host --lib soundboard)
+  (cd soundboard/mixer && cargo test)
 fi
 (cd "$src" && cargo build --release -p phencord-loader)
 

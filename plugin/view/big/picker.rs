@@ -104,7 +104,7 @@ pub(super) fn picker(scene: &Scene<'_>, picker: &Picker) -> [Ui; 2] {
 }
 
 /// Puts `child` at this corner. A click anywhere else sends `close`.
-pub(super) fn at_corner(corner: Option<Corner>, close: u32, child: Ui) -> [Ui; 2] {
+pub(crate) fn at_corner(corner: Option<Corner>, close: u32, child: Ui) -> [Ui; 2] {
    let behind = Panel {
       layer: Some(Layer::Clear),
       press: Some(UiAction::new(close, 0)),
@@ -196,7 +196,7 @@ fn window(scene: &Scene<'_>, picker: &Picker) -> Ui {
    })
 }
 
-pub(super) fn small_heading(text: &str) -> Ui {
+pub(crate) fn small_heading(text: &str) -> Ui {
    let look = ElementStyle {
       align_items: Some(AlignVal::End),
       height: px(HEADING),

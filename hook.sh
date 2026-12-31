@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# puts the player into a phencord checkout: ./hook.sh path/to/phencord
+# puts the player and the soundboard into a phencord checkout: ./hook.sh path/to/phencord
 #
 # phencord changes a lot, so this touches as few of its lines as possible and
-# stops if one of them isn't there anymore. everything else is in plugin/
+# stops if one of them isn't there anymore. everything else is in plugin/ and soundboard/
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 cd "$1"
@@ -37,6 +37,16 @@ swap() {
 rm -rf plugins/spotify_player
 cp -r "$here/plugin" plugins/spotify_player
 
+# the soundboard, build.sh builds its mixer first
+mixer="$here/soundboard/mixer"
+if [ ! -f "$mixer/mixer.dll" ]; then
+  echo "$mixer/mixer.dll is missing, build.sh makes it" >&2
+  exit 1
+fi
+rm -rf plugins/soundboard
+cp -r "$here/soundboard/plugin" plugins/soundboard
+cp "$mixer/mixer.dll" "$mixer/src/shared.rs" plugins/soundboard/
+
 # windows' media session
 after $host/Cargo.toml "[target.'cfg(target_os = \"windows\")'.dependencies]" \
   'windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Media", "Media_Control", "Storage_Streams", "System_UserProfile"] }
@@ -52,19 +62,24 @@ tungstenite = { version = "0.30", default-features = false, features = ["handsha
 # for the login at spotify
 base64.workspace = true
 sha2.workspace = true
-url = "2.5"'
+url = "2.5"
+# reads the files of the soundboard
+symphonia = { version = "0.5", default-features = false, features = ["aac", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }'
 
-# the plugin itself
+# the plugins themselves
 cat >> $host/src/plugins/mod.rs <<EOF
 
 #[forbid(unsafe_code)]
 #[path = "$player/mod.rs"]
 pub mod spotify_player;
+#[deny(unsafe_code)]
+#[path = "../../../../plugins/soundboard/mod.rs"]
+pub mod soundboard;
 EOF
 swap $host/src/plugins/registry.rs '      plugins: Vec::new(),' \
-  '      plugins: vec![Box::new(super::spotify_player::SpotifyPlayer)],'
+  '      plugins: vec![Box::new(super::spotify_player::SpotifyPlayer), Box::new(super::soundboard::Soundboard)],'
 swap $host/src/plugins/registry.rs '      by_id:   HashMap::new(),' \
-  '      by_id:   HashMap::from([(super::spotify_player::SPEC.id, 0)]),'
+  '      by_id:   HashMap::from([(super::spotify_player::SPEC.id, 0), (super::soundboard::SPEC.id, 1)]),'
 
 # its boxes, pictures and buttons
 after plugins/api/ui.rs 'pub enum Ui {' \
@@ -107,7 +122,7 @@ echo 'pub(crate) use listen::{spotify_mouse::{attach_mouse, take_pressed}, spoti
 #[cfg(all(target_os = "windows", not(test)))]
 pub(crate) use listen::spotify_hotkeys::set_hotkeys;' >> $host/src/ui_tap/mod.rs
 
-# the big player, over everything else
+# the big player and the soundboard, over everything else
 detours=$host/src/settings/detours.rs
 after $detours '   unsafe { orig(sret, self_ptr, viewport, layer_mask, window, cx) };' \
   '   // SAFETY: Discord just made this list for `window`.

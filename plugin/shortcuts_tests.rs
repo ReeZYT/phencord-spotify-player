@@ -39,7 +39,7 @@ fn waits_for_the_keys() {
    record(1);
    record(1);
    assert!(!is_recording(), "the second click stops it");
-   on_taken(vec![2]);
+   set_taken(vec![2]);
    assert_eq!(status(2), Status::Taken);
-   on_taken(Vec::new());
+   set_taken(Vec::new());
 }

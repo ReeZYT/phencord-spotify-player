@@ -1,7 +1,7 @@
 //! Formatting of times and long titles.
 
 /// `1:26`, or `1:02:03` for more than an hour.
-pub(super) fn time(ms: u64) -> String {
+pub(crate) fn time(ms: u64) -> String {
    let all = ms / 1_000;
    let (hours, minutes, seconds) = (all / 3_600, all / 60 % 60, all % 60);
    if hours > 0 {
@@ -12,7 +12,7 @@ pub(super) fn time(ms: u64) -> String {
 }
 
 /// Small letters without accents, for comparing texts.
-pub(super) fn plain(text: &str) -> String {
+pub(crate) fn plain(text: &str) -> String {
    let mut plain = String::with_capacity(text.len());
    for c in text.chars().flat_map(char::to_lowercase) {
       match c {
@@ -52,7 +52,7 @@ fn width_of(c: char) -> f32 {
 }
 
 /// Shortens `text` with an ellipsis if it's wider than `width` pixels.
-pub(super) fn fit(text: &str, font_size: f32, width: f32) -> String {
+pub(crate) fn fit(text: &str, font_size: f32, width: f32) -> String {
    let room = width / font_size;
    let mut used = 0.0;
    let mut keep = 0;

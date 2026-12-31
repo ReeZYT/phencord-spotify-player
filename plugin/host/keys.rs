@@ -27,7 +27,9 @@ use super::{
    has_any_focus,
 };
 use crate::plugins::spotify_player::{
+   is_recording,
    knows_lists,
+   on_recorded,
    on_wheel,
    shortcuts::{
       self,
@@ -93,10 +95,10 @@ fn new_name(message: &Msg) -> u32 {
       pretend_to_move(message.hwnd);
    }
    match message.message {
-      WM_KEYDOWN | WM_SYSKEYDOWN if shortcuts::is_recording() => {
+      WM_KEYDOWN | WM_SYSKEYDOWN if is_recording() => {
          let is_held = message.lparam & (1 << 30) != 0;
          if !is_held {
-            shortcuts::on_recorded(Keys {
+            on_recorded(Keys {
                held: held_keys(),
                key:  message.wparam as u8,
             });

@@ -33,7 +33,10 @@ pub(super) const SIDE: usize = 3;
 pub(super) const RECENT: usize = 4;
 /// Not a list, this is the bar of the song.
 pub(super) const BAR: usize = 5;
-const COUNT: usize = 6;
+/// The folders and the sounds of the soundboard.
+pub(crate) const BOARD_LISTS: usize = 6;
+pub(crate) const BOARD_SOUNDS: usize = 7;
+const COUNT: usize = 8;
 
 /// For one step of the mouse wheel.
 const WHEEL: f32 = 100.0;
@@ -226,7 +229,7 @@ pub(crate) fn on_window(size: [f32; 2]) {
 }
 
 /// Width and height of Discord's window before zoom, `None` if we don't know.
-pub(super) fn window() -> Option<[f32; 2]> {
+pub(crate) fn window() -> Option<[f32; 2]> {
    let size = (*WINDOW.lock().unwrap_or_else(PoisonError::into_inner))?;
    let zoom = areas()[LISTS].zoom;
    Some(size.map(|side| side / zoom))
@@ -263,14 +266,14 @@ pub(super) fn rows_in_sight(area: usize) -> Option<Range<usize>> {
 }
 
 /// Other lists are shown now, so the mouse isn't on any of them until it moves.
-pub(super) fn leave() {
+pub(crate) fn leave() {
    areas().iter_mut().for_each(|area| area.mouse = None);
 }
 
 /// Whether we know the size of the lists already. The small player can only open the
 /// one with your playlists.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-pub(crate) fn is_ready() -> bool {
+pub(super) fn is_ready() -> bool {
    let areas = areas();
    areas[LISTS].size.is_some() || areas[PICKER].size.is_some()
 }
@@ -278,12 +281,30 @@ pub(crate) fn is_ready() -> bool {
 /// Scrolls what is under the mouse, up if `steps` is positive.
 pub(super) fn on_wheel(steps: f32, is_picking: bool) {
    let is_covered = library::covers_lists();
-   let mut areas = areas();
    let candidates: &[usize] = match (is_picking, is_covered) {
       (true, _) => &[PICKER],
       (false, true) => &[RECENT],
       (false, false) => &[LISTS, SONGS, SIDE],
    };
+   scroll_one_of(candidates, steps);
+}
+
+/// The same while the soundboard is open. Returns whether we know its lists already.
+pub(super) fn on_board_wheel(steps: f32) -> bool {
+   if !knows_board() {
+      return false;
+   }
+   scroll_one_of(&[BOARD_LISTS, BOARD_SOUNDS], steps);
+   worker::redraw(true);
+   true
+}
+
+pub(super) fn knows_board() -> bool {
+   areas()[BOARD_LISTS].size.is_some()
+}
+
+fn scroll_one_of(candidates: &[usize], steps: f32) {
+   let mut areas = areas();
    let below_mouse = candidates.iter().find(|&&area| areas[area].mouse.is_some());
    if let Some(&area) = below_mouse {
       let offset = areas[area].offset - steps * WHEEL;
@@ -292,7 +313,7 @@ pub(super) fn on_wheel(steps: f32, is_picking: bool) {
 }
 
 /// The scrollbar was dragged to `position`, see [`BAR_STEPS`].
-pub(super) fn on_bar(area: usize, position: u64) {
+pub(crate) fn on_bar(area: usize, position: u64) {
    let mut areas = areas();
    if let Some(area) = areas.get_mut(area) {
       let offset = area.end() * position as f32 / BAR_STEPS as f32;
@@ -319,7 +340,7 @@ pub(super) fn is_near_end(area: usize) -> bool {
 }
 
 /// The window is closed, next time it can have another size.
-pub(super) fn forget() {
+pub(crate) fn forget() {
    for area in &mut *areas() {
       *area = Area {
          zoom: area.zoom,

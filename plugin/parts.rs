@@ -177,4 +177,9 @@ pub(crate) enum Glyph {
    /// Six dots, moves a song.
    Grip,
    Radio,
+   /// Opens the soundboard, nine pads.
+   Soundboard,
+   Stop,
+   Folder,
+   Keyboard,
 }

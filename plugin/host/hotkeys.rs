@@ -19,11 +19,13 @@ use std::{
    },
 };
 
-use crate::plugins::spotify_player::shortcuts::{
-   Keys,
-   on_hotkey,
-   on_taken,
-   repeats,
+use crate::plugins::spotify_player::{
+   hotkeys::{
+      on_hotkey,
+      on_taken,
+      repeats,
+   },
+   shortcuts::Keys,
 };
 
 const WM_HOTKEY: u32 = 0x0312;

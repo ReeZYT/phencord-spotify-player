@@ -1,4 +1,4 @@
-//! Puts the big player over everything else in Discord. `hook.sh` adds this as a
+//! Puts the big player and the soundboard over everything else in Discord. `hook.sh` adds this as a
 //! submodule of Phencord's `settings::detours`, so it can use the private
 //! helpers in there. Phencord shows its own windows the same way, but only while
 //! the settings are open.
@@ -23,18 +23,24 @@ use super::{
    },
    RawAnyElement,
 };
-use crate::plugins::spotify_player;
+use crate::plugins::{
+   api::Ui,
+   soundboard,
+   spotify_player,
+};
 
-/// Our place in Phencord's list of plugins, `hook.sh` puts us first.
-const PLUGIN: usize = 0;
+/// Places in Phencord's list of plugins, `hook.sh` puts us first.
+const PLAYER: usize = 0;
+const SOUNDBOARD: usize = 1;
 
-/// Adds the big player to the layers of this window. Returns whether it's there,
+/// Adds our windows to the layers of this one. Returns whether there are any,
 /// Phencord doesn't have to look for its own windows then.
 ///
 /// # Safety
 /// `layers` must be the live list that Discord just made for `window`, or null.
 pub(super) unsafe fn add(layers: *mut RawVecAnyElement, window: *mut c_void) -> bool {
-   if layers.is_null() || !spotify_player::has_window() {
+   let (has_player, has_soundboard) = (spotify_player::has_window(), soundboard::has_window());
+   if layers.is_null() || !(has_player || has_soundboard) {
       return false;
    }
    // Popped out calls and so on have layers as well.
@@ -46,9 +52,14 @@ pub(super) unsafe fn add(layers: *mut RawVecAnyElement, window: *mut c_void) -> 
       spotify_player::on_window(size);
    }
    // SAFETY: `layers` is live, see above.
-   if !unsafe { draw(layers) } {
+   if has_player && !unsafe { draw(layers, PLAYER, spotify_player::big) } {
       log::warn!("spotify player: could not draw it over Discord");
       spotify_player::give_up();
+   }
+   // SAFETY: the same.
+   if has_soundboard && !unsafe { draw(layers, SOUNDBOARD, soundboard::draw_window) } {
+      log::warn!("soundboard: could not draw it over Discord");
+      soundboard::give_up();
    }
    true
 }
@@ -79,14 +90,14 @@ fn window_size() -> Option<[f32; 2]> {
 ///
 /// # Safety
 /// `layers` must be the live list that Discord just made.
-unsafe fn draw(layers: *mut RawVecAnyElement) -> bool {
+unsafe fn draw(layers: *mut RawVecAnyElement, plugin: usize, window: fn() -> Option<Ui>) -> bool {
    let Some(into_any) = OVERLAY_DEFERRED_INTO_ANY.get() else {
       return false;
    };
    if OVERLAY_VEC_PUSH.get().is_none() && OVERLAY_GROW_ONE.get().is_none() {
       return false;
    }
-   let element = catch_unwind(|| crate::gpui::build_ui(&spotify_player::big()?, PLUGIN));
+   let element = catch_unwind(|| crate::gpui::build_ui(&window()?, plugin));
    let Ok(Some(mut element)) = element else {
       return false;
    };

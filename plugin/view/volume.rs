@@ -64,7 +64,7 @@ pub(super) fn volume(now: &NowPlaying, looks: Looks) -> Option<Ui> {
    };
    let mut parts = vec![speaker];
    if is_open {
-      parts.push(slider(f32::from(percent) / 100.0));
+      parts.push(slider(VOLUME, None, f32::from(percent) / 100.0));
    }
    let look = ElementStyle {
       align_items: Some(AlignVal::Center),
@@ -86,8 +86,9 @@ pub(super) fn volume(now: &NowPlaying, looks: Looks) -> Option<Ui> {
    }))
 }
 
-/// A line on both sides of the knob, `volume` is from 0 to 1.
-fn slider(volume: f32) -> Ui {
+/// A line on both sides of the knob, `volume` is from 0 to 1. For `key` and `end`
+/// see [`Drag`].
+pub(crate) fn slider(key: u32, end: Option<u32>, volume: f32) -> Ui {
    let knob = ElementStyle {
       width: px(KNOB),
       height: px(KNOB),
@@ -110,10 +111,10 @@ fn slider(volume: f32) -> Ui {
    };
    boxed(Panel {
       drag: Some(Drag {
-         key:  VOLUME,
+         key,
          knob: KNOB / SLIDER,
          is_vertical: false,
-         end: None,
+         end,
       }),
       ..panel(look, vec![
          line(volume, UiColor::Strong, 1.0),

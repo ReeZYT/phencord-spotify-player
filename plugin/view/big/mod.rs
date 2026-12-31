@@ -55,6 +55,45 @@ pub(in super::super) use room::{
    Room,
 };
 pub(in super::super) use search::Typing;
+pub(crate) use menu::{
+   choice,
+   height as height_of_menu,
+   window as small_window,
+};
+pub(crate) use picker::{
+   at_corner,
+   small_heading,
+};
+pub(crate) use pieces::{
+   SMALL_BUTTON,
+   centered,
+   column,
+   ground_of,
+   icon,
+   line_around,
+   plain_row,
+   rest,
+   round_button,
+   small_button,
+   words,
+};
+pub(crate) use room::MARGIN;
+pub(crate) use scroller::{
+   Row,
+   any_scroller,
+};
+pub(crate) use search::{
+   Field,
+   Typing as AnyTyping,
+   cross,
+   field,
+   typed,
+};
+pub(crate) use states::{
+   button as line_button,
+   empty,
+   paragraph,
+};
 
 use super::{
    super::{
@@ -232,7 +271,7 @@ pub(in super::super) fn popup_alone(scene: &Scene<'_>) -> Ui {
    boxed(panel(over_everything(), picker.chain(devices).collect()))
 }
 
-fn over_everything() -> ElementStyle {
+pub(crate) fn over_everything() -> ElementStyle {
    ElementStyle {
       position: Some(PositionVal::Absolute),
       inset: EdgeLengths {
@@ -248,7 +287,7 @@ fn over_everything() -> ElementStyle {
 }
 
 /// One of the boxes that the window consists of.
-fn pane(look: ElementStyle, children: Vec<Ui>) -> Ui {
+pub(crate) fn pane(look: ElementStyle, children: Vec<Ui>) -> Ui {
    let look = ElementStyle {
       flex_direction: Some(FlexDir::Column),
       corner_radii: round(radius::PANE),
@@ -264,7 +303,7 @@ fn pane(look: ElementStyle, children: Vec<Ui>) -> Ui {
 }
 
 /// Says what has just happened, above the song at the bottom.
-fn toast(text: &str) -> Ui {
+pub(crate) fn toast(text: &str) -> Ui {
    let around = ElementStyle {
       position: Some(PositionVal::Absolute),
       inset: EdgeLengths {

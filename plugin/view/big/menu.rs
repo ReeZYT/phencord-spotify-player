@@ -64,11 +64,11 @@ pub(super) fn menu(scene: &Scene<'_>, menu: &Menu) -> [Ui; 2] {
 }
 
 /// How high it is with so many rows.
-pub(in super::super::super) const fn height(rows: usize) -> f32 {
+pub(crate) const fn height(rows: usize) -> f32 {
    rows as f32 * ROW + 2.0 * SPACE + 2.0
 }
 
-pub(super) fn window(rows: Vec<Ui>) -> Ui {
+pub(crate) fn window(rows: Vec<Ui>) -> Ui {
    let look = ElementStyle {
       flex_direction: Some(FlexDir::Column),
       width: px(WIDTH),
@@ -85,7 +85,7 @@ pub(super) fn window(rows: Vec<Ui>) -> Ui {
 }
 
 /// One of the choices, `parts` are behind its text.
-pub(super) fn choice(icon: Ui, text: &str, color: UiColor, press: UiAction, parts: Vec<Ui>) -> Ui {
+pub(crate) fn choice(icon: Ui, text: &str, color: UiColor, press: UiAction, parts: Vec<Ui>) -> Ui {
    let mut row = plain_row(None, vec![icon, column(vec![words(say(text), Font::BUTTON, TEXT, color)])]);
    row.children.extend(parts);
    row.look.height = px(ROW);

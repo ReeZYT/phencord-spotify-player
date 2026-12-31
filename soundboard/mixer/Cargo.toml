@@ -1,0 +1,19 @@
+[package]
+name = "soundboard-mixer"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "soundboard_mixer"
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# not part of phencord's workspace
+[workspace]

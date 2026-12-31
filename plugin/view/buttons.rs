@@ -140,7 +140,7 @@ pub(super) fn toggle(now: &NowPlaying) -> Ui {
    }
 }
 
-pub(super) fn button(key: u32, arg: u64, glyph: Glyph, tooltip: &str, is_on: bool, size: f32) -> Ui {
+pub(crate) fn button(key: u32, arg: u64, glyph: Glyph, tooltip: &str, is_on: bool, size: f32) -> Ui {
    let (icon, fallback) = stand_in(glyph);
    Part::GlyphButton(GlyphButton {
       glyph,

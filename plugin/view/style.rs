@@ -17,15 +17,15 @@ use crate::plugins::api::{
    UiColor,
 };
 
-pub(super) const FULL: Option<LengthVal> = Some(LengthVal::Fraction(1.0));
-pub(super) const ZERO: Option<LengthVal> = Some(LengthVal::DevicePx(0.0));
+pub(crate) const FULL: Option<LengthVal> = Some(LengthVal::Fraction(1.0));
+pub(crate) const ZERO: Option<LengthVal> = Some(LengthVal::DevicePx(0.0));
 
 /// A length in pixels that scales with Discord's zoom.
-pub(super) const fn px(length: f32) -> Option<LengthVal> {
+pub(crate) const fn px(length: f32) -> Option<LengthVal> {
    Some(LengthVal::Rem(length / 16.0))
 }
 
-pub(super) const fn edges(top: f32, right: f32, bottom: f32, left: f32) -> EdgeLengths {
+pub(crate) const fn edges(top: f32, right: f32, bottom: f32, left: f32) -> EdgeLengths {
    EdgeLengths {
       top:    px(top),
       right:  px(right),
@@ -34,7 +34,7 @@ pub(super) const fn edges(top: f32, right: f32, bottom: f32, left: f32) -> EdgeL
    }
 }
 
-pub(super) const fn round(radius: f32) -> CornerRadii {
+pub(crate) const fn round(radius: f32) -> CornerRadii {
    CornerRadii {
       top_left:     px(radius),
       top_right:    px(radius),
@@ -43,7 +43,7 @@ pub(super) const fn round(radius: f32) -> CornerRadii {
    }
 }
 
-pub(super) fn panel(look: ElementStyle, children: Vec<Ui>) -> Panel {
+pub(crate) fn panel(look: ElementStyle, children: Vec<Ui>) -> Panel {
    Panel {
       look,
       children,
@@ -51,12 +51,12 @@ pub(super) fn panel(look: ElementStyle, children: Vec<Ui>) -> Panel {
    }
 }
 
-pub(super) fn boxed(panel: Panel) -> Ui {
+pub(crate) fn boxed(panel: Panel) -> Ui {
    Part::Panel(panel).into()
 }
 
 /// A single line of text. Whatever doesn't fit is cut off instead of wrapping.
-pub(super) fn line(text: String, size: f32, height: f32, weight: f32, color: UiColor) -> Ui {
+pub(crate) fn line(text: String, size: f32, height: f32, weight: f32, color: UiColor) -> Ui {
    let look = ElementStyle {
       font_size: px(size),
       font_weight: Some(weight),

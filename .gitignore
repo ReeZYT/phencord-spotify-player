@@ -2,3 +2,5 @@
 dist/
 release/
 *.zip
+soundboard/mixer/target/
+soundboard/mixer/mixer.dll

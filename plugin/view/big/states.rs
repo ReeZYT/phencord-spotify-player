@@ -51,7 +51,7 @@ use crate::plugins::api::{
 const MAX_ROWS: usize = 4;
 
 /// A text that continues in the next row, `width` is without the space around it.
-pub(super) fn paragraph(text: &str, font: Font, width: f32, color: UiColor) -> Ui {
+pub(crate) fn paragraph(text: &str, font: Font, width: f32, color: UiColor) -> Ui {
    let rows = text::wrap(say(text).split_inclusive(' '), font.size, width, MAX_ROWS);
    let look = ElementStyle {
       flex_direction: Some(FlexDir::Column),
@@ -130,12 +130,12 @@ fn in_the_middle(glyph: Glyph, title: &str, about: &str, width: f32, button: Opt
    boxed(panel(look, parts))
 }
 
-pub(super) fn empty(glyph: Glyph, title: &str, about: &str, width: f32) -> Ui {
+pub(crate) fn empty(glyph: Glyph, title: &str, about: &str, width: f32) -> Ui {
    in_the_middle(glyph, title, about, width, None)
 }
 
 /// A button with a line around it.
-pub(super) fn button(text: &str, press: UiAction) -> Ui {
+pub(crate) fn button(text: &str, press: UiAction) -> Ui {
    let look = ElementStyle {
       align_items: Some(AlignVal::Center),
       height: px(32.0),

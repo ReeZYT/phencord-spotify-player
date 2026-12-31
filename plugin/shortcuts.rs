@@ -8,7 +8,7 @@ use std::sync::{
 };
 
 use super::{
-   keyboard,
+   hotkeys,
    language::say,
    preferences,
    view,
@@ -61,12 +61,12 @@ pub(super) type Chosen = [Option<Keys>; Shortcut::ALL.len()];
 
 impl Keys {
    /// How it's saved, 0 is nothing.
-   pub(super) fn from_number(number: u64) -> Option<Self> {
+   pub(crate) fn from_number(number: u64) -> Option<Self> {
       let [key, held] = u16::try_from(number).ok()?.to_le_bytes();
       Some(Self { held, key }).filter(|keys| keys.problem().is_none())
    }
 
-   pub(super) const fn number(self) -> u16 {
+   pub(crate) const fn number(self) -> u16 {
       u16::from_le_bytes([self.key, self.held])
    }
 
@@ -85,7 +85,7 @@ impl Keys {
    }
 
    /// Like `Ctrl + Alt + P`.
-   pub(super) fn name(self) -> String {
+   pub(crate) fn name(self) -> String {
       let held = [(CTRL, "Ctrl"), (ALT, "Alt"), (SHIFT, "Shift")];
       let held = held.into_iter().filter(|(key, _)| self.held & key != 0).map(|(_, name)| say(name).to_owned());
       held.chain(key_name(self.key)).collect::<Vec<_>>().join(" + ")
@@ -182,27 +182,47 @@ pub(super) fn stop_recording() {
    }
 }
 
+/// What pressed keys mean for the shortcut that waits for them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Meaning {
+   /// There is another key to come.
+   Wait,
+   Cancel,
+   Remove,
+   Wrong(&'static str),
+   Take,
+}
+
+pub(crate) fn meaning(keys: Keys) -> Meaning {
+   match keys {
+      // Shift, Ctrl, Alt and the Windows keys.
+      Keys { key: 0x10..=0x12 | 0x5B | 0x5C | 0xA0..=0xA5, .. } => Meaning::Wait,
+      Keys { held: 0, key: ESCAPE } => Meaning::Cancel,
+      Keys { held: 0, key: BACKSPACE | DELETE } => Meaning::Remove,
+      keys => keys.problem().map_or(Meaning::Take, Meaning::Wrong),
+   }
+}
+
 /// A key was pressed while a shortcut waits for it.
 #[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
 pub(crate) fn on_recorded(keys: Keys) {
    let Some(index) = state().recording else {
       return;
    };
-   let number = match keys {
-      // Shift, Ctrl, Alt and the Windows keys, there is another one to come.
-      Keys { key: 0x10..=0x12 | 0x5B | 0x5C | 0xA0..=0xA5, .. } => return,
-      Keys { held: 0, key: ESCAPE } => {
+   let number = match meaning(keys) {
+      Meaning::Wait => return,
+      Meaning::Cancel => {
          stop_recording();
          worker::redraw(true);
          return;
       },
-      Keys { held: 0, key: BACKSPACE | DELETE } => 0,
-      keys if keys.problem().is_some() => {
-         state().problem = keys.problem();
+      Meaning::Wrong(why) => {
+         state().problem = Some(why);
          worker::redraw(true);
          return;
       },
-      keys => keys.number(),
+      Meaning::Remove => 0,
+      Meaning::Take => keys.number(),
    };
    crate::plugins::call_on_ui_action(0, choose(index, number));
 }
@@ -228,50 +248,23 @@ pub(super) fn change(chosen: &mut Chosen, arg: u64) {
 pub(super) fn apply() {
    let is_recording = state().recording.is_some();
    let chosen = if is_recording { Chosen::default() } else { preferences::current().shortcuts };
-   set(chosen);
+   hotkeys::set(chosen);
 }
 
 /// For when the plugin is turned off.
 pub(super) fn stop() {
    state().recording = None;
-   set(Chosen::default());
-}
-
-fn set(chosen: Chosen) {
-   #[cfg(all(target_os = "windows", not(test)))]
-   crate::ui_tap::set_hotkeys(chosen.to_vec());
-   #[cfg(not(all(target_os = "windows", not(test))))]
-   let _ = chosen;
+   hotkeys::set(Chosen::default());
 }
 
 /// These are used by another program already.
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-pub(crate) fn on_taken(taken: Vec<usize>) {
+pub(super) fn set_taken(taken: Vec<usize>) {
    let mut state = state();
    if state.taken != taken {
       state.taken = taken;
       drop(state);
       worker::redraw(true);
    }
-}
-
-/// The keys of the shortcut at this position were pressed.
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-pub(crate) fn on_hotkey(index: usize) {
-   match Shortcut::ALL.get(index) {
-      Some(Shortcut::Toggle) => keyboard::run(view::TOGGLE),
-      Some(Shortcut::Next) => keyboard::run(view::NEXT),
-      Some(Shortcut::Previous) => keyboard::run(view::PREVIOUS),
-      Some(Shortcut::Louder) => keyboard::change_volume(true),
-      Some(Shortcut::Quieter) => keyboard::change_volume(false),
-      None => {},
-   }
-}
-
-/// Whether it does something again and again while the keys are held.
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-pub(crate) fn repeats(index: usize) -> bool {
-   matches!(Shortcut::ALL.get(index), Some(Shortcut::Louder | Shortcut::Quieter))
 }
 
 #[cfg(test)]

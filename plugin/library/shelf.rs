@@ -82,11 +82,11 @@ pub(in super::super) struct Picker {
 
 /// Where the lower right corner of the picker is, in pixels of the window.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(in super::super) struct Corner {
+pub(crate) struct Corner {
    /// Then it's the lower left corner instead, and `right` doesn't matter.
-   pub(in super::super) left:   Option<f32>,
-   pub(in super::super) right:  f32,
-   pub(in super::super) bottom: f32,
+   pub(crate) left:   Option<f32>,
+   pub(crate) right:  f32,
+   pub(crate) bottom: f32,
 }
 
 /// What the big player shows.

@@ -73,6 +73,11 @@ fn corner([left, top, width, height]: Place, side: Side, highest: f32) -> Corner
    }
 }
 
+/// For the soundboard, `highest` is how high the window is.
+pub(crate) fn beside(place: Option<Place>, highest: f32) -> Option<Corner> {
+   place.map(|place| corner(place, Side::Left, highest))
+}
+
 /// The same for the small player, that's always in the lower left corner of Discord.
 fn above([left, top, ..]: Place) -> Corner {
    Corner {

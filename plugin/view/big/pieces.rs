@@ -57,9 +57,9 @@ use crate::plugins::api::{
 };
 
 /// Width of the buttons in a row.
-pub(super) const SMALL_BUTTON: f32 = 28.0;
+pub(crate) const SMALL_BUTTON: f32 = 28.0;
 
-pub(super) const fn line_around() -> EdgeLengths {
+pub(crate) const fn line_around() -> EdgeLengths {
    const LINE: Option<LengthVal> = Some(LengthVal::DevicePx(1.0));
    EdgeLengths {
       top:    LINE,
@@ -69,12 +69,12 @@ pub(super) const fn line_around() -> EdgeLengths {
    }
 }
 
-pub(super) fn icon(glyph: Glyph, size: f32, color: UiColor) -> Ui {
+pub(crate) fn icon(glyph: Glyph, size: f32, color: UiColor) -> Ui {
    Part::Icon { glyph, size, color }.into()
 }
 
 /// One line of text that ends with an ellipsis if it's wider than `width`.
-pub(super) fn words(text: &str, font: Font, width: f32, color: UiColor) -> Ui {
+pub(crate) fn words(text: &str, font: Font, width: f32, color: UiColor) -> Ui {
    let text = text::fit(text, font.size, width);
    line(text, font.size, font.height, font.weight, color)
 }
@@ -96,7 +96,7 @@ pub(super) fn heading(text: &str, width: f32) -> Ui {
 }
 
 /// Something in the middle of a box with this width and height.
-pub(super) fn centered(side: f32, child: Ui) -> Panel {
+pub(crate) fn centered(side: f32, child: Ui) -> Panel {
    let look = ElementStyle {
       align_items: Some(AlignVal::Center),
       justify_content: Some(JustifyVal::Center),
@@ -109,7 +109,7 @@ pub(super) fn centered(side: f32, child: Ui) -> Panel {
 }
 
 /// A round button that is filled with one color, like the one for play.
-pub(super) fn round_button(glyph: Glyph, side: f32, ground: UiColor, press: UiAction) -> Ui {
+pub(crate) fn round_button(glyph: Glyph, side: f32, ground: UiColor, press: UiAction) -> Ui {
    let mut button = centered(side, icon(glyph, side * 0.45, DARK));
    button.look.corner_radii = round(side / 2.0);
    button.ground = Some((ground, 1.0));
@@ -118,7 +118,7 @@ pub(super) fn round_button(glyph: Glyph, side: f32, ground: UiColor, press: UiAc
 }
 
 /// A button that is only an icon. Something can open next to it.
-pub(super) fn small_button(glyph: Glyph, color: UiColor, press: UiAction) -> Ui {
+pub(crate) fn small_button(glyph: Glyph, color: UiColor, press: UiAction) -> Ui {
    boxed(Panel {
       press: Some(press),
       tells_place: true,
@@ -213,7 +213,7 @@ pub(super) fn sized_picture(shelf: &Shelf, url: Option<&String>, side: f32, radi
 }
 
 /// Things below each other that take the space that is left.
-pub(super) fn column(lines: Vec<Ui>) -> Ui {
+pub(crate) fn column(lines: Vec<Ui>) -> Ui {
    let look = ElementStyle {
       flex_direction: Some(FlexDir::Column),
       justify_content: Some(JustifyVal::Center),
@@ -227,7 +227,7 @@ pub(super) fn column(lines: Vec<Ui>) -> Ui {
 }
 
 /// Takes the space that is left, `side` says where the child is.
-pub(super) fn rest(child: Option<Ui>, side: JustifyVal) -> Ui {
+pub(crate) fn rest(child: Option<Ui>, side: JustifyVal) -> Ui {
    let look = ElementStyle {
       align_items: Some(AlignVal::Center),
       justify_content: Some(side),
@@ -240,7 +240,7 @@ pub(super) fn rest(child: Option<Ui>, side: JustifyVal) -> Ui {
 }
 
 /// How strong the background of a row is.
-pub(super) fn ground_of(is_chosen: bool, is_hovered: bool) -> Option<(UiColor, f32)> {
+pub(crate) fn ground_of(is_chosen: bool, is_hovered: bool) -> Option<(UiColor, f32)> {
    let strength = match (is_chosen, is_hovered) {
       (true, true) => ground::CHOSEN_HOVER,
       (true, false) => ground::CHOSEN,
@@ -251,7 +251,7 @@ pub(super) fn ground_of(is_chosen: bool, is_hovered: bool) -> Option<(UiColor, f
 }
 
 /// Something in a list, without a click.
-pub(super) fn plain_row(ground: Option<(UiColor, f32)>, parts: Vec<Ui>) -> Panel {
+pub(crate) fn plain_row(ground: Option<(UiColor, f32)>, parts: Vec<Ui>) -> Panel {
    let look = ElementStyle {
       align_items: Some(AlignVal::Center),
       column_gap: px(GAP),

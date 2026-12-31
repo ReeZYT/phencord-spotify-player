@@ -229,6 +229,14 @@ Not every song is in there. If there are no lyrics with times, the player looks 
 | Show the album | on | third line below the artist |
 | Hide while paused | off | player disappears until the music plays again |
 
+## More extensions
+
+The download has another plugin in it. It's off until you turn it on under User Settings > Phencord Settings > Plugins.
+
+**Soundboard** plays your own sounds into your microphone, without a virtual audio cable and without Krisp cutting them off. It has folders, favorites, a search and shortcuts, and opens with the button with the nine pads next to your name. MP3, WAV, OGG, FLAC and M4A work.
+
+Please don't abuse it. Others can't mute it like Discord's soundboard, only you as a whole, and there is no limit for the volume.
+
 ## Build it yourself
 
 You need Rust and git. In Git Bash:
@@ -265,6 +273,8 @@ Then run `install.cmd` in `dist/`.
 | `plugin/state.rs` | current song, keeps the time running in between |
 | `plugin/view/` | layout: cover and title, lyrics, progress bar, buttons, volume |
 | `plugin/host/` | draws what Phencord has no elements for, and notices the mouse on the volume |
+| `soundboard/plugin/` | the soundboard: your sounds, the window and the shortcuts |
+| `soundboard/mixer/` | the library that adds the sounds to your voice |
 | `hook.sh` | the few lines that change in Phencord itself |
 | `setup/` | installer and uninstaller |
 

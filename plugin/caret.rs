@@ -17,7 +17,7 @@ use std::{
 
 use super::{
    fields,
-   overlay,
+   focus,
    worker,
 };
 
@@ -43,7 +43,7 @@ pub(super) fn is_visible() -> bool {
 
 /// Somebody clicked into the field or typed something, it stays visible for a
 /// moment then.
-pub(super) fn show() {
+pub(crate) fn show() {
    *SINCE.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
    if cfg!(test) || IS_RUNNING.swap(true, Ordering::AcqRel) {
       return;
@@ -60,13 +60,13 @@ pub(super) fn show() {
 
 /// Redraws the field twice per second, as long as somebody can type there.
 fn run() {
-   while overlay::takes_keys() && fields::is_typing() {
+   while focus::takes_keys() && fields::is_typing() {
       std::thread::sleep(until_next(elapsed()));
       worker::redraw(true);
    }
    // Phencord doesn't tell us about a click next to the field.
    if !fields::is_typing() {
-      fields::leave_name();
+      focus::stopped_typing();
       worker::redraw(true);
    }
    IS_RUNNING.store(false, Ordering::Release);

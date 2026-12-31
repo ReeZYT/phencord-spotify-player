@@ -44,14 +44,14 @@ use crate::plugins::api::{
 const BAR: f32 = 6.0;
 const SHORTEST_BAR: f32 = 32.0;
 
-pub(super) struct Row<'a> {
+pub(crate) struct Row<'a> {
    height: f32,
    /// Its argument is whether the mouse is on it.
    draw:   Box<dyn Fn(bool) -> Ui + 'a>,
 }
 
 impl<'a> Row<'a> {
-   pub(super) fn new(height: f32, draw: impl Fn(bool) -> Ui + 'a) -> Self {
+   pub(crate) fn new(height: f32, draw: impl Fn(bool) -> Ui + 'a) -> Self {
       Self {
          height,
          draw: Box::new(draw),
@@ -79,6 +79,11 @@ pub(super) fn scroller(scene: &Scene<'_>, index: usize, width: f32, name: &str, 
    scroller_at(scene, index, width, name, rows, None)
 }
 
+/// The same for a list that isn't in the big player.
+pub(crate) fn any_scroller(index: usize, width: f32, name: &str, rows: &[Row<'_>]) -> Ui {
+   draw(false, index, width, name, rows, None)
+}
+
 /// The same, but it keeps the row `center` in the middle.
 pub(super) fn scroller_at(
    scene: &Scene<'_>,
@@ -88,6 +93,10 @@ pub(super) fn scroller_at(
    rows: &[Row<'_>],
    center: Option<usize>,
 ) -> Ui {
+   draw(scene.all_rows, index, width, name, rows, center)
+}
+
+fn draw(all_rows: bool, index: usize, width: f32, name: &str, rows: &[Row<'_>], center: Option<usize>) -> Ui {
    let visible = scroll::visible(index, name, rows.iter().map(|row| row.height), center);
    let area = Some(Area { index, width });
    let outside = ElementStyle {
@@ -101,7 +110,7 @@ pub(super) fn scroller_at(
       overflow_y: Some(OverflowVal::Hidden),
       ..ElementStyle::default()
    };
-   let Some(visible) = visible.filter(|_| !scene.all_rows) else {
+   let Some(visible) = visible.filter(|_| !all_rows) else {
       let look = ElementStyle {
          padding: edges(0.0, MARGIN, 0.0, MARGIN),
          ..outside

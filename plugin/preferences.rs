@@ -138,26 +138,23 @@ impl Preferences {
 }
 
 pub(super) fn load(saved: &Value) {
-   let new = Preferences::from_json(saved);
-   *shared() = new;
-   speak(new.language);
+   *shared() = Preferences::from_json(saved);
+   language::set(language());
 }
 
 /// Returns `false` if the click is for something else.
 pub(super) fn on_action(action: UiAction) -> bool {
-   let mut preferences = shared();
-   let is_mine = preferences.change(action);
-   let language = preferences.language;
-   drop(preferences);
+   let is_mine = shared().change(action);
    if action.key == view::LANGUAGE {
-      speak(language);
+      language::set(language());
    }
    is_mine
 }
 
-fn speak(chosen: Option<Language>) {
+/// The one that was chosen, or the first one of Windows that we know.
+pub(super) fn language() -> Language {
    let automatic = || source::languages().iter().find_map(|code| Language::from_code(code));
-   language::set(chosen.or_else(automatic).unwrap_or(Language::English));
+   current().language.or_else(automatic).unwrap_or(Language::English)
 }
 
 #[cfg(test)]

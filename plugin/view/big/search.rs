@@ -67,12 +67,12 @@ const HEIGHT: f32 = 42.0;
 const AVATAR: f32 = 32.0;
 
 /// What a text field looks like, and the keys of its actions.
-pub(super) struct Field {
-   pub(super) hint:   &'static str,
-   pub(super) glyph:  Glyph,
-   pub(super) height: f32,
-   pub(super) focus:  u32,
-   pub(super) clear:  u32,
+pub(crate) struct Field {
+   pub(crate) hint:   &'static str,
+   pub(crate) glyph:  Glyph,
+   pub(crate) height: f32,
+   pub(crate) focus:  u32,
+   pub(crate) clear:  u32,
 }
 
 const SEARCH: Field = Field {
@@ -85,10 +85,10 @@ const SEARCH: Field = Field {
 
 /// The state of the text field.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(in super::super::super) struct Typing {
-   pub(in super::super::super) text:         String,
-   pub(in super::super::super) has_focus:    bool,
-   pub(in super::super::super) all_selected: bool,
+pub(crate) struct Typing {
+   pub(crate) text:         String,
+   pub(crate) has_focus:    bool,
+   pub(crate) all_selected: bool,
 }
 
 /// `text` is what is in the field while another one is used.
@@ -152,7 +152,7 @@ fn avatar(scene: &Scene<'_>) -> Ui {
    boxed(button)
 }
 
-pub(super) fn cross(tooltip: &str, key: u32, arg: u64, size: f32) -> Ui {
+pub(crate) fn cross(tooltip: &str, key: u32, arg: u64, size: f32) -> Ui {
    Ui::IconButton {
       icon: "XSmall",
       fallback: "✕",
@@ -163,7 +163,7 @@ pub(super) fn cross(tooltip: &str, key: u32, arg: u64, size: f32) -> Ui {
    }
 }
 
-pub(super) fn field(typing: &Typing, field: &Field) -> Ui {
+pub(crate) fn field(typing: &Typing, field: &Field) -> Ui {
    let height = field.height;
    let look = ElementStyle {
       align_items: Some(AlignVal::Center),
@@ -192,7 +192,7 @@ pub(super) fn field(typing: &Typing, field: &Field) -> Ui {
 }
 
 /// The text and the caret behind it.
-pub(super) fn typed(typing: &Typing, hint: &str, font: Font) -> Ui {
+pub(crate) fn typed(typing: &Typing, hint: &str, font: Font) -> Ui {
    let is_selected = typing.has_focus && typing.all_selected && !typing.text.is_empty();
    let (text, color) = if typing.text.is_empty() {
       (say(hint), UiColor::Muted)
