@@ -231,11 +231,15 @@ Not every song is in there. If there are no lyrics with times, the player looks 
 
 ## More extensions
 
-The download has another plugin in it. It's off until you turn it on under User Settings > Phencord Settings > Plugins.
+The download has two more plugins in it. Both are off until you turn them on under User Settings > Phencord Settings > Plugins.
 
 **Soundboard** plays your own sounds into your microphone, without a virtual audio cable and without Krisp cutting them off. It has folders, favorites, a search and shortcuts, and opens with the button with the nine pads next to your name. MP3, WAV, OGG, FLAC and M4A work.
 
 Please don't abuse it. Others can't mute it like Discord's soundboard, only you as a whole, and there is no limit for the volume.
+
+**Animations** makes Discord move. Messages, channels, members and friends glide in one after another when you open a chat or a server. New messages, right click menus, popups and the pages of the settings do that too. You can choose between smooth, bouncy and only fading, make it faster or slower, and turn off the parts that you don't want.
+
+Things only move when they open. When something closes, Discord takes it away at once, so there's nothing left to move. If animations are turned off in Windows, they are off here too.
 
 ## Build it yourself
 
@@ -275,6 +279,7 @@ Then run `install.cmd` in `dist/`.
 | `plugin/host/` | draws what Phencord has no elements for, and notices the mouse on the volume |
 | `soundboard/plugin/` | the soundboard: your sounds, the window and the shortcuts |
 | `soundboard/mixer/` | the library that adds the sounds to your voice |
+| `animations/plugin/` | the animations: `places.rs` finds what moves, `motion.rs` says how |
 | `hook.sh` | the few lines that change in Phencord itself |
 | `setup/` | installer and uninstaller |
 

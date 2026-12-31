@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# puts the player and the soundboard into a phencord checkout: ./hook.sh path/to/phencord
+# puts the player, the soundboard and the animations into a phencord checkout:
+#   ./hook.sh path/to/phencord
 #
 # phencord changes a lot, so this touches as few of its lines as possible and
-# stops if one of them isn't there anymore. everything else is in plugin/ and soundboard/
+# stops if one of them isn't there anymore. everything else is in
+# plugin/, soundboard/ and animations/
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 cd "$1"
@@ -47,6 +49,9 @@ rm -rf plugins/soundboard
 cp -r "$here/soundboard/plugin" plugins/soundboard
 cp "$mixer/mixer.dll" "$mixer/src/shared.rs" plugins/soundboard/
 
+rm -rf plugins/animations
+cp -r "$here/animations/plugin" plugins/animations
+
 # windows' media session
 after $host/Cargo.toml "[target.'cfg(target_os = \"windows\")'.dependencies]" \
   'windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Media", "Media_Control", "Storage_Streams", "System_UserProfile"] }
@@ -75,11 +80,14 @@ pub mod spotify_player;
 #[deny(unsafe_code)]
 #[path = "../../../../plugins/soundboard/mod.rs"]
 pub mod soundboard;
+#[forbid(unsafe_code)]
+#[path = "../../../../plugins/animations/mod.rs"]
+pub mod animations;
 EOF
 swap $host/src/plugins/registry.rs '      plugins: Vec::new(),' \
-  '      plugins: vec![Box::new(super::spotify_player::SpotifyPlayer), Box::new(super::soundboard::Soundboard)],'
+  '      plugins: vec![Box::new(super::spotify_player::SpotifyPlayer), Box::new(super::soundboard::Soundboard), Box::new(super::animations::Animations)],'
 swap $host/src/plugins/registry.rs '      by_id:   HashMap::new(),' \
-  '      by_id:   HashMap::from([(super::spotify_player::SPEC.id, 0), (super::soundboard::SPEC.id, 1)]),'
+  '      by_id:   HashMap::from([(super::spotify_player::SPEC.id, 0), (super::soundboard::SPEC.id, 1), (super::animations::SPEC.id, 2)]),'
 
 # its boxes, pictures and buttons
 after plugins/api/ui.rs 'pub enum Ui {' \
@@ -121,6 +129,13 @@ EOF
 echo 'pub(crate) use listen::{spotify_mouse::{attach_mouse, take_pressed}, spotify_press::{attach_press, is_main_window}};
 #[cfg(all(target_os = "windows", not(test)))]
 pub(crate) use listen::spotify_hotkeys::set_hotkeys;' >> $host/src/ui_tap/mod.rs
+
+# moving and fading what discord draws, for the animations
+cat >> $host/src/ui_tap/node.rs <<EOF
+
+#[path = "../../../../plugins/animations/host/look.rs"]
+mod animations_look;
+EOF
 
 # the big player and the soundboard, over everything else
 detours=$host/src/settings/detours.rs
