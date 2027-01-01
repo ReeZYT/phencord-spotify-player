@@ -39,6 +39,7 @@ use super::{
    together,
    source::now_ms,
    view,
+   volume,
    worker::{
       self,
       Command,
@@ -63,7 +64,6 @@ const F11: usize = 0x7A;
 
 /// One step of the bars.
 const STEP_MS: u64 = 5_000;
-const STEP_PERCENT: u8 = 5;
 
 /// What would be clicked, `None` while the mouse is used.
 static CHOSEN: Mutex<Option<UiAction>> = Mutex::new(None);
@@ -179,19 +179,7 @@ fn step(is_forward: bool) {
 
 /// One step louder or quieter.
 pub(super) fn change_volume(is_louder: bool) {
-   let command = worker::change(|now| {
-      let percent = now.song().volume?;
-      let percent = if is_louder {
-         percent.saturating_add(STEP_PERCENT).min(100)
-      } else {
-         percent.saturating_sub(STEP_PERCENT)
-      };
-      now.set_volume(percent, now_ms()).map(Command::Volume)
-   });
-   if let Some(command) = command {
-      worker::send(command);
-      worker::redraw(true);
-   }
+   volume::change(if is_louder { volume::STEP_PERCENT } else { -volume::STEP_PERCENT });
 }
 
 fn go(find: impl Fn(&[UiAction], Option<UiAction>) -> Option<UiAction>) {

@@ -39,7 +39,9 @@ pub(crate) const BOARD_LISTS: usize = 6;
 pub(crate) const BOARD_SOUNDS: usize = 7;
 /// The whole window, while something is dragged in it.
 pub(super) const WHOLE: usize = 8;
-const COUNT: usize = 9;
+/// The volume in the big player, for the mouse wheel.
+pub(super) const VOLUME: usize = 9;
+const COUNT: usize = 10;
 
 /// For one step of the mouse wheel.
 const WHEEL: f32 = 100.0;
@@ -281,6 +283,11 @@ pub(super) fn place_in(area: usize) -> Option<[f32; 2]> {
 pub(super) fn width(area: usize) -> Option<f32> {
    let areas = areas();
    Some(areas[area].size?[0] / areas[area].zoom)
+}
+
+/// Whether the mouse is anywhere on it.
+pub(super) fn is_on(area: usize) -> bool {
+   areas()[area].mouse.is_some()
 }
 
 /// The row that the mouse is on.

@@ -75,6 +75,10 @@ struct Target {
 static HELD: Mutex<Option<(Target, u64)>> = Mutex::new(None);
 /// The box that the mouse is on.
 static HOVERED: Mutex<Option<Target>> = Mutex::new(None);
+/// Where the mouse was on the screen when it was on a box for the last time.
+static LAST_PLACE: Mutex<Option<[i32; 2]>> = Mutex::new(None);
+/// It can be this many pixels further, because it moves on while Discord is busy.
+const TOLERANCE: u32 = 8;
 /// Arguments of all of Discord's mouse listeners.
 type Listener =
    unsafe extern "C" fn(*const Target, *const c_void, u8, *const c_void, *mut c_void, *mut c_void);
@@ -245,6 +249,9 @@ unsafe extern "C" fn on_hover(
          is_inside(position_of(event), hitbox_bounds(hitbox)),
       )
    };
+   if is_inside {
+      *lock(&LAST_PLACE) = cursor();
+   }
    // The slider has to stay while it's dragged, even if the mouse is elsewhere.
    set_hovered(target, is_inside || is_dragging());
 }
@@ -276,6 +283,33 @@ fn set_hovered(target: Target, is_hovered: bool) {
    *hovered = is_hovered.then_some(target);
    drop(hovered);
    tell_plugin(target, u64::from(is_hovered));
+}
+
+/// Whether the mouse is still where a box has noticed it. We never hear about it if the
+/// box itself is gone, for example because the player hides while the music is paused.
+pub(crate) fn is_still_hovered() -> bool {
+   is_close(*lock(&LAST_PLACE), cursor())
+}
+
+fn is_close(last: Option<[i32; 2]>, now: Option<[i32; 2]>) -> bool {
+   last.zip(now).is_none_or(|(last, now)| last.iter().zip(now).all(|(last, now)| last.abs_diff(now) <= TOLERANCE))
+}
+
+/// Where the mouse is on the screen, `None` if Windows doesn't say so.
+#[cfg(target_os = "windows")]
+fn cursor() -> Option<[i32; 2]> {
+   #[link(name = "user32")]
+   extern "system" {
+      fn GetCursorPos(point: *mut [i32; 2]) -> i32;
+   }
+   let mut point = [0; 2];
+   // SAFETY: `point` is as large as Windows' `POINT`.
+   (unsafe { GetCursorPos(&raw mut point) } != 0).then_some(point)
+}
+
+#[cfg(not(target_os = "windows"))]
+const fn cursor() -> Option<[i32; 2]> {
+   None
 }
 
 #[cfg(target_os = "windows")]

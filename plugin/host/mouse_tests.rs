@@ -168,3 +168,10 @@ fn a_scrollbar_goes_from_top_to_bottom() {
    let at = |y| position([0.0, y], [10.0, 100.0, 6.0, 200.0], bar);
    assert_eq!([at(0.0), at(125.0), at(200.0), at(275.0), at(900.0)], [0, 0, 5_000, 10_000, 10_000]);
 }
+
+#[test]
+fn notices_that_the_mouse_is_gone() {
+   assert!(is_close(Some([10, 10]), Some([12, 9])));
+   assert!(!is_close(Some([10, 10]), Some([10, 60])));
+   assert!(is_close(None, Some([10, 10])), "without an answer it counts as there");
+}

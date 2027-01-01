@@ -131,7 +131,7 @@ pub(crate) mod spotify_mouse;
 #[path = "$player/host/hotkeys.rs"]
 pub(crate) mod spotify_hotkeys;
 EOF
-echo 'pub(crate) use listen::{spotify_mouse::{attach_mouse, take_pressed}, spotify_press::{attach_press, is_main_window}};
+echo 'pub(crate) use listen::{spotify_mouse::{attach_mouse, is_still_hovered, take_pressed}, spotify_press::{attach_press, is_main_window}};
 #[cfg(all(target_os = "windows", not(test)))]
 pub(crate) use listen::spotify_hotkeys::set_hotkeys;' >> $host/src/ui_tap/mod.rs
 

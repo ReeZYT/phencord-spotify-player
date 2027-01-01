@@ -10,6 +10,7 @@ use super::{
       self,
       Keys,
    },
+   volume,
 };
 use crate::plugins::soundboard;
 
@@ -60,7 +61,7 @@ pub(crate) fn on_wheel(steps: f32) -> bool {
    if soundboard::has_window() {
       return scroll::on_board_wheel(steps);
    }
-   overlay::on_wheel(steps)
+   volume::on_wheel(steps) || overlay::on_wheel(steps)
 }
 
 /// Whether we know the size of the lists already.

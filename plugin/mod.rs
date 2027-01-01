@@ -55,13 +55,9 @@ pub(crate) mod text;
 mod together;
 #[cfg_attr(test, allow(dead_code))] mod ticker;
 mod view;
+mod volume;
 pub(crate) use view::kit;
 #[cfg_attr(test, allow(dead_code))] mod worker;
-
-use std::sync::atomic::{
-   AtomicBool,
-   Ordering,
-};
 
 use preferences::Sound;
 use serde_json::Value;
@@ -93,8 +89,6 @@ use super::api::{
 
 /// Discord's id for the panel with your name, mute button and so on.
 const USER_PANEL: &str = "user-panels";
-
-static IS_VOLUME_OPEN: AtomicBool = AtomicBool::new(false);
 
 #[cfg_attr(any(test, not(target_os = "windows")), allow(unused_imports))]
 pub(crate) use focus::{
@@ -194,8 +188,7 @@ impl NativePlugin for SpotifyPlayer {
          album:       ctx.bool(SHOW_ALBUM),
          folded:      preferences::current().is_folded,
          lyrics_rows: ctx.usize(LYRICS_ROWS),
-         // Both players would react to the same slider otherwise.
-         volume_open: IS_VOLUME_OPEN.load(Ordering::Relaxed) && !library::is_open(),
+         volume_open: volume::is_open(),
          big:         false,
          bar:         preferences::current().bar,
          saved:       library::saved(now.song()),
@@ -222,7 +215,7 @@ impl NativePlugin for SpotifyPlayer {
             worker::redraw(true);
          },
          view::VOLUME_HOVER => {
-            IS_VOLUME_OPEN.store(action.arg != 0, Ordering::Relaxed);
+            volume::hover(action.arg != 0);
             worker::redraw(false);
          },
          // Off, on, on with suggestions, and off again.

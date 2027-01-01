@@ -12,10 +12,12 @@ use super::{
    super::{
       language::say_with,
       parts::{
+         Area,
          Drag,
          Glyph,
          Panel,
       },
+      scroll,
       state::NowPlaying,
    },
    Looks,
@@ -82,6 +84,10 @@ pub(super) fn volume(now: &NowPlaying, looks: Looks) -> Option<Ui> {
       ground: (!looks.big).then_some((UiColor::Muted, 0.18)),
       // Always open in the big player.
       hover: (!looks.big).then_some(VOLUME_HOVER),
+      area: looks.big.then_some(Area {
+         index: scroll::VOLUME,
+         width: 0.0,
+      }),
       ..panel(look, parts)
    }))
 }

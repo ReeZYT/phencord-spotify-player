@@ -14,7 +14,7 @@ Phencord already has SpotifyControls, but that's only three buttons in the setti
 - Lyrics that run along with the song, the current word is green
 - Click the bar to jump to that part of the song
 - Three [effects for the bar](#effects-for-the-bar), two of them move with the music
-- Volume of Spotify itself, the one in Windows stays as it is. Click the speaker to mute, put the mouse on it for the slider
+- Volume of Spotify itself, the one in Windows stays as it is. Click the speaker to mute, put the mouse on it for the slider, or turn the mouse wheel there
 - Shuffle, previous, play/pause, next and repeat (green when on)
 - Titles that are too long move, in the big player too. Not if animations are turned off in Windows
 - A heart and a plus for the song that plays, if you are [signed in](#editing-playlists)
