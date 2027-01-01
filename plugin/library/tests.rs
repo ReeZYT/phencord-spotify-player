@@ -101,7 +101,7 @@ impl Access for NotSignedIn {
    fn token_expired(&mut self, _time: u64) {}
 }
 
-fn track(name: &str) -> Value {
+pub(super) fn track(name: &str) -> Value {
    json!({
       "type": "track",
       "uri": format!("spotify:track:{name}"),
@@ -130,6 +130,8 @@ pub(super) fn a_list(kind: Kind, id: &str) -> List {
       cover_url: None,
       count: None,
       version: String::new(),
+      about: String::new(),
+      is_public: None,
    }
 }
 
@@ -344,7 +346,7 @@ fn finds_the_playing_song() {
       query: "extasy".to_owned(),
       found: Load::Ready(Found {
          tracks,
-         lists: Vec::new(),
+         ..Found::default()
       }),
       ..Shelf::empty()
    };

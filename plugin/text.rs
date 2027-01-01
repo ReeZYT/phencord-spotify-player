@@ -51,6 +51,21 @@ fn width_of(c: char) -> f32 {
    }
 }
 
+/// The most that the text needs in this size.
+pub(super) fn width(text: &str, font_size: f32) -> f32 {
+   width_of_text(text) * font_size
+}
+
+/// How many days ago that was, both are in ms since 1970 or a date like `2026-12-30`.
+pub(super) fn days_since(date: &str, now: u64) -> Option<u64> {
+   let mut parts = date.get(..10)?.split('-').map(|part| part.parse::<i64>().ok());
+   let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
+   // March is the first month, so the day that isn't always there is the last one.
+   let (year, month) = if month > 2 { (year, month - 3) } else { (year - 1, month + 9) };
+   let days = 365 * year + year / 4 - year / 100 + year / 400 + (153 * month + 2) / 5 + day - 719_469;
+   u64::try_from((now / 86_400_000) as i64 - days).ok()
+}
+
 /// Shortens `text` with an ellipsis if it's wider than `width` pixels.
 pub(crate) fn fit(text: &str, font_size: f32, width: f32) -> String {
    let room = width / font_size;

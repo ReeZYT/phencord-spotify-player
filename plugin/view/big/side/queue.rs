@@ -14,6 +14,8 @@ use super::super::{
          parts::Glyph,
          scroll,
       },
+      ARTISTS,
+      ARTIST_QUEUED,
       MENU_QUEUED,
       PLAY_QUEUED,
       style::{
@@ -28,6 +30,7 @@ use super::super::{
    },
    Scene,
    pieces::{
+      artists,
       column,
       cover,
       ground_of,
@@ -77,7 +80,7 @@ pub(super) fn queue(scene: &Scene<'_>) -> Ui {
       rows.push(Row::new(ROW, move |_| {
          let parts = vec![
             cover(song.cover.as_ref(), COVER),
-            names(&song.title, &song.artist, width - REST, GREEN),
+            names(&song.title, &song.artist, width - REST, GREEN, None),
          ];
          boxed(plain_row(None, parts))
       }));
@@ -122,16 +125,24 @@ fn note(width: f32) -> Ui {
    boxed(panel(look, vec![text]))
 }
 
-fn names(title: &str, artist: &str, width: f32, color: UiColor) -> Ui {
-   column(vec![words(title, Font::TITLE, width, color), muted(artist, width)])
+/// `index` is the position in the queue, `None` for the song that plays.
+fn names(title: &str, artist: &str, width: f32, color: UiColor, index: Option<u64>) -> Ui {
+   let artist = match index {
+      Some(index) if !artist.is_empty() => {
+         artists(artist, Font::SMALL, width, UiColor::Muted, |artist| UiAction::new(ARTIST_QUEUED, index * ARTISTS + artist))
+      },
+      _ => muted(artist, width),
+   };
+   column(vec![words(title, Font::TITLE, width, color), artist])
 }
 
-fn entry<'a>(scene: &'a Scene<'a>, track: &'a Track, index: usize) -> Row<'a> {
+pub(super) fn entry<'a>(scene: &'a Scene<'a>, track: &'a Track, index: usize) -> Row<'a> {
    Row::new(ROW, move |is_hovered| {
       let menu = UiAction::new(MENU_QUEUED, index as u64);
+      let link = track.uri.starts_with("spotify:track:").then_some(index as u64);
       let parts = vec![
          cover(scene.shelf.cover(track.cover_url.as_ref()), COVER),
-         names(&track.title, &track.artist, scene.room.side - REST, UiColor::Strong),
+         names(&track.title, &track.artist, scene.room.side - REST, UiColor::Strong, link),
          small_button(Glyph::Dots, UiColor::Muted, menu),
       ];
       song_row(UiAction::new(PLAY_QUEUED, index as u64), menu, ground_of(false, is_hovered), parts)

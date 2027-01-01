@@ -15,7 +15,9 @@
 //! - `clicks` changes what is shown, `page` says what that is
 //! - `order` sorts the songs of a playlist, `typing` knows which text field is used
 //! - `dialog` is the menu of a playlist, `name` changes what it's called
-//! - `arrange` moves the songs in a playlist
+//! - `arrange` moves the songs in a playlist, `mark` marks several of them
+//! - `travel` goes back and forward, `own` is the order of your lists on the left
+//! - `liked` plays all of your liked songs, `details` changes what a playlist is about
 
 mod answers;
 mod arrange;
@@ -27,6 +29,7 @@ mod browse;
 mod change;
 mod clicks;
 mod contents;
+mod details;
 mod devices;
 mod dialog;
 mod edit;
@@ -35,12 +38,15 @@ pub(super) mod home;
 #[cfg(test)] mod edit_tests;
 mod job;
 mod keep;
+mod liked;
 mod load;
+mod mark;
 mod menu;
 mod music;
 mod name;
 mod order;
 #[cfg(test)] mod order_tests;
+mod own;
 mod page;
 mod picker;
 mod play;
@@ -48,11 +54,13 @@ mod profile;
 mod queue;
 mod radio;
 #[cfg(test)] mod radio_tests;
+#[cfg(test)] mod several_tests;
 mod reader;
 mod shelf;
 mod small;
 mod suggester;
 #[cfg(test)] mod tests;
+mod travel;
 mod typing;
 mod web;
 mod worker;
@@ -75,11 +83,24 @@ pub(super) use clicks::{
    load_more,
    load_more_at_end,
    open_found,
+   open_liked,
    open_own,
+   open_section,
+   open_songs,
+   open_source,
    retry,
    show_side,
 };
-pub(super) use arrange::drop_song;
+pub(super) use arrange::{
+   drop_on_list,
+   drop_songs,
+};
+pub(super) use details::{
+   Details,
+   choose_visibility,
+   paint,
+   save_details,
+};
 pub(super) use devices::{
    Device,
    DeviceKind,
@@ -91,13 +112,22 @@ pub(super) use devices::{
 };
 pub(super) use dialog::{
    Dialog,
+   ListChoice,
+   ListTarget,
    Step,
    ask,
+   change_details,
+   choose_for_list,
    close_dialog,
    confirm,
    open_dialog,
 };
 pub(super) use keep::toggle_kept;
+pub(super) use mark::{
+   mark,
+   mark_all,
+   unmark,
+};
 pub(super) use menu::{
    Choice,
    Menu,
@@ -105,6 +135,10 @@ pub(super) use menu::{
    choose,
    close_menu,
    copied,
+   go_to_artist_of_opened,
+   go_to_playing,
+   go_to_queued,
+   go_to_shown,
    like_playing,
    open_menu,
 };
@@ -115,12 +149,19 @@ pub(super) use music::{
    Kind,
    List,
    Load,
+   Release,
+   Section,
    Track,
    Tracks,
 };
 pub(super) use order::{
    SortBy,
    sort_by,
+   sort_column,
+};
+pub(super) use own::{
+   OwnSort,
+   sort_own,
 };
 pub(super) use name::{
    change_name,
@@ -128,6 +169,7 @@ pub(super) use name::{
    save_name,
 };
 pub(super) use page::{
+   BEST_RESULT,
    Filter,
    Page,
    Side,
@@ -139,10 +181,12 @@ pub(super) use page::{
    notify,
    place,
    show_all,
+   show_lyrics,
    show_profile,
 };
 pub(super) use picker::{
    close_picker,
+   create_empty,
    create_list,
    pick_playing,
    pick_song,
@@ -171,6 +215,10 @@ pub(super) use small::{
    keep_up,
    saved,
 };
+pub(super) use travel::{
+   remember_spot,
+   travel,
+};
 pub(super) use typing::{
    Field,
    search,
@@ -193,6 +241,9 @@ use super::{
 
 /// Spotify gives us this many songs at once.
 const PAGE: u64 = 50;
+/// That many songs can be played without a link for all of them. More would be a very long
+/// request, and nobody hears the end of these either.
+const MAX_SONGS: usize = 300;
 
 struct Shared {
    is_open:    bool,
@@ -224,8 +275,8 @@ fn shared() -> MutexGuard<'static, Shared> {
 
 impl Shared {
    fn add(&mut self, job: Job) {
-      if let (Job::Play(_), Some(shelf)) = (&job, &mut self.shelf) {
-         shelf.played_from = None;
+      if let (Job::Play(play), Some(shelf)) = (&job, &mut self.shelf) {
+         shelf.played_from = play.liked.as_ref().map(|liked| liked.list.id.clone());
       }
       self.jobs.push_back(job);
       WAKE_UP.notify_all();
@@ -271,6 +322,7 @@ impl Shared {
    /// After a click, so whatever went wrong before isn't interesting anymore.
    fn open_clicked(&mut self, list: List) {
       if let Some(shelf) = &mut self.shelf {
+         shelf.remember_spot();
          let finished = shelf.finish_search();
          shelf.leave();
          self.jobs.extend(finished);
@@ -282,11 +334,19 @@ impl Shared {
       let Some(shelf) = &mut self.shelf else {
          return;
       };
-      let can_keep = shelf.can_add() && list.kind.can_be_kept();
       shelf.query.clear();
       shelf.order = Order::default();
+      shelf.shows_all_songs = false;
+      shelf.marked.clear();
       shelf.opened = Some((list.clone(), Load::Loading));
-      self.jobs.retain(|job| !matches!(job, Job::Search(_) | Job::LoadTracks { .. } | Job::CheckKept(_)));
+      self.jobs.retain(|job| !matches!(job, Job::Search(_) | Job::SearchMore { .. } | Job::LoadTracks { .. }));
+      self.load_songs(list);
+   }
+
+   /// For a list that is open already.
+   fn load_songs(&mut self, list: List) {
+      self.jobs.retain(|job| !matches!(job, Job::CheckKept(_)));
+      let can_keep = self.shelf.as_ref().is_some_and(|shelf| shelf.can_keep(&list));
       self.add(Job::LoadTracks {
          list: list.clone(),
          offset: 0,
@@ -303,7 +363,10 @@ pub(super) fn is_open() -> bool {
 
 /// Whether the lyrics are in the big player.
 pub(super) fn shows_lyrics() -> bool {
-   matches!(open_side(), Some(Side::Lyrics | Side::Playing))
+   matches!(open_side(), Some(Side::Lyrics | Side::Playing)) || {
+      let shared = shared();
+      shared.is_open && shared.shelf.as_ref().is_some_and(|shelf| shelf.page() == Page::Lyrics)
+   }
 }
 
 /// What is open on the right of the big player.
@@ -335,6 +398,8 @@ pub(super) fn set_open(is_open: bool) {
    shelf.menu = None;
    shelf.dialog = None;
    shelf.new_name = None;
+   shelf.own_query.clear();
+   shelf.marked.clear();
    shared.queue_for = None;
    // New playlists should be there without a restart, so ask every time.
    shared.load_lists();
@@ -453,10 +518,13 @@ pub(super) fn edits_for_tests() -> usize {
       matches!(
          job,
          Job::Save { .. }
+            | Job::Add { .. }
             | Job::Remove { .. }
             | Job::Create { .. }
             | Job::Move { .. }
             | Job::Rename { .. }
+            | Job::Describe { .. }
+            | Job::Keep { .. }
             | Job::Delete(_)
       )
    };

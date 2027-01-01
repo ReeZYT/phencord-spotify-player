@@ -102,8 +102,9 @@ use phencord_themes::{
    LengthVal,
    PositionVal,
 };
+/// Space between the boxes in the big player.
+pub(super) const GAP_BETWEEN: f32 = tokens::BETWEEN;
 use style::{
-   FULL,
    ZERO,
    boxed,
    edges,
@@ -240,6 +241,49 @@ pub(super) const DROP: u32 = 93;
 pub(super) const PLAY_HEARD: u32 = 77;
 pub(super) const LISTEN_ALONG: u32 = 78;
 pub(super) const OPEN_SPOTIFY: u32 = 79;
+// The edges of the left and the right side, and when one of them is let go.
+pub(super) const RESIZE_LISTS: u32 = 95;
+pub(super) const RESIZE_SIDE: u32 = 96;
+pub(super) const RESIZED: u32 = 97;
+pub(super) const BACK: u32 = 98;
+pub(super) const FORWARD: u32 = 99;
+/// The number of a song, it plays right away.
+pub(super) const PLAY_SIGN: u32 = 100;
+// Names that lead somewhere. For `ARTIST_OF` and `ARTIST_QUEUED` the argument is
+// `ARTISTS` times the position of the song, plus which one of its artists it is.
+pub(super) const ARTIST_OF: u32 = 101;
+pub(super) const ALBUM_OF: u32 = 102;
+pub(super) const ARTIST_PLAYING: u32 = 103;
+pub(super) const ALBUM_PLAYING: u32 = 104;
+pub(super) const HEAD_ARTIST: u32 = 105;
+pub(super) const ARTIST_QUEUED: u32 = 124;
+pub(super) const ARTISTS: u64 = 100;
+/// A heading above the songs, its argument is the position in `library::SortBy::ALL`.
+pub(super) const SORT_COLUMN: u32 = 106;
+// The field above your lists, their order, and a new playlist.
+pub(super) const LIBRARY: u32 = 107;
+pub(super) const CLEAR_LIBRARY: u32 = 108;
+pub(super) const OWN_SORT: u32 = 109;
+pub(super) const OWN_SORT_BY: u32 = 110;
+pub(super) const NEW_LIST: u32 = 111;
+/// The menu of something that the search has found.
+pub(super) const LIST_MENU_FOUND: u32 = 112;
+/// Its argument is the position in `library::ListChoice::ALL`.
+pub(super) const CHOOSE_LIST: u32 = 113;
+// The window for the description and the cover of a playlist.
+pub(super) const DETAILS: u32 = 125;
+pub(super) const ABOUT: u32 = 114;
+pub(super) const VISIBILITY: u32 = 115;
+pub(super) const SAVE_DETAILS: u32 = 116;
+pub(super) const COVER: u32 = 117;
+// The page of an artist: all songs, and all albums of one kind.
+pub(super) const SHOW_SONGS: u32 = 118;
+pub(super) const SHOW_SECTION: u32 = 119;
+/// Opens what the music comes from.
+pub(super) const OPEN_SOURCE: u32 = 120;
+/// Makes the big player as large as Discord.
+pub(super) const FULL: u32 = 121;
+pub(super) const BIG_LYRICS: u32 = 122;
 
 const PADDING: f32 = 12.0;
 /// Thin line between the player and the name below it.
@@ -276,7 +320,7 @@ pub(super) fn player(now: &NowPlaying, time: u64, looks: Looks) -> Ui {
    let look = ElementStyle {
       flex_direction: Some(FlexDir::Column),
       flex_shrink: Some(0.0),
-      width: FULL,
+      width: style::FULL,
       padding: edges(PADDING, PADDING, PADDING, PADDING),
       border_widths: EdgeLengths {
          bottom: Some(LengthVal::DevicePx(DIVIDER)),
@@ -321,7 +365,7 @@ pub(super) fn spacer(now: &NowPlaying, looks: Looks) -> Ui {
    let look = ElementStyle {
       flex_direction: Some(FlexDir::Column),
       flex_shrink: Some(0.0),
-      width: FULL,
+      width: style::FULL,
       ..ElementStyle::default()
    };
    boxed(panel(look, vec![

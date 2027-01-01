@@ -57,7 +57,8 @@ pub(super) const SCOPES: &str = "playlist-read-private playlist-read-collaborati
                                  playlist-modify-public playlist-modify-private user-library-read \
                                  user-library-modify user-follow-read user-follow-modify \
                                  user-read-playback-state user-read-recently-played \
-                                 user-top-read user-read-playback-position";
+                                 user-top-read user-read-playback-position \
+                                 ugc-image-upload";
 const PATIENCE: Duration = Duration::from_mins(5);
 const MAX_REQUEST_BYTES: u64 = 16 * 1024;
 

@@ -79,6 +79,45 @@ pub(crate) fn words(text: &str, font: Font, width: f32, color: UiColor) -> Ui {
    line(text, font.size, font.height, font.weight, color)
 }
 
+/// A name that leads somewhere.
+pub(super) fn link(text: &str, font: Font, width: f32, color: UiColor, press: UiAction) -> Ui {
+   let look = ElementStyle {
+      flex_shrink: Some(0.0),
+      ..ElementStyle::default()
+   };
+   let link = boxed(Panel {
+      press: Some(press),
+      is_link: true,
+      ..panel(look, vec![words(text, font, width, color)])
+   });
+   // Only the name can be clicked, not the space next to it.
+   boxed(panel(ElementStyle::default(), vec![link]))
+}
+
+/// The same for every artist of a song, `press` gets which one it is.
+pub(super) fn artists(names: &str, font: Font, width: f32, color: UiColor, press: impl Fn(u64) -> UiAction) -> Ui {
+   let space = text::width(" ", font.size);
+   let mut left = width;
+   let mut parts = Vec::new();
+   let mut names = names.split(", ").zip(0..).peekable();
+   while let Some((name, index)) = names.next() {
+      let text = if names.peek().is_some() { format!("{name},") } else { name.to_owned() };
+      parts.push(link(&text, font, left, color, press(index)));
+      left -= text::width(&text, font.size) + space;
+      // The next one would only be a few letters.
+      if left < 3.0 * font.size {
+         break;
+      }
+   }
+   let look = ElementStyle {
+      column_gap: px(0.25 * font.size),
+      height: px(font.height),
+      flex_shrink: Some(0.0),
+      ..ElementStyle::default()
+   };
+   boxed(panel(look, parts))
+}
+
 pub(super) fn muted(text: &str, width: f32) -> Ui {
    words(text, Font::SMALL, width, UiColor::Muted)
 }

@@ -6,6 +6,8 @@ use super::{
    library::{
       self,
       Corner,
+      Item,
+      ListTarget,
       Step,
       Target,
    },
@@ -34,7 +36,7 @@ pub(crate) fn is_open() -> bool {
 }
 
 pub(super) fn close() {
-   if library::is_picking() {
+   if library::is_picking() || fields::typing_with() == Some(view::ABOUT) {
       fields::type_or_not(false);
    }
    library::close_dialog();
@@ -92,7 +94,6 @@ fn above([left, top, ..]: Place) -> Corner {
 pub(super) fn on_action(action: UiAction, place: Option<Place>) -> bool {
    let side = |is_at_bottom| if is_at_bottom { Side::Above } else { Side::Left };
    let at = |is_at_bottom| place.map(|place| corner(place, side(is_at_bottom), HIGHEST));
-   let below = |rows| place.map(|place| corner(place, Side::Below, view::menu_height(rows)));
    // The small player is at the bottom too, but on the left.
    let at_bottom = |is_at_bottom| if overlay::is_big() { at(is_at_bottom) } else { place.map(above) };
    let playing = worker::current();
@@ -112,7 +113,14 @@ pub(super) fn on_action(action: UiAction, place: Option<Place>) -> bool {
          }
       },
       view::MENU => open_menu(Target::Shown(action.arg), place, Side::Left),
-      view::MENU_ITEM => open_menu(Target::Item(action.arg), place, Side::Left),
+      view::MENU_ITEM => {
+         let item = library::current().and_then(|shelf| shelf.item(action.arg).cloned());
+         if matches!(item, Some(Item::List(_))) {
+            open_dialog(Step::Menu, ListTarget::Item(action.arg), place);
+         } else {
+            open_menu(Target::Item(action.arg), place, Side::Left);
+         }
+      },
       view::MENU_QUEUED => open_menu(Target::Queued(action.arg), place, Side::Left),
       view::MENU_PLAYING => {
          if let Some(song) = playing {
@@ -131,10 +139,35 @@ pub(super) fn on_action(action: UiAction, place: Option<Place>) -> bool {
          library::open_devices(at_bottom(true));
       },
       view::MOVE_TO => library::choose_device(action.arg),
-      view::SORT => open_dialog(Step::Sort, None, below(library::SortBy::ALL.len())),
+      view::SORT => open_dialog(Step::Sort, ListTarget::Opened, place),
       view::SORT_BY => library::sort_by(action.arg),
+      view::OWN_SORT => open_dialog(Step::SortOwn, ListTarget::Opened, place),
+      view::OWN_SORT_BY => library::sort_own(action.arg),
       // 0 is the opened playlist, the others are on the left.
-      view::LIST_MENU => open_dialog(Step::Menu, action.arg.checked_sub(1), below(2)),
+      view::LIST_MENU => {
+         let target = action.arg.checked_sub(1).map_or(ListTarget::Opened, ListTarget::Own);
+         open_dialog(Step::Menu, target, place);
+      },
+      view::LIST_MENU_FOUND => open_dialog(Step::Menu, ListTarget::Found(action.arg), place),
+      view::CHOOSE_LIST => {
+         let choice = library::ListChoice::ALL.get(action.arg as usize);
+         if let Some(link) = choice.and_then(|&choice| library::choose_for_list(choice)) {
+            library::copied(native_input::copy_text(&link));
+         }
+      },
+      view::DETAILS => {
+         fields::type_or_not(false);
+         library::change_details();
+      },
+      view::ABOUT => {
+         fields::type_with(view::ABOUT);
+      },
+      view::VISIBILITY => library::choose_visibility(action.arg == 1),
+      view::COVER => library::paint(),
+      view::SAVE_DETAILS => {
+         fields::type_or_not(false);
+         library::save_details();
+      },
       view::RENAME | view::NAME => fields::type_name(),
       view::DELETE => library::ask(),
       view::CONFIRM => library::confirm(),
@@ -158,9 +191,11 @@ fn open_menu(target: Target<'_>, place: Option<Place>, side: Side) {
    library::open_menu(target, |rows| place.map(|place| corner(place, side, view::menu_height(rows))));
 }
 
-fn open_dialog(step: Step, position: Option<u64>, corner: Option<Corner>) {
+fn open_dialog(step: Step, target: ListTarget, place: Option<Place>) {
    fields::type_or_not(false);
-   library::open_dialog(step, position, corner);
+   library::open_dialog(step, target, |rows| {
+      place.map(|place| corner(place, Side::Below, view::menu_height(rows)))
+   });
 }
 
 /// Its text field is ready right away.

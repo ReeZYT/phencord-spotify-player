@@ -2,6 +2,7 @@
 
 use std::{
    collections::HashMap,
+   sync::Arc,
    time::{
       Duration,
       Instant,
@@ -32,9 +33,11 @@ use super::{
       Kind,
       List,
       Load,
+      Section,
       Track,
       Tracks,
    },
+   mark::Marked,
    order::Order,
    page::{
       Filter,
@@ -43,6 +46,7 @@ use super::{
    },
    profile::Profile,
    queue::Queue,
+   travel::Spot,
 };
 
 const NOTICE: Duration = Duration::from_secs(4);
@@ -69,10 +73,11 @@ impl Notice {
    }
 }
 
-/// The window that asks which playlists a song should be in.
+/// The window that asks which playlists some songs should be in.
 #[derive(Clone, Debug)]
 pub(in super::super) struct Picker {
-   pub(in super::super) track:   Track,
+   /// At least one.
+   pub(in super::super) tracks:  Vec<Track>,
    /// Only shows playlists with this in their name.
    pub(in super::super) query:   String,
    /// Lists that will be changed by "Done", by their id.
@@ -156,6 +161,20 @@ pub(in super::super) struct Shelf {
    pub(in super::super) devices: Option<Devices>,
    /// Somebody has moved the music to another device than Discord.
    pub(in super::super) is_moved: bool,
+   /// What was shown before, and what was left by going back. The newest one is last.
+   pub(in super::super) past:   Vec<Arc<Spot>>,
+   pub(in super::super) future: Vec<Arc<Spot>>,
+   /// The marked songs in the middle.
+   pub(in super::super) marked: Marked,
+   /// Only the lists on the left with this in their name are shown.
+   pub(in super::super) own_query: String,
+   /// Whether the text field for that was used last, see `typing`.
+   pub(in super::super) is_own_chosen: bool,
+   /// Whether there are more than the first few songs of an artist.
+   pub(in super::super) shows_all_songs: bool,
+   /// What the music comes from, by its link. It's only here if it's not in any other list,
+   /// and `None` if Spotify doesn't know it.
+   pub(in super::super) source: Option<(String, Option<List>)>,
 }
 
 impl Shelf {
@@ -195,6 +214,13 @@ impl Shelf {
          moved: None,
          devices: None,
          is_moved: false,
+         past: Vec::new(),
+         future: Vec::new(),
+         marked: Marked::default(),
+         own_query: String::new(),
+         is_own_chosen: false,
+         shows_all_songs: false,
+         source: None,
       }
    }
 
@@ -227,12 +253,22 @@ impl Shelf {
    }
 
    /// Lists that are in the middle: search results, or albums of an artist.
-   pub(in super::super) fn results(&self) -> &[List] {
+   pub(in super::super) fn results(&self) -> Vec<&List> {
       match self.page() {
-         Page::Found => self.found.ready().map_or(&[], |found| &found.lists),
-         Page::Opened => self.opened_tracks().map_or(&[], |tracks| &tracks.albums),
-         _ => &[],
+         Page::Found => self.found.ready().map_or_else(Vec::new, |found| found.lists.iter().collect()),
+         Page::Opened => self.sections().iter().flat_map(|section| &section.items).collect(),
+         _ => Vec::new(),
       }
+   }
+
+   /// The one at this position in them.
+   pub(in super::super) fn result(&self, index: u64) -> Option<&List> {
+      self.results().get(index as usize).copied()
+   }
+
+   /// What the opened artist has made.
+   pub(in super::super) fn sections(&self) -> &[Section] {
+      self.opened_tracks().filter(|_| self.page() == Page::Opened).map_or(&[], |tracks| &tracks.sections)
    }
 
    /// The songs that are on the screen right now.
@@ -257,7 +293,7 @@ impl Shelf {
       order.map(|index| &tracks[index]).collect()
    }
 
-   fn opened_tracks(&self) -> Option<&Tracks> {
+   pub(super) fn opened_tracks(&self) -> Option<&Tracks> {
       self.opened.as_ref()?.1.ready()
    }
 
@@ -267,7 +303,8 @@ impl Shelf {
       let recent = self.history.iter().chain(self.home.items(home::Part::Recent));
       let recent = recent.filter(|_| self.shows_recent());
       let at_home = self.home.parts().flat_map(|(.., items)| items).filter(|_| is_home);
-      recent.chain(at_home).collect()
+      let best = self.found.ready().and_then(|found| found.best.as_ref()).filter(|_| self.is_searching());
+      best.into_iter().chain(recent).chain(at_home).collect()
    }
 
    /// Position of the song in [`Self::tracks`].
@@ -299,9 +336,11 @@ impl Shelf {
          .chain(self.results())
          .chain(self.own().ready().into_iter().flatten())
          .chain(self.lists.ready().into_iter().flatten());
-      let queue = self.queue.ready().filter(|_| self.side == Some(Side::Queue));
+      let queue = self.queue.ready().filter(|_| matches!(self.side, Some(Side::Queue | Side::Playing)));
+      // Only the next one is there.
+      let queued = if self.side == Some(Side::Playing) { 1 } else { usize::MAX };
       let friends = if self.side == Some(Side::Friends) { friends::pictures() } else { Vec::new() };
-      let songs = self.tracks_in_sight().into_iter().chain(queue.into_iter().flat_map(Queue::tracks));
+      let songs = self.tracks_in_sight().into_iter().chain(queue.into_iter().flat_map(Queue::tracks).take(queued));
       let urls = songs
          .filter_map(|track| track.cover_url.as_ref())
          .chain(self.profile.iter().filter_map(|profile| profile.picture.as_ref()))

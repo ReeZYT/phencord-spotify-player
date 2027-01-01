@@ -114,7 +114,7 @@ fn makes_a_playlist_for_a_song() {
    });
    let song = Track::for_tests("a");
    let generation = shared().generation;
-   edit::create(generation, &mut own, "Best of", &song);
+   edit::create(generation, &mut own, "Best of", std::slice::from_ref(&song));
    let shelf = current().unwrap();
    let ids: Vec<_> = shelf.lists.ready().unwrap().iter().map(|list| list.id.as_str()).collect();
    assert_eq!(ids, ["", "new", "old"]);
@@ -136,7 +136,7 @@ fn a_change_that_fails_changes_nothing_here() {
       ..Shelf::empty()
    });
    let generation = shared().generation;
-   edit::save(generation, &mut own, &Track::for_tests("a"), &[party]);
+   edit::save(generation, &mut own, &[Track::for_tests("a")], &[party]);
    let shelf = current().unwrap();
    assert!(shelf.tracks().is_empty());
    assert_eq!(shelf.notice.unwrap().text, "Spotify doesn't let you change this");
@@ -153,7 +153,7 @@ fn removes_the_version_that_is_in_the_playlist() {
    let tracks = answers::tracks(&answer, &a_list(Kind::Playlist, "a")).items;
    assert_eq!(tracks[0].uri, "spotify:track:here");
    let (mut own, requests) = server(|_| (200, Value::Null));
-   own.remove(&a_list(Kind::Playlist, "a"), &tracks[0].saved_as).unwrap();
+   own.remove(&a_list(Kind::Playlist, "a"), std::slice::from_ref(&tracks[0].saved_as)).unwrap();
    let expected = r#"DELETE /playlists/a/items {"items":[{"uri":"spotify:track:saved"}]}"#;
    assert_eq!(requests.recv().unwrap(), expected);
 }

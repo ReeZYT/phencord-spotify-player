@@ -26,6 +26,17 @@ pub(crate) fn on_key(key: usize, has_shift: bool, is_held: bool) -> bool {
    keyboard::on_key(key, has_shift, is_held)
 }
 
+/// Ctrl or Alt together with another key, for the arguments see [`keyboard::on_shortcut`].
+pub(crate) fn on_shortcut(keys: Keys, is_held: bool) -> bool {
+   !soundboard::has_window() && keyboard::on_shortcut(keys, is_held)
+}
+
+/// The buttons at the side of a mouse go back and forward. Returns whether nobody else
+/// should get them.
+pub(crate) fn on_side_button(is_forward: bool) -> bool {
+   soundboard::has_window() || keyboard::on_side_button(is_forward)
+}
+
 /// Something was typed into a text field.
 pub(crate) fn on_typed() {
    if soundboard::has_window() {

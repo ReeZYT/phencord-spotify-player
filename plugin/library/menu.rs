@@ -22,7 +22,8 @@ use super::{
 
 #[derive(Clone, Debug)]
 pub(in super::super) struct Menu {
-   pub(in super::super) track:  Track,
+   /// At least one. It can be all the marked ones.
+   pub(in super::super) tracks: Vec<Track>,
    pub(in super::super) corner: Option<Corner>,
    /// The list that it's in, if it can be removed from there.
    pub(super) list:             Option<List>,
@@ -78,28 +79,32 @@ pub(in super::super) fn open_menu(target: Target<'_>, corner: impl FnOnce(usize)
    let Some(shelf) = &mut shared.shelf else {
       return;
    };
-   let track = match target {
-      Target::Shown(index) => shelf.tracks().get(index as usize).cloned(),
+   let tracks = match target {
+      Target::Shown(index) => {
+         // Spotify marks the song too, so it's clear what the menu is for.
+         if !shelf.marked.has(index) {
+            shelf.marked.only(index);
+         }
+         shelf.tracks_at(&shelf.with_marked(index))
+      },
       Target::Item(place) => {
          match shelf.item(place) {
-            Some(Item::Song(track)) => Some(track.clone()),
-            _ => None,
+            Some(Item::Song(track)) => vec![track.clone()],
+            _ => Vec::new(),
          }
       },
-      Target::Queued(index) => shelf.queued(index).cloned(),
-      Target::Playing(song) => Track::playing(song),
+      Target::Queued(index) => shelf.queued(index).cloned().into_iter().collect(),
+      Target::Playing(song) => Track::playing(song).into_iter().collect(),
    };
    let is_in_list = matches!(target, Target::Shown(_)) && !shelf.is_searching();
    let list = shelf.opened.as_ref().map(|(list, _)| list).filter(|_| is_in_list);
    let list = list.filter(|list| list.kind == Kind::Playlist && shelf.can_change(list)).cloned();
-   let place = if let Target::Shown(index) = target { shelf.place_of(index) } else { None };
-   let menu = track.map(|track| {
-      Menu {
-         track,
-         corner: None,
-         list,
-         place,
-      }
+   let place = if let Target::Shown(index) = target { shelf.place_of(index).filter(|_| tracks.len() == 1) } else { None };
+   let menu = (!tracks.is_empty()).then_some(Menu {
+      tracks,
+      corner: None,
+      list,
+      place,
    });
    shelf.menu = menu.map(|menu| {
       Menu {
@@ -123,54 +128,103 @@ pub(in super::super) fn choose(choice: Choice) -> Option<String> {
    if shelf.why_not(&menu, choice).is_some() {
       return None;
    }
-   let track = menu.track;
+   let tracks = menu.tracks;
+   let track = tracks.first()?.clone();
    let job = match choice {
       Choice::Pick => {
-         picker::open(shelf, Some(track), menu.corner);
+         picker::open(shelf, tracks, menu.corner);
          return None;
       },
       Choice::Copy => return web_link(&track.uri),
-      Choice::Like => like(shelf, track)?,
+      Choice::Like => like(shelf, tracks)?,
       Choice::Remove => {
          Job::Remove {
-            track,
+            tracks,
             list: menu.list?,
          }
       },
       Choice::Top => shelf.arrange(menu.place?, Some(0))?,
       Choice::End => shelf.arrange(menu.place?, None)?,
-      Choice::Queue => Job::Queue(track),
+      Choice::Queue => Job::Queue(tracks),
       Choice::Radio => {
          shared.open_radio(track);
          return None;
       },
-      Choice::Artist => Job::GoTo {
-         track,
-         kind: Kind::Artist,
-      },
-      Choice::Album => Job::GoTo {
-         track,
-         kind: Kind::Album,
-      },
+      Choice::Artist => go_to(track, Kind::Artist, 0),
+      Choice::Album => go_to(track, Kind::Album, 0),
    };
    shared.add(job);
    None
+}
+
+/// `artist` says which one it is, if the song is by several.
+fn go_to(track: Track, kind: Kind, artist: usize) -> Job {
+   Job::GoTo {
+      name: track.artist.split(", ").nth(artist).unwrap_or_default().to_owned(),
+      track,
+      kind,
+   }
+}
+
+/// The name of an artist or album was clicked, next to the song at this position in the
+/// middle. For `artist` see [`go_to`].
+pub(in super::super) fn go_to_shown(index: u64, kind: Kind, artist: usize) {
+   let mut shared = shared();
+   let track = shared.shelf.as_ref().and_then(|shelf| shelf.tracks().get(index as usize)).cloned();
+   if let Some(track) = track {
+      shared.add(go_to(track, kind, artist));
+   }
+}
+
+/// One of the artists of the opened album.
+pub(in super::super) fn go_to_artist_of_opened(artist: usize) {
+   let mut shared = shared();
+   let job = shared.shelf.as_ref().and_then(|shelf| {
+      let (list, _) = shelf.opened.as_ref()?;
+      let name = list.by.split(", ").nth(artist)?.to_owned();
+      let has_name = |track: &&Track| track.artist.split(", ").any(|other| other == name);
+      let track = shelf.tracks().iter().find(has_name).or_else(|| shelf.tracks().first())?.clone();
+      Some(Job::GoTo {
+         track,
+         kind: Kind::Artist,
+         name,
+      })
+   });
+   if let Some(job) = job {
+      shared.add(job);
+   }
+}
+
+/// The same in the queue.
+pub(in super::super) fn go_to_queued(index: u64, artist: usize) {
+   let mut shared = shared();
+   let track = shared.shelf.as_ref().and_then(|shelf| shelf.queued(index)).cloned();
+   if let Some(track) = track {
+      shared.add(go_to(track, Kind::Artist, artist));
+   }
+}
+
+/// And for the song that plays.
+pub(in super::super) fn go_to_playing(song: &Song, kind: Kind, artist: usize) {
+   if let Some(track) = Track::playing(song) {
+      shared().add(go_to(track, kind, artist));
+   }
 }
 
 /// The heart: adds the song to the liked ones, or removes it from there.
 pub(in super::super) fn like_playing(song: &Song) {
    let mut shared = shared();
    let track = Track::playing(song);
-   let job = shared.shelf.as_ref().zip(track).and_then(|(shelf, track)| like(shelf, track));
+   let job = shared.shelf.as_ref().zip(track).and_then(|(shelf, track)| like(shelf, vec![track]));
    if let Some(job) = job {
       shared.add(job);
    }
 }
 
-fn like(shelf: &Shelf, track: Track) -> Option<Job> {
-   shelf.is_liked(&track.uri)?;
+fn like(shelf: &Shelf, tracks: Vec<Track>) -> Option<Job> {
+   shelf.are_liked(&tracks)?;
    Some(Job::Save {
-      track,
+      tracks,
       lists: vec![shelf.liked_songs()?.clone()],
    })
 }
@@ -184,7 +238,7 @@ pub(in super::super) fn copied(has_worked: bool) {
 }
 
 /// `spotify:track:1` is `https://open.spotify.com/track/1` for everyone else.
-fn web_link(uri: &str) -> Option<String> {
+pub(super) fn web_link(uri: &str) -> Option<String> {
    let (kind, id) = uri.strip_prefix("spotify:")?.split_once(':')?;
    Some(format!("https://open.spotify.com/{kind}/{id}"))
 }
@@ -195,7 +249,7 @@ impl Shelf {
       self.queue.ready()?.tracks().nth(index as usize)
    }
 
-   fn liked_songs(&self) -> Option<&List> {
+   pub(super) fn liked_songs(&self) -> Option<&List> {
       let Load::Ready(lists) = &self.lists else {
          return None;
       };
@@ -208,19 +262,26 @@ impl Shelf {
       self.is_in(self.liked_songs()?, link)
    }
 
+   /// Whether you like all of them.
+   pub(in super::super) fn are_liked(&self, tracks: &[Track]) -> Option<bool> {
+      self.me.as_ref()?;
+      self.has_all(self.liked_songs()?, tracks)
+   }
+
    /// Whether the choice is in this menu at all.
    pub(in super::super) fn has_choice(&self, menu: &Menu, choice: Choice) -> bool {
       match choice {
          Choice::Remove => menu.list.is_some(),
          Choice::Top => menu.place.is_some_and(|place| place > 0),
          Choice::End => menu.place.is_some(),
+         Choice::Radio | Choice::Artist | Choice::Album | Choice::Copy => menu.tracks.len() == 1,
          _ => true,
       }
    }
 
    /// Why a choice doesn't work right now, `None` if it does.
    pub(in super::super) fn why_not(&self, menu: &Menu, choice: Choice) -> Option<&'static str> {
-      let is_podcast = !menu.track.uri.starts_with("spotify:track:");
+      let is_podcast = menu.tracks.iter().any(|track| !track.uri.starts_with("spotify:track:"));
       match choice {
          Choice::Pick | Choice::Like if !self.can_add() => {
             Some(match self.account {
@@ -229,7 +290,7 @@ impl Shelf {
             })
          },
          Choice::Like | Choice::Radio | Choice::Artist | Choice::Album if is_podcast => Some("Only for songs"),
-         Choice::Like if self.is_liked(&menu.track.uri).is_none() => Some("Still reading your songs"),
+         Choice::Like if self.are_liked(&menu.tracks).is_none() => Some("Still reading your songs"),
          _ => None,
       }
    }

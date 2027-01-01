@@ -68,7 +68,7 @@ fn sorts_like_a_person_would() {
 fn finds_songs_by_any_of_their_words() {
    let _lock = lock();
    show_for_tests(party());
-   assert!(type_in(true) && !type_in(true));
+   assert!(type_in(Field::Songs) && !type_in(Field::Songs));
    let found = |words: &str| {
       search(words);
       let shelf = current().unwrap();
@@ -81,7 +81,7 @@ fn finds_songs_by_any_of_their_words() {
    assert_eq!(found("").len(), 4);
    // The field at the top is another one.
    found("anna");
-   assert!(type_in(false));
+   assert!(type_in(Field::Search));
    search("hit");
    let shelf = current().unwrap();
    assert_eq!((shelf.query.as_str(), shelf.order.words.as_str()), ("hit", "anna"));

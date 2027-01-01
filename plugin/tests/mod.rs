@@ -2,6 +2,7 @@
 
 mod big;
 mod effects;
+mod marked;
 mod pages;
 mod playlist;
 mod plugin;

@@ -14,7 +14,9 @@ use super::{
    Device,
    DeviceKind,
    Episode,
+   Filter,
    Found,
+   Item,
    Kind,
    List,
    Track,
@@ -76,7 +78,34 @@ pub(super) fn playlist(playlist: &Value) -> Option<List> {
       cover_url: cover_url(&playlist["images"]),
       count:     [&playlist["items"], &playlist["tracks"]].into_iter().find_map(|songs| songs["total"].as_u64()),
       version:   text(&playlist["snapshot_id"]).unwrap_or_default(),
+      about:     readable(&text(&playlist["description"]).unwrap_or_default()),
+      is_public: playlist["public"].as_bool(),
    })
+}
+
+/// Spotify writes these texts like on a web page, sometimes with links in them.
+fn readable(text: &str) -> String {
+   let mut plain = String::with_capacity(text.len());
+   let mut is_tag = false;
+   for (at, c) in text.char_indices() {
+      match c {
+         // Not every one of them is the start of a tag.
+         '<' if text[at + 1..].starts_with(|next: char| next == '/' || next.is_ascii_alphabetic()) => is_tag = true,
+         '>' if is_tag => is_tag = false,
+         c if !is_tag => plain.push(c),
+         _ => {},
+      }
+   }
+   let signs = [
+      ("&quot;", "\""),
+      ("&#x27;", "'"),
+      ("&#39;", "'"),
+      ("&#x2F;", "/"),
+      ("&lt;", "<"),
+      ("&gt;", ">"),
+      ("&amp;", "&"),
+   ];
+   signs.into_iter().fold(plain, |text, (code, sign)| text.replace(code, sign))
 }
 
 pub(super) fn album(album: &Value) -> Option<List> {
@@ -84,6 +113,8 @@ pub(super) fn album(album: &Value) -> Option<List> {
       by: artists(&album["artists"]),
       cover_url: cover_url(&album["images"]),
       count: album["total_tracks"].as_u64(),
+      // The year.
+      about: album["release_date"].as_str().and_then(|date| date.get(..4)).unwrap_or_default().to_owned(),
       ..List::new(Kind::Album, text(&album["id"])?, text(&album["name"])?)
    })
 }
@@ -187,9 +218,37 @@ pub(super) fn found(answer: &Value) -> Found {
    let albums = items(&answer["albums"]).filter_map(album);
    // Spotify mixes `null` into the playlists sometimes.
    let playlists = items(&answer["playlists"]).filter_map(playlist);
+   let pages = [
+      (Filter::Songs, "tracks"),
+      (Filter::Artists, "artists"),
+      (Filter::Albums, "albums"),
+      (Filter::Playlists, "playlists"),
+      (Filter::Podcasts, "shows"),
+   ];
    Found {
+      best:   items(&answer["best_match"]).find_map(item),
       tracks: items(&answer["tracks"]).filter_map(track).collect(),
       lists:  artists.chain(albums).chain(playlists).chain(shows(&answer["shows"])).collect(),
+      next:   pages.into_iter().filter_map(|(filter, name)| Some((filter, next(&answer[name])?))).collect(),
+   }
+}
+
+/// Anything that says what it is.
+pub(super) fn item(item: &Value) -> Option<Item> {
+   match item["type"].as_str()? {
+      "track" | "episode" => track(item).map(Item::Song),
+      _ => list(item).map(Item::List),
+   }
+}
+
+/// The same, but it has to be something with songs in it.
+pub(super) fn list(item: &Value) -> Option<List> {
+   match item["type"].as_str()? {
+      "album" => album(item),
+      "artist" => artist(item),
+      "playlist" => playlist(item),
+      "show" => show(item),
+      _ => None,
    }
 }
 

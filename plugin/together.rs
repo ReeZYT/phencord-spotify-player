@@ -87,6 +87,7 @@ pub(super) const fn is_ended_by(key: u32) -> bool {
          | view::SEEK
          | view::LINE
          | view::PLAY_TRACK
+         | view::PLAY_SIGN
          | view::PLAY_ALL
          | view::PLAY_FOUND
          | view::PLAY_QUEUED

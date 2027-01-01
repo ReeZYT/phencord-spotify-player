@@ -23,12 +23,18 @@ use super::{
             Panel,
          },
       },
+      BACK,
       CLEAR,
       CLOSE,
       FOCUS,
+      FORWARD,
+      FULL as FULLSCREEN,
       HOME,
       PROFILE,
-      buttons::button,
+      buttons::{
+         button,
+         button_in,
+      },
       style::{
          FULL,
          ZERO,
@@ -120,12 +126,38 @@ pub(super) fn top_row(scene: &Scene<'_>) -> Ui {
       column_gap: px(BETWEEN),
       ..ElementStyle::default()
    };
-   let right = boxed(panel(right, vec![avatar(scene), cross("Close", CLOSE, 0, 32.0)]));
-   boxed(panel(look, vec![
+   let full = if scene.is_full { "Leave fullscreen" } else { "Fullscreen" };
+   let full = button(FULLSCREEN, 0, Glyph::Full, full, scene.is_full, 32.0);
+   let right = boxed(panel(right, vec![full, avatar(scene), cross("Close", CLOSE, 0, 32.0)]));
+   let left = ElementStyle {
+      align_items: Some(AlignVal::Center),
+      flex_grow: Some(1.0),
+      width: ZERO,
+      min_width: ZERO,
+      ..ElementStyle::default()
+   };
+   let left = boxed(panel(left, vec![
+      arrow(scene, false),
+      arrow(scene, true),
       rest(Some(home(scene)), JustifyVal::End),
+   ]));
+   boxed(panel(look, vec![
+      left,
       boxed(panel(middle, vec![field(&typing, &SEARCH)])),
       rest(Some(right), JustifyVal::End),
    ]))
+}
+
+/// Goes to the page that was there before, or back again.
+fn arrow(scene: &Scene<'_>, is_forward: bool) -> Ui {
+   let (key, glyph, tooltip) = if is_forward { (FORWARD, Glyph::Forward, "Forward") } else { (BACK, Glyph::Back, "Back") };
+   let color = if scene.shelf.can_travel(is_forward) { UiColor::Strong } else { UiColor::Muted };
+   let look = ElementStyle {
+      opacity: (color == UiColor::Muted).then_some(0.5),
+      flex_shrink: Some(0.0),
+      ..ElementStyle::default()
+   };
+   boxed(panel(look, vec![button_in(color, UiAction::new(key, 0), glyph, tooltip, 32.0)]))
 }
 
 fn home(scene: &Scene<'_>) -> Ui {
@@ -177,17 +209,19 @@ pub(crate) fn field(typing: &Typing, field: &Field) -> Ui {
       overflow_x: Some(OverflowVal::Hidden),
       ..ElementStyle::default()
    };
-   let clear = (!typing.text.is_empty()).then(|| cross("Clear", field.clear, 0, 26.0));
+   let mut parts = vec![
+      icon(field.glyph, 18.0, UiColor::Muted),
+      typed(typing, field.hint, Font::FIELD),
+      rest(None, JustifyVal::End),
+   ];
+   // Long texts don't go behind it.
+   parts.extend((!typing.text.is_empty()).then(|| cross("Clear", field.clear, 0, 26.0)));
    let border = if typing.has_focus { (UiColor::Strong, 0.9) } else { (UiColor::Muted, HAIRLINE) };
    boxed(Panel {
       ground: Some((UiColor::Muted, ground::FIELD)),
       line: Some(border),
       press: Some(UiAction::new(field.focus, 0)),
-      ..panel(look, vec![
-         icon(field.glyph, 18.0, UiColor::Muted),
-         typed(typing, field.hint, Font::FIELD),
-         rest(clear, JustifyVal::End),
-      ])
+      ..panel(look, parts)
    })
 }
 

@@ -21,6 +21,8 @@ pub(in super::super) enum Page {
    /// What the search has found.
    Found,
    Profile,
+   /// The lyrics of the song that plays, as large as possible.
+   Lyrics,
 }
 
 /// Which lists to show, on the left or of the search results.
@@ -82,6 +84,10 @@ impl Side {
 /// the row they are in and their position in it. Row 0 are the searches.
 const IN_ROW: u64 = 1_000;
 
+/// The row of the best result of a search.
+const BEST: u64 = 900;
+pub(in super::super) const BEST_RESULT: u64 = BEST * IN_ROW;
+
 /// Whether it's one of the searches.
 pub(in super::super) const fn is_searched(place: u64) -> bool {
    place < IN_ROW
@@ -131,6 +137,9 @@ impl Shelf {
    /// See [`place`].
    pub(in super::super) fn item(&self, place: u64) -> Option<&Item> {
       let position = (place % IN_ROW) as usize;
+      if place == BEST_RESULT {
+         return self.found.ready().filter(|_| self.is_searching())?.best.as_ref();
+      }
       match ((place / IN_ROW) as usize).checked_sub(1) {
          None => self.history.get(position),
          Some(row) => self.home.items(*home::Part::ALL.get(row)?).get(position),
@@ -143,6 +152,7 @@ impl Shelf {
       self.on_top = None;
       self.is_recent_open = false;
       self.notice = None;
+      self.marked.clear();
    }
 }
 
@@ -162,6 +172,22 @@ pub(in super::super) fn show_profile() {
       let is_there = shelf.page() == Page::Profile;
       shelf.leave();
       shelf.on_top = (!is_there).then_some(Page::Profile);
+   }
+}
+
+/// Shows the lyrics in the middle, or what was there before.
+pub(in super::super) fn show_lyrics() {
+   if let Some(shelf) = &mut shared().shelf {
+      let is_there = shelf.page() == Page::Lyrics;
+      if !is_there {
+         shelf.remember_spot();
+      }
+      shelf.leave();
+      shelf.on_top = (!is_there).then_some(Page::Lyrics);
+      if !is_there && shelf.side == Some(Side::Lyrics) {
+         // They would be there twice.
+         shelf.side = None;
+      }
    }
 }
 

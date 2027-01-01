@@ -5,9 +5,12 @@ use serde::{
    Serialize,
 };
 
-use super::super::{
-   language::say,
-   state::Song,
+use super::{
+   Filter,
+   super::{
+      language::say,
+      state::Song,
+   },
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,6 +42,12 @@ pub(in super::super) struct List {
    pub(in super::super) count:     Option<u64>,
    /// Something else as soon as other songs are in it.
    pub(in super::super) version:   String,
+   /// What somebody has written about the playlist, or the year of an album.
+   #[serde(default)]
+   pub(in super::super) about:     String,
+   /// Whether it's on the profile of its owner, if we know.
+   #[serde(default)]
+   pub(in super::super) is_public: Option<bool>,
 }
 
 /// It's still the same one after it was changed.
@@ -62,12 +71,20 @@ impl List {
          cover_url: None,
          count: None,
          version: String::new(),
+         about: String::new(),
+         is_public: None,
       }
    }
 
    /// Its name as it's shown. The liked songs have none of their own.
    pub(in super::super) fn title(&self) -> &str {
       if self.kind == Kind::Liked { say(&self.name) } else { &self.name }
+   }
+
+   /// What a pinned list is saved as. The liked songs have no link, and a radio can't be
+   /// pinned.
+   pub(in super::super) fn pin(&self) -> Option<String> {
+      if self.kind == Kind::Liked { Some("liked".to_owned()) } else { self.uri() }
    }
 
    /// `None` for the liked songs, and for the radio because Spotify doesn't know ours.
@@ -98,7 +115,7 @@ pub(in super::super) struct Track {
    pub(in super::super) episode:     Option<Episode>,
    /// When it was added to the playlist, like `2026-12-30T18:02:00Z`.
    #[serde(skip)]
-   pub(super) added:                 String,
+   pub(in super::super) added:       String,
    /// How many songs come before it in the playlist, also the ones we can't show.
    #[serde(skip)]
    pub(super) place:                 u64,
@@ -222,13 +239,40 @@ pub(in super::super) struct Tracks {
    /// How many the whole list has, if Spotify says so.
    pub(in super::super) total: Option<u64>,
    /// Only for artists.
-   pub(in super::super) albums: Vec<List>,
+   pub(in super::super) sections: Vec<Section>,
+}
+
+/// What an artist has made, on their page every kind has its own part.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in super::super) enum Release {
+   Album,
+   Single,
+   /// Songs on the albums of somebody else.
+   Guest,
+}
+
+impl Release {
+   pub(super) const ALL: [Self; 3] = [Self::Album, Self::Single, Self::Guest];
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in super::super) struct Section {
+   pub(in super::super) release: Release,
+   pub(in super::super) items:   Vec<List>,
+   /// Where the next ones start, `None` if that's all.
+   pub(in super::super) next:    Option<u64>,
+   /// Whether all of them are shown and not only the first row.
+   pub(in super::super) is_open: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(in super::super) struct Found {
+   /// What Spotify thinks was meant.
+   pub(in super::super) best:   Option<Item>,
    pub(in super::super) tracks: Vec<Track>,
    pub(in super::super) lists:  Vec<List>,
+   /// The filters that have more, and where that starts.
+   pub(in super::super) next:   Vec<(Filter, u64)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

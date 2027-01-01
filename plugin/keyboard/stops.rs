@@ -59,7 +59,7 @@ fn own_action(ui: &Ui) -> Option<UiAction> {
          match &**part {
             Part::GlyphButton(button) => Some(button.action),
             // The dark area around the window isn't a button.
-            Part::Panel(panel) => bar_in(panel).or(panel.press.filter(|_| panel.layer.is_none())),
+            Part::Panel(panel) => bar_in(panel).or(panel.press.filter(|_| panel.layer.is_none() && !panel.is_link)),
             _ => None,
          }
       },
@@ -71,7 +71,10 @@ fn own_action(ui: &Ui) -> Option<UiAction> {
 fn bar_in(panel: &Panel) -> Option<UiAction> {
    let area = panel.children.first().and_then(panel_of).and_then(|area| area.press);
    let area = area.map(|press| press.key).filter(|&key| key == view::SEEK);
-   let key = area.or(panel.drag.map(|drag| drag.key))?;
+   // The edges between the lists need a mouse.
+   let drag = panel.drag.map(|drag| drag.key);
+   let drag = drag.filter(|key| !matches!(*key, view::RESIZE_LISTS | view::RESIZE_SIDE | view::GRAB));
+   let key = area.or(drag)?;
    Some(UiAction::new(key, 0))
 }
 

@@ -55,6 +55,9 @@ pub(crate) struct Panel {
    pub(crate) line:     Option<(UiColor, f32)>,
    /// Sent to `on_ui_action` on a left click.
    pub(crate) press:    Option<UiAction>,
+   /// A name in a row that leads somewhere. The keyboard skips it, the menu of the song has
+   /// the same.
+   pub(crate) is_link:  bool,
    /// The same for the right button.
    pub(crate) right_press: Option<UiAction>,
    pub(crate) drag:     Option<Drag>,
@@ -182,4 +185,11 @@ pub(crate) enum Glyph {
    Stop,
    Folder,
    Keyboard,
+   /// Arrows to the left and the right.
+   Back,
+   Forward,
+   Pin,
+   /// Four corners, as large as Discord's window.
+   Full,
+   Picture,
 }

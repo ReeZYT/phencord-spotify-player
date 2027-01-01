@@ -9,9 +9,17 @@ use super::{
    fade,
    fields,
    keyboard,
-   library,
+   library::{
+      self,
+      Field,
+   },
    pages,
    popup,
+   preferences,
+   resizing::{
+      self,
+      Edge,
+   },
    scroll,
    shortcuts,
    source::now_ms,
@@ -25,6 +33,8 @@ use super::{
 };
 use crate::{
    plugins::api::{
+      MOD_CTRL,
+      MOD_SHIFT,
       Ui,
       UiAction,
    },
@@ -70,6 +80,7 @@ pub(super) fn content(all_rows: bool) -> Option<Ui> {
    let typing = fields::typing(&shelf);
    let now = worker::current();
    let screen = scroll::window().map(|[width, _]| width);
+   let (is_full, widths) = (preferences::current().is_full, preferences::current().widths);
    let scene = view::Scene {
       shelf: &shelf,
       typing: &typing,
@@ -78,7 +89,9 @@ pub(super) fn content(all_rows: bool) -> Option<Ui> {
       progress: fade::progress(),
       all_rows,
       screen,
-      room: view::room_for(&shelf, screen),
+      is_full,
+      widths,
+      room: view::room_for(&shelf, screen, is_full, widths),
    };
    Some(if is_big_visible() { view::big(&scene) } else { view::popup_alone(&scene) })
 }
@@ -97,6 +110,7 @@ fn close_big() {
       shortcuts::stop_recording();
       library::set_open(false);
       dragging::forget();
+      resizing::end();
       scroll::forget();
       fade::start(false);
       worker::redraw(true);
@@ -120,7 +134,7 @@ pub(super) fn on_escape() {
    } else if popup::is_open() {
       popup::close();
       worker::redraw(true);
-   } else if library::leave_recent() {
+   } else if library::leave_recent() || library::unmark() {
       worker::redraw(true);
    } else {
       close_big();
@@ -148,7 +162,7 @@ fn is_loaded(action: UiAction) -> bool {
    };
    let (song, index) = (now.song(), action.arg as usize);
    match action.key {
-      view::PLAY_TRACK => shelf.position_of(song) == Some(index),
+      view::PLAY_TRACK | view::PLAY_SIGN => shelf.position_of(song) == Some(index),
       view::PLAY_ALL => shelf.opened.as_ref().is_some_and(|(list, _)| shelf.is_source(list, song)),
       view::PLAY_LIST => {
          let list = shelf.own().ready().and_then(|lists| lists.get(index));
@@ -170,6 +184,13 @@ fn seek(ms: u64) {
    if let Some(command) = command {
       worker::send(command);
    }
+}
+
+/// As large as Discord's window, or the normal size again.
+fn toggle_full() {
+   preferences::change(|preferences| preferences.is_full = !preferences.is_full);
+   // Everything is somewhere else now.
+   scroll::forget();
 }
 
 /// Loads the queue if somebody can see it.
@@ -204,10 +225,34 @@ pub(super) fn on_action(action: UiAction) -> bool {
       },
       view::CLEAR => fields::empty_search(true),
       view::CLEAR_FILTER => {
-         library::type_in(true);
+         library::type_in(Field::Songs);
          fields::empty_field();
-         fields::type_in(true);
+         fields::type_in(Field::Songs);
       },
+      view::LIBRARY => {
+         fields::type_with(action.key);
+      },
+      view::CLEAR_LIBRARY => {
+         library::type_in(Field::Library);
+         fields::empty_field();
+         fields::type_in(Field::Library);
+      },
+      view::NEW_LIST => {
+         fields::blur();
+         library::create_empty();
+      },
+      view::SORT_COLUMN => library::sort_column(action.arg),
+      view::SHOW_SONGS => library::open_songs(),
+      view::SHOW_SECTION => library::open_section(action.arg),
+      view::FULL => toggle_full(),
+      view::BIG_LYRICS => {
+         fields::blur();
+         library::show_lyrics();
+         follow();
+      },
+      view::RESIZE_LISTS => resizing::start(Edge::Lists),
+      view::RESIZE_SIDE => resizing::start(Edge::Side),
+      view::RESIZED => resizing::end(),
       view::GRAB => dragging::start(),
       view::DROP => dragging::end(action.arg == 1),
       view::SIGN_IN => account::start_sign_in(),
@@ -254,12 +299,24 @@ pub(super) fn on_action(action: UiAction) -> bool {
          library::open_found(action.arg);
       },
       // The second click of a double click would pause it again.
-      view::PLAY_TRACK | view::PLAY_LIST if action.clicks > 1 => {},
-      view::PLAY_LIST | view::PLAY_TRACK | view::PLAY_ALL | view::PLAY_FOUND if is_loaded(action) => {
+      view::PLAY_SIGN | view::PLAY_LIST if action.clicks > 1 => {},
+      view::PLAY_TRACK if action.clicks > 2 => {},
+      // Like in Spotify the first click only marks the song, and the second one plays it.
+      view::PLAY_TRACK if action.clicks > 0 => {
+         fields::blur();
+         if action.clicks == 1 {
+            library::mark(action.arg, action.modifiers & MOD_CTRL != 0, action.modifiers & MOD_SHIFT != 0);
+         } else {
+            library::play(Some(action.arg));
+         }
+      },
+      view::PLAY_LIST | view::PLAY_TRACK | view::PLAY_SIGN | view::PLAY_ALL | view::PLAY_FOUND
+         if is_loaded(action) =>
+      {
          // It also goes on where it was.
          toggle();
       },
-      view::PLAY_TRACK => library::play(Some(action.arg)),
+      view::PLAY_TRACK | view::PLAY_SIGN => library::play(Some(action.arg)),
       view::PLAY_ALL => library::play(None),
       view::PLAY_LIST => library::play_own(action.arg),
       view::PLAY_FOUND => library::play_found(action.arg),

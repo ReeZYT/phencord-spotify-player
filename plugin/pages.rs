@@ -7,10 +7,12 @@ use super::{
    library::{
       self,
       Item,
+      Kind,
    },
    fields,
    overlay,
    source::open,
+   state::NowPlaying,
    together,
    view,
    worker,
@@ -46,12 +48,18 @@ pub(super) fn on_action(action: UiAction) -> bool {
    let place = action.arg;
    match action.key {
       view::HOME => {
+         library::remember_spot();
          fields::empty_search(false);
          library::go_home();
       },
       view::PROFILE => {
+         library::remember_spot();
          fields::empty_search(false);
          library::show_profile();
+      },
+      view::BACK | view::FORWARD => {
+         fields::type_or_not(false);
+         library::travel(action.key == view::FORWARD);
       },
       view::LEAVE_RECENT => {
          fields::type_or_not(false);
@@ -75,6 +83,26 @@ pub(super) fn on_action(action: UiAction) -> bool {
       },
       view::LISTEN_ALONG => together::toggle(place),
       view::OPEN_SPOTIFY => open("spotify:"),
+      _ => return on_link(action),
+   }
+   true
+}
+
+/// Clicks on the name of an artist, an album or a playlist.
+fn on_link(action: UiAction) -> bool {
+   let now = worker::current();
+   let song = now.as_ref().map(NowPlaying::song);
+   let index = action.arg / view::ARTISTS;
+   let artist = (action.arg % view::ARTISTS) as usize;
+   match (action.key, song) {
+      (view::ARTIST_OF, _) => library::go_to_shown(index, Kind::Artist, artist),
+      (view::ALBUM_OF, _) => library::go_to_shown(action.arg, Kind::Album, 0),
+      (view::ARTIST_QUEUED, _) => library::go_to_queued(index, artist),
+      (view::HEAD_ARTIST, _) => library::go_to_artist_of_opened(artist),
+      (view::ARTIST_PLAYING, Some(song)) => library::go_to_playing(song, Kind::Artist, artist),
+      (view::ALBUM_PLAYING, Some(song)) => library::go_to_playing(song, Kind::Album, 0),
+      (view::OPEN_SOURCE, Some(song)) => library::open_source(song),
+      (view::ARTIST_PLAYING | view::ALBUM_PLAYING | view::OPEN_SOURCE, None) => {},
       _ => return false,
    }
    true

@@ -141,6 +141,12 @@ pub(super) fn toggle(now: &NowPlaying) -> Ui {
 }
 
 pub(crate) fn button(key: u32, arg: u64, glyph: Glyph, tooltip: &str, is_on: bool, size: f32) -> Ui {
+   let color = if is_on { GREEN } else { UiColor::Muted };
+   button_in(color, UiAction::new(key, arg), glyph, tooltip, size)
+}
+
+/// The same in any color.
+pub(super) fn button_in(color: UiColor, action: UiAction, glyph: Glyph, tooltip: &str, size: f32) -> Ui {
    let (icon, fallback) = stand_in(glyph);
    Part::GlyphButton(GlyphButton {
       glyph,
@@ -148,8 +154,8 @@ pub(crate) fn button(key: u32, arg: u64, glyph: Glyph, tooltip: &str, is_on: boo
       fallback,
       tooltip: say(tooltip).to_owned(),
       size,
-      color: if is_on { GREEN } else { UiColor::Muted },
-      action: UiAction::new(key, arg),
+      color,
+      action,
    })
    .into()
 }
@@ -178,6 +184,9 @@ const fn stand_in(glyph: Glyph) -> (&'static str, &'static str) {
       Glyph::Heart => ("Star", "♥"),
       Glyph::HeartLine => ("StarOutline", "♡"),
       Glyph::Plus | Glyph::PlusCircle => ("PlusSmall", "+"),
+      Glyph::Back => ("SkipBackward", "‹"),
+      Glyph::Forward => ("SkipForward", "›"),
+      Glyph::Full => ("Maximize", "⛶"),
       _ => ("CheckmarkSmall", "✓"),
    }
 }

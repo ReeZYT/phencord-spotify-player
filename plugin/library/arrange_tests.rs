@@ -77,21 +77,21 @@ fn notice() -> String {
 fn a_song_goes_where_it_was_dropped() {
    let _lock = lock();
    show_for_tests(party(&["a", "b", "c", "d"], 4));
-   drop_song(0, 3);
+   drop_songs(&[0], 3);
    assert_eq!(titles(), "bcad");
-   drop_song(3, 1);
+   drop_songs(&[3], 1);
    assert_eq!(titles(), "bdca");
-   drop_song(1, 9);
+   drop_songs(&[1], 9);
    assert_eq!(titles(), "bcad");
    assert_eq!(edits_for_tests(), 3);
    // Next to itself is where it is already.
-   drop_song(1, 1);
-   drop_song(1, 2);
+   drop_songs(&[1], 1);
+   drop_songs(&[1], 2);
    assert_eq!((titles().as_str(), edits_for_tests()), ("bcad", 3));
 
    // Nobody would know where it goes while they are sorted.
    sort_by(1);
-   drop_song(0, 3);
+   drop_songs(&[0], 3);
    assert_eq!(edits_for_tests(), 3);
    stop();
 }
@@ -135,9 +135,9 @@ fn tells_spotify_where_the_song_goes() {
    let _lock = lock();
    let (mut own, requests) = server(answer);
    show_for_tests(party(&["a", "b", "c"], 3));
-   drop_song(0, 2);
+   drop_songs(&[0], 2);
    run(&mut own, take_job());
-   drop_song(0, 3);
+   drop_songs(&[0], 3);
    run(&mut own, take_job());
    assert_eq!(titles(), "acb");
    let requests: Vec<_> = requests.try_iter().collect();
@@ -160,7 +160,7 @@ fn never_moves_another_song() {
    let (mut own, requests) = server(answer);
    // Spotify has "a" there.
    show_for_tests(party(&["b", "a", "c"], 3));
-   drop_song(0, 3);
+   drop_songs(&[0], 3);
    run(&mut own, take_job());
    assert!(requests.try_iter().all(|request| request.starts_with("GET")));
    assert_eq!(notice(), "Somebody has changed this playlist, try it again");
@@ -168,7 +168,7 @@ fn never_moves_another_song() {
 
    // The same if there are more songs than we know.
    show_for_tests(party(&["a", "b"], 2));
-   drop_song(0, 2);
+   drop_songs(&[0], 2);
    run(&mut own, take_job());
    assert!(requests.try_iter().all(|request| request.starts_with("GET")));
    stop();
@@ -180,15 +180,15 @@ fn takes_it_back_if_spotify_says_no() {
    let (mut own, _requests) = server(|_| (429, Value::Null));
    show_for_tests(party(&["a", "b", "c", "d"], 4));
    for (index, gap) in [(0, 3), (3, 1)] {
-      drop_song(index, gap);
+      drop_songs(&[index], gap);
       assert_ne!(titles(), "abcd");
       run(&mut own, take_job());
       assert_eq!(titles(), "abcd");
    }
    // Not if others have moved too.
-   drop_song(0, 3);
+   drop_songs(&[0], 3);
    let first = take_job();
-   drop_song(0, 3);
+   drop_songs(&[0], 3);
    run(&mut own, first);
    let shelf = current().unwrap();
    assert!(matches!(shelf.opened, Some((_, Load::Loading))) && edits_for_tests() == 0);
@@ -201,10 +201,12 @@ fn renames_and_deletes_a_playlist() {
    let (mut own, requests) = server(answer);
    show_for_tests(party(&["a"], 1));
    // The liked songs can't be changed like that.
-   open_dialog(Step::Menu, Some(0), None);
-   assert!(current().unwrap().dialog.is_none());
+   open_dialog(Step::Menu, ListTarget::Own(0), |_| None);
+   let shelf = current().unwrap();
+   let list = shelf.dialog.as_ref().unwrap().list.clone();
+   assert!(!shelf.has_list_choice(&list, ListChoice::Rename) && shelf.has_list_choice(&list, ListChoice::Pin));
 
-   open_dialog(Step::Menu, Some(1), None);
+   open_dialog(Step::Menu, ListTarget::Own(1), |_| None);
    change_name();
    assert_eq!(current().unwrap().typed(), "party");
    search("  Sommer ");
@@ -221,7 +223,7 @@ fn renames_and_deletes_a_playlist() {
    save_name();
    assert_eq!(take_job(), None);
 
-   open_dialog(Step::Menu, None, None);
+   open_dialog(Step::Menu, ListTarget::Opened, |_| None);
    ask();
    confirm();
    run(&mut own, take_job());

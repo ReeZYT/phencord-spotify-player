@@ -3,7 +3,10 @@
 
 use super::{
    caret,
-   library,
+   library::{
+      self,
+      Field,
+   },
    overlay,
    view,
    worker,
@@ -46,11 +49,10 @@ fn focus() {
    }
 }
 
-/// Lets somebody type into the search field, or into the one above the songs. Both are
-/// the same one for Phencord.
-pub(super) fn type_in(is_for_songs: bool) {
+/// Lets somebody type into this one. All of them are the same one for Phencord.
+pub(super) fn type_in(field: Field) {
    leave_name();
-   if library::type_in(is_for_songs) {
+   if library::type_in(field) {
       blur();
    }
    focus();
@@ -68,7 +70,7 @@ pub(super) fn type_name() {
 }
 
 pub(super) fn is_renaming() -> bool {
-   library::current().is_some_and(|shelf| shelf.field() == library::Field::Name)
+   library::current().is_some_and(|shelf| shelf.field() == Field::Name)
 }
 
 /// The new name is saved as soon as somebody does something else.
@@ -82,8 +84,10 @@ pub(super) fn leave_name() {
 /// The button that has the keys goes there, returns `false` if it isn't a text field.
 pub(super) fn type_with(key: u32) -> bool {
    match key {
-      view::FOCUS => type_in(false),
-      view::FILTER => type_in(true),
+      view::FOCUS => type_in(Field::Search),
+      view::FILTER => type_in(Field::Songs),
+      view::LIBRARY => type_in(Field::Library),
+      view::ABOUT => type_in(Field::About),
       _ => {
          leave_name();
          blur();
@@ -97,15 +101,17 @@ pub(super) fn type_with(key: u32) -> bool {
 pub(super) fn typing_with() -> Option<u32> {
    let shelf = library::last_shown().filter(|_| is_typing())?;
    Some(match shelf.field() {
-      library::Field::Songs => view::FILTER,
-      library::Field::Name => view::NAME,
-      library::Field::Search | library::Field::Picker => view::FOCUS,
+      Field::Songs => view::FILTER,
+      Field::Library => view::LIBRARY,
+      Field::About => view::ABOUT,
+      Field::Name => view::NAME,
+      Field::Search | Field::Picker => view::FOCUS,
    })
 }
 
 /// As if somebody had typed this.
 pub(super) fn search_for(words: &str) {
-   library::type_in(false);
+   library::type_in(Field::Search);
    library::search(words);
    native_input::clear_field_if_focused(FIELD, words);
    native_input::focus(FIELD, words);
@@ -114,7 +120,7 @@ pub(super) fn search_for(words: &str) {
 
 /// `is_typing` says whether somebody wants to type something else then.
 pub(super) fn empty_search(is_typing: bool) {
-   library::type_in(false);
+   library::type_in(Field::Search);
    empty_field();
    type_or_not(is_typing);
 }

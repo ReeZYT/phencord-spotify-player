@@ -130,6 +130,7 @@ fn remembers_what_was_clicked_in_the_search() {
    let found = Found {
       tracks: vec![Track::for_tests("Wannsee")],
       lists:  vec![a_list(Kind::Playlist, "mix")],
+      ..Found::default()
    };
    show_for_tests(Shelf {
       query: "a".to_owned(),

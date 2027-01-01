@@ -12,6 +12,8 @@
 //! `room` decides what fits next to each other. Colors, sizes and fonts are in
 //! `view::tokens`.
 
+mod artist;
+mod best;
 mod chips;
 mod devices;
 mod dialog;
@@ -97,7 +99,11 @@ pub(crate) use states::{
 
 use super::{
    super::{
-      language::say,
+      dragging,
+      language::{
+         say,
+         say_with,
+      },
       library::{
          Item,
          List,
@@ -105,12 +111,23 @@ use super::{
          Side,
       },
       parts::{
+         Area,
+         Drag,
          Layer,
          Panel,
       },
+      preferences::Widths,
+      resizing::{
+         self,
+         Edge,
+      },
+      scroll,
       state::NowPlaying,
    },
    CLOSE,
+   RESIZED,
+   RESIZE_LISTS,
+   RESIZE_SIDE,
    style::{
       FULL,
       ZERO,
@@ -138,6 +155,8 @@ use crate::plugins::api::{
 const HEIGHT: f32 = 800.0;
 /// How far the window moves up while it appears, half of this.
 const RISE: f32 = 32.0;
+/// The one of Discord's window.
+const TITLE_BAR: f32 = 34.0;
 
 /// Everything that decides how the big player looks right now.
 pub(in super::super) struct Scene<'a> {
@@ -153,23 +172,27 @@ pub(in super::super) struct Scene<'a> {
    pub(in super::super) all_rows: bool,
    /// Width of Discord's window if we know it.
    pub(in super::super) screen:   Option<f32>,
+   /// Whether it's as large as that.
+   pub(in super::super) is_full:  bool,
+   /// How wide the sides should be.
+   pub(in super::super) widths:   Widths,
    pub(in super::super) room:     Room,
 }
 
-/// `screen` is the width of Discord's window if we know it.
-pub(in super::super) fn room_for(shelf: &Shelf, screen: Option<f32>) -> Room {
+/// For the arguments see [`Scene`].
+pub(in super::super) fn room_for(shelf: &Shelf, screen: Option<f32>, is_full: bool, widths: Widths) -> Room {
    let opened = match shelf.side {
       None => Opened::No,
       Some(Side::Playing) => Opened::IfItFits,
       Some(_) => Opened::Yes,
    };
-   Room::new(screen, opened)
+   Room::new(Room::window(screen, is_full), widths, opened)
 }
 
 impl Scene<'_> {
    /// Whether the song that plays could be shown next to the others.
    fn can_show_song(&self) -> bool {
-      Room::new(self.screen, Opened::IfItFits).side > 0.0
+      Room::new(Room::window(self.screen, self.is_full), self.widths, Opened::IfItFits).side > 0.0
    }
 
    /// Whether the music comes from this list, also if it's paused.
@@ -199,18 +222,23 @@ pub(in super::super) fn big(scene: &Scene<'_>) -> Ui {
       width: FULL,
       ..ElementStyle::default()
    };
-   let mut panes = vec![lists::lists(scene)];
+   let mut panes = vec![whole(), lists::lists(scene)];
    if scene.room.songs > 0.0 {
       panes.push(songs::songs(scene));
    }
    panes.extend(side::side(scene));
+   panes.extend(edges_of(scene.room));
    if scene.shelf.shows_recent() {
       panes.extend(recent::recent(scene));
    }
    let middle = panel(middle, panes);
    let mut rows = vec![search::top_row(scene), boxed(middle)];
    rows.extend(scene.now.map(|now| playing::playing(scene, now)));
-   rows.extend(scene.shelf.notice.as_ref().map(|notice| toast(&notice.text)));
+   if dragging::is_held() && scene.shelf.can_add() {
+      rows.push(toast(&held(dragging::songs().len())));
+   } else {
+      rows.extend(scene.shelf.notice.as_ref().map(|notice| toast(&notice.text)));
+   }
    let window = ElementStyle {
       position: Some(PositionVal::Relative),
       flex_direction: Some(FlexDir::Column),
@@ -228,6 +256,19 @@ pub(in super::super) fn big(scene: &Scene<'_>) -> Ui {
       margin: edges((1.0 - progress) * RISE, 0.0, 0.0, 0.0),
       opacity,
       ..ElementStyle::default()
+   };
+   let window = if scene.is_full {
+      ElementStyle {
+         width: FULL,
+         height: FULL,
+         max_width: None,
+         max_height: None,
+         corner_radii: round(0.0),
+         border_widths: EdgeLengths::default(),
+         ..window
+      }
+   } else {
+      window
    };
    let window = Panel {
       layer: Some(Layer::Window),
@@ -247,7 +288,12 @@ pub(in super::super) fn big(scene: &Scene<'_>) -> Ui {
       justify_content: Some(JustifyVal::Center),
       ..over_everything()
    };
-   let mut layers = vec![boxed(shade), boxed(window)];
+   // Discord's own buttons at the top should still be there.
+   let around = ElementStyle {
+      padding: edges(if scene.is_full { TITLE_BAR } else { 0.0 }, 0.0, 0.0, 0.0),
+      ..look.clone()
+   };
+   let mut layers = vec![boxed(shade), boxed(panel(around, vec![boxed(window)]))];
    if let Some(picker) = &scene.shelf.picker {
       layers.extend(picker::picker(scene, picker));
    }
@@ -261,6 +307,73 @@ pub(in super::super) fn big(scene: &Scene<'_>) -> Ui {
       layers.extend(devices::window(devices));
    }
    boxed(panel(look, layers))
+}
+
+/// Knows where the mouse is between the top row and the song at the bottom. It listens to
+/// the mouse while songs are held, because their row can be scrolled away.
+fn whole() -> Ui {
+   boxed(Panel {
+      area: Some(Area {
+         index: scroll::WHOLE,
+         width: 0.0,
+      }),
+      drag: dragging::is_held().then(rows::grabbed),
+      ..panel(over_everything(), Vec::new())
+   })
+}
+
+/// Makes the sides wider, see `resizing`.
+fn edges_of(room: Room) -> Vec<Ui> {
+   let edge = |edge, key, left, right| {
+      let look = ElementStyle {
+         position: Some(PositionVal::Absolute),
+         inset: EdgeLengths {
+            top: ZERO,
+            bottom: ZERO,
+            left,
+            right,
+         },
+         justify_content: Some(JustifyVal::Center),
+         width: px(BETWEEN),
+         ..ElementStyle::default()
+      };
+      let line = ElementStyle {
+         width: px(2.0),
+         height: FULL,
+         ..ElementStyle::default()
+      };
+      let is_held = resizing::held() == Some(edge);
+      let line = Panel {
+         ground: is_held.then_some((UiColor::Strong, 0.8)),
+         ..panel(line, Vec::new())
+      };
+      boxed(Panel {
+         drag: Some(Drag {
+            key,
+            knob: 0.0,
+            is_vertical: false,
+            end: Some(RESIZED),
+         }),
+         ..panel(look, vec![boxed(line)])
+      })
+   };
+   let mut edges = Vec::new();
+   if !room.is_narrow {
+      edges.push(edge(Edge::Lists, RESIZE_LISTS, px(room.lists), None));
+   }
+   if room.side > 0.0 && room.songs > 0.0 {
+      edges.push(edge(Edge::Side, RESIZE_SIDE, None, px(room.side)));
+   }
+   edges
+}
+
+/// Where somebody can go with the songs that are held.
+fn held(count: usize) -> String {
+   if count == 1 {
+      say("Drop it on one of your playlists on the left").to_owned()
+   } else {
+      say_with("Drop the {} songs on one of your playlists on the left", count)
+   }
 }
 
 /// What the small player has opened, without the big one behind it.

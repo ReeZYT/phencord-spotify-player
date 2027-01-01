@@ -20,6 +20,7 @@ use super::{
          library::Side,
          parts::Glyph,
       },
+      BIG_LYRICS,
       CLOSE_SIDE,
       SIDE,
       buttons::button,
@@ -97,7 +98,8 @@ pub(super) fn side(scene: &Scene<'_>) -> Option<Ui> {
          parts.push(playing::glow(cover, width));
       }
    }
-   parts.extend([head(side, width), content]);
+   let can_grow = now.is_some_and(|now| now.song().lyrics.is_some()) && matches!(side, Side::Playing | Side::Lyrics);
+   parts.extend([head(name(side), CLOSE_SIDE, can_grow, width), content]);
    let look = ElementStyle {
       width: px(width),
       flex_shrink: Some(0.0),
@@ -107,7 +109,25 @@ pub(super) fn side(scene: &Scene<'_>) -> Option<Ui> {
    Some(pane(look, parts))
 }
 
-fn head(side: Side, width: f32) -> Ui {
+/// The lyrics in the middle, as large as possible.
+pub(super) fn big_lyrics(scene: &Scene<'_>) -> Vec<Ui> {
+   let width = scene.room.songs;
+   let now = scene.now.filter(|now| !now.song().is_idle);
+   let mut parts = Vec::new();
+   if let Some(cover) = now.and_then(|now| now.song().cover.as_ref()) {
+      parts.push(playing::glow(cover, width));
+   }
+   let title = now.map_or_else(|| say("Lyrics").to_owned(), |now| format!("{} · {}", now.song().title, now.song().artist));
+   parts.push(head(&title, BIG_LYRICS, false, width));
+   parts.push(now.map_or_else(
+      || empty(Glyph::Playing, "Nothing is playing", "Pick a song to start", width),
+      |now| lyrics::big(scene, now),
+   ));
+   parts
+}
+
+/// `can_grow` adds a button for the large lyrics.
+fn head(title: &str, close: u32, can_grow: bool, width: f32) -> Ui {
    let look = ElementStyle {
       align_items: Some(AlignVal::Center),
       width: FULL,
@@ -116,7 +136,12 @@ fn head(side: Side, width: f32) -> Ui {
       flex_shrink: Some(0.0),
       ..ElementStyle::default()
    };
-   let title = words(say(name(side)), Font::HEADING, width - 80.0, crate::plugins::api::UiColor::Strong);
-   let close = cross("Close", CLOSE_SIDE, 0, 28.0);
-   boxed(panel(look, vec![title, rest(Some(close), JustifyVal::End)]))
+   let title = words(say(title), Font::HEADING, width - 110.0, crate::plugins::api::UiColor::Strong);
+   let mut buttons = Vec::new();
+   if can_grow {
+      buttons.push(button(BIG_LYRICS, 0, Glyph::Expand, "Large lyrics", false, 28.0));
+   }
+   buttons.push(cross("Close", close, 0, 28.0));
+   let buttons = boxed(panel(ElementStyle::default(), buttons));
+   boxed(panel(look, vec![title, rest(Some(buttons), JustifyVal::End)]))
 }

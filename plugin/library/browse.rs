@@ -5,6 +5,8 @@ use serde_json::Value;
 use super::{
    Kind,
    List,
+   Release,
+   Section,
    Track,
    Tracks,
    answers,
@@ -69,34 +71,94 @@ impl Web {
       let songs = self.songs_by(&artist.name, offset)?;
       let next = Some(offset + FEW).filter(|&next| songs.len() as u64 == FEW && next < MAX_SONGS);
       let is_by = |song: &Track| song.artist.split(", ").any(|name| name == artist.name);
-      let albums = if offset == 0 { self.albums_by(artist) } else { Vec::new() };
+      let sections = if offset == 0 { self.sections_of(artist) } else { Vec::new() };
       Ok(Tracks {
          items: songs.into_iter().filter(is_by).collect(),
          next,
          total: None,
-         albums,
+         sections,
       })
    }
 
    /// The songs are more important, so it's fine if this doesn't work.
-   fn albums_by(&mut self, artist: &List) -> Vec<List> {
-      let answer = self.get(&format!("/artists/{}/albums", artist.id), &[
-         ("include_groups", "album,single"),
-         ("limit", &FEW.to_string()),
-      ]);
-      answer
-         .inspect_err(|problem| log::info!("spotify player: no albums of an artist: {problem:?}"))
-         .map_or_else(|_| Vec::new(), |answer| answers::albums(&answer))
+   fn sections_of(&mut self, artist: &List) -> Vec<Section> {
+      let mut sections = Vec::new();
+      for release in Release::ALL {
+         match self.releases_by(artist, release, 0) {
+            Ok((items, next)) if !items.is_empty() => {
+               sections.push(Section {
+                  release,
+                  items,
+                  next,
+                  is_open: false,
+               });
+            },
+            Ok(_) => {},
+            Err(problem) => log::info!("spotify player: no {release:?} of an artist: {problem:?}"),
+         }
+      }
+      sections
    }
 
-   /// The album of the song, or who it's by.
-   pub(super) fn origin(&mut self, song: &Track, kind: Kind) -> Result<List, Problem> {
+   /// Albums of this kind, and where the next ones start. Spotify has some of them twice.
+   pub(super) fn releases_by(
+      &mut self,
+      artist: &List,
+      release: Release,
+      offset: u64,
+   ) -> Result<(Vec<List>, Option<u64>), Problem> {
+      let group = match release {
+         Release::Album => "album",
+         Release::Single => "single",
+         Release::Guest => "appears_on",
+      };
+      let answer = self.get(&format!("/artists/{}/albums", artist.id), &[
+         ("include_groups", group),
+         ("limit", &FEW.to_string()),
+         ("offset", &offset.to_string()),
+      ])?;
+      let mut albums: Vec<List> = Vec::new();
+      for album in answers::albums(&answer) {
+         if !albums.contains(&album) {
+            albums.push(album);
+         }
+      }
+      Ok((albums, answers::next(&answer)))
+   }
+
+   /// The playlist, album, artist or podcast with this link.
+   pub(super) fn list(&mut self, link: &str) -> Result<List, Problem> {
+      let mut parts = link.strip_prefix("spotify:").ok_or(Problem::NotFound)?.splitn(2, ':');
+      let (kind, id) = parts.next().zip(parts.next()).ok_or(Problem::NotFound)?;
+      let path = match kind {
+         "playlist" => "playlists",
+         "album" => "albums",
+         "artist" => "artists",
+         "show" => "shows",
+         _ => return Err(Problem::NotFound),
+      };
+      // Without the songs in it.
+      let fields = [("fields", "type,id,name,description,public,images,snapshot_id,owner(id,display_name)")];
+      let query = if kind == "playlist" { &fields[..] } else { &[] };
+      let mut answer = self.get(&format!("/{path}/{id}"), query)?;
+      answer["type"] = kind.into();
+      answers::list(&answer).ok_or(Problem::NotFound)
+   }
+
+   /// The album of the song, or who it's by. That's the one of its artists with this name, or
+   /// the first one.
+   pub(super) fn origin(&mut self, song: &Track, kind: Kind, name: &str) -> Result<List, Problem> {
       let id = song.uri.strip_prefix("spotify:track:").ok_or(Problem::NotFound)?;
       let song = self.get(&format!("/tracks/{id}"), &[])?;
       let found = if kind == Kind::Album {
          answers::album(&song["album"])
       } else {
-         self.artist(&song["artists"][0])
+         // Commas are between the names and sometimes in them, so this can be a part of one.
+         let artists = song["artists"].as_array().map_or(&[][..], Vec::as_slice);
+         let is_called = |artist: &&Value| artist["name"] == name;
+         let has = |artist: &&Value| !name.is_empty() && artist["name"].as_str().is_some_and(|all| all.contains(name));
+         let chosen = artists.iter().find(is_called).or_else(|| artists.iter().find(has)).or(artists.first());
+         self.artist(chosen.ok_or(Problem::NotFound)?)
       };
       found.ok_or(Problem::NotFound)
    }

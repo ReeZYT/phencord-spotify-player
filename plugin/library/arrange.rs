@@ -111,15 +111,54 @@ impl Shelf {
    }
 }
 
-/// A song was dragged in front of the one at the position `gap` in the middle, or behind
+impl Shelf {
+   /// Moves all of these in front of the one that is at `before`, they keep their order.
+   fn arrange_all(&mut self, mut places: Vec<u64>, before: u64) -> Vec<Job> {
+      places.sort_unstable();
+      let mut jobs = Vec::new();
+      // Every one that comes from above makes a gap for the next one.
+      let above = places.iter().filter(|&&place| place < before).zip(0..);
+      let above: Vec<_> = above.map(|(place, moved)| (place - moved, before)).collect();
+      let below = places.iter().filter(|&&place| place >= before).zip(0..);
+      let below: Vec<_> = below.map(|(&place, moved)| (place, before + moved)).collect();
+      for (from, before) in above.into_iter().chain(below) {
+         jobs.extend(self.arrange(from, Some(before)));
+      }
+      self.marked.clear();
+      jobs
+   }
+
+   /// The list in this row on the left if songs can be added to it.
+   pub(in super::super) fn takes_songs(&self, row: usize) -> Option<&List> {
+      let list = self.own().ready()?.get(*self.own_order().get(row)?)?;
+      self.can_change(list).then_some(list)
+   }
+}
+
+/// Songs were dragged in front of the one at the position `gap` in the middle, or behind
 /// all of them.
-pub(in super::super) fn drop_song(index: u64, gap: usize) {
+pub(in super::super) fn drop_songs(indexes: &[u64], gap: usize) {
    let mut shared = shared();
-   let job = shared.shelf.as_mut().filter(|shelf| shelf.can_arrange()).and_then(|shelf| {
-      let from = shelf.place_of(index)?;
-      let below = shelf.tracks().get(gap).map(|track| track.place);
-      let before = below.or_else(|| Some(shelf.tracks().last()?.place + 1));
-      shelf.arrange(from, before)
+   let Some(shelf) = shared.shelf.as_mut().filter(|shelf| shelf.can_arrange()) else {
+      return;
+   };
+   let places: Vec<_> = indexes.iter().filter_map(|&index| shelf.place_of(index)).collect();
+   let below = shelf.tracks().get(gap).map(|track| track.place);
+   let Some(before) = below.or_else(|| Some(shelf.tracks().last()?.place + 1)) else {
+      return;
+   };
+   for job in shelf.arrange_all(places, before) {
+      shared.add(job);
+   }
+}
+
+/// Songs were dragged to this row on the left.
+pub(in super::super) fn drop_on_list(indexes: &[u64], row: usize) {
+   let mut shared = shared();
+   let job = shared.shelf.as_ref().and_then(|shelf| {
+      let list = shelf.takes_songs(row)?.clone();
+      let tracks = shelf.tracks_at(indexes);
+      (!tracks.is_empty()).then_some(Job::Add { tracks, list })
    });
    if let Some(job) = job {
       shared.add(job);

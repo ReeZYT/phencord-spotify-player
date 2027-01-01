@@ -17,8 +17,11 @@ use super::{
          agent,
          now_ms,
       },
+      text::plain,
    },
+   Filter,
    Found,
+   Item,
    Kind,
    List,
    PAGE,
@@ -112,6 +115,18 @@ impl Web {
       query: &[(&str, &str)],
       body: Option<&Value>,
    ) -> Result<Value, Problem> {
+      let body = body.map(|body| ("application/json", body.to_string()));
+      self.send(method, path, query, body.as_ref().map(|(kind, body)| (*kind, body.as_str())))
+   }
+
+   /// `body` starts with what kind of data it is.
+   pub(super) fn send(
+      &mut self,
+      method: &str,
+      path: &str,
+      query: &[(&str, &str)],
+      body: Option<(&str, &str)>,
+   ) -> Result<Value, Problem> {
       let mut has_new_token = false;
       loop {
          let token = self.login.token(now_ms()).ok_or(Problem::NoAccess)?;
@@ -123,11 +138,7 @@ impl Web {
             request = request.query(name, value);
          }
          let answer = match body {
-            Some(body) => {
-               request
-                  .set("Content-Type", "application/json")
-                  .send_string(&body.to_string())
-            },
+            Some((kind, body)) => request.set("Content-Type", kind).send_string(body),
             None if method == "GET" => request.call(),
             // Spotify insists on the length, even if there is nothing.
             None => request.send_bytes(&[]),
@@ -194,12 +205,21 @@ impl Web {
    }
 
    pub(super) fn search(&mut self, query: &str) -> Result<Found, Problem> {
-      let answer = self.get("/search", &[
+      let asked = [
          ("q", query),
          ("type", "track,album,artist,playlist,show"),
          ("limit", SEARCH_LIMIT),
-      ])?;
+         ("best_match", "true"),
+      ];
+      // Spotify doesn't tell anybody about the last one, so it has to work without it too.
+      let answer = match self.get("/search", &asked) {
+         Err(Problem::Failed(_) | Problem::NotFound) => self.get("/search", &asked[..3]),
+         answer => answer,
+      }?;
       let mut found = answers::found(&answer);
+      if found.best.is_none() {
+         found.best = probably_best(query, &found);
+      }
       // Ten songs aren't much, so get another ten.
       if answers::next(&answer["tracks"]).is_some() {
          let more = self.get("/search", &[
@@ -209,10 +229,32 @@ impl Web {
             ("offset", SEARCH_LIMIT),
          ]);
          if let Ok(more) = more {
-            found.tracks.extend(answers::found(&more).tracks);
+            let more = answers::found(&more);
+            found.tracks.extend(more.tracks);
+            found.next.retain(|(filter, _)| *filter != Filter::Songs);
+            found.next.extend(more.next);
          }
       }
       Ok(found)
+   }
+
+   /// The next results of one kind.
+   pub(super) fn search_more(&mut self, query: &str, filter: Filter, offset: u64) -> Result<Found, Problem> {
+      let kind = match filter {
+         Filter::All => return Err(Problem::NotFound),
+         Filter::Songs => "track",
+         Filter::Albums => "album",
+         Filter::Artists => "artist",
+         Filter::Playlists => "playlist",
+         Filter::Podcasts => "show",
+      };
+      let answer = self.get("/search", &[
+         ("q", query),
+         ("type", kind),
+         ("limit", SEARCH_LIMIT),
+         ("offset", &offset.to_string()),
+      ])?;
+      Ok(answers::found(&answer))
    }
 
    pub(super) fn recommendations(&mut self, song: &Track, count: u64) -> Result<Vec<Track>, Problem> {
@@ -261,8 +303,7 @@ impl Web {
             json!({ "context_uri": context, "offset": { "uri": track } })
          },
          (None, _) => {
-            let tracks: Vec<_> = play.tracks.iter().take(PAGE as usize).collect();
-            json!({ "uris": tracks })
+            json!({ "uris": play.tracks })
          },
       };
       if let Some(ms) = play.since.map(|since| now_ms().saturating_sub(since)).or(play.at_ms) {
@@ -273,6 +314,15 @@ impl Web {
          .request("PUT", "/me/player/play", &query, Some(&body))
          .map(|_| ())
    }
+}
+
+/// If Spotify doesn't tell what was meant: an artist or a playlist that is called exactly
+/// like that, or the first song.
+fn probably_best(query: &str, found: &Found) -> Option<Item> {
+   let words = plain(query);
+   let list = found.lists.iter().find(|list| plain(&list.name) == words && list.kind != Kind::Show);
+   let song = || found.tracks.first().cloned().map(Item::Song);
+   list.cloned().map(Item::List).or_else(song).or_else(|| found.lists.first().cloned().map(Item::List))
 }
 
 /// `null` if there is nothing to read, that's normal after `play`.

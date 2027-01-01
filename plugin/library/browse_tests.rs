@@ -48,7 +48,14 @@ fn respond_with_more(request: &str) -> (u16, Value) {
       },
       "GET /tracks/hit" => (200, track("hit")),
       "GET /artists/Somebody" => (200, artist("Somebody")),
-      "GET /artists/Somebody/albums" => (200, json!({ "items": [album("maps")], "next": null })),
+      "GET /artists/Somebody/albums" => {
+         let names: &[&str] = match request {
+            _ if request.contains("include_groups=album") => &["maps"],
+            _ if request.contains("include_groups=single") => &["one", "two"],
+            _ => &[],
+         };
+         (200, json!({ "items": names.iter().map(|name| album(name)).collect::<Vec<_>>(), "next": null }))
+      },
       "GET /search" => (200, json!({ "tracks": { "items": [track("hit")], "next": null } })),
       "GET /me/player/queue" => (200, json!({ "queue": [track("next"), track("later")] })),
       "GET /me/player/recently-played" => {
@@ -85,7 +92,7 @@ fn shows_albums_artists_and_the_queue() {
    // From the menu of a song to the artist and to one of the albums.
    open_menu(Target::Playing(&song), |_| None);
    assert_eq!(choose(Choice::Artist), None);
-   let shelf = until(|shelf| names(shelf.results()) == ["maps"]);
+   let shelf = until(|shelf| names(&shelf.results().into_iter().cloned().collect::<Vec<_>>()) == ["maps", "one", "two"]);
    assert_eq!(titles(&shelf), ["hit"]);
    play(Some(0));
    play(None);

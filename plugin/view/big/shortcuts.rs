@@ -3,26 +3,36 @@
 use phencord_themes::{
    AlignVal,
    ElementStyle,
+   JustifyVal,
 };
 
 use super::{
    super::{
-      super::shortcuts::{
-         Chosen,
-         Shortcut,
-         Status,
-         choose,
-         status,
+      super::{
+         keyboard::COMBOS,
+         language::say,
+         shortcuts::{
+            Chosen,
+            Shortcut,
+            Status,
+            choose,
+            status,
+         },
       },
       SET_SHORTCUT,
       SHORTCUT,
       style::{
+         FULL,
          boxed,
          edges,
          panel,
          px,
       },
       tokens::Font,
+   },
+   pieces::{
+      rest,
+      words,
    },
    profile::setting,
    scroller::Row,
@@ -39,6 +49,7 @@ use crate::plugins::api::{
 
 const ROW: f32 = 52.0;
 const NOTE: f32 = 44.0;
+const COMBO: f32 = 30.0;
 
 /// `width` is the one of the whole page.
 pub(super) fn rows<'a>(chosen: Chosen, width: f32) -> impl Iterator<Item = Row<'a>> {
@@ -77,4 +88,24 @@ pub(super) fn rows<'a>(chosen: Chosen, width: f32) -> impl Iterator<Item = Row<'
       })
    };
    Shortcut::ALL.into_iter().enumerate().map(row).chain([note])
+}
+
+/// The ones that are always the same and only work in the big player.
+pub(super) fn fixed<'a>(width: f32) -> impl Iterator<Item = Row<'a>> {
+   COMBOS.into_iter().map(move |(name, keys)| {
+      Row::new(COMBO, move |_| {
+         let look = ElementStyle {
+            align_items: Some(AlignVal::Center),
+            width: FULL,
+            height: FULL,
+            padding: edges(0.0, 8.0, 0.0, 8.0),
+            ..ElementStyle::default()
+         };
+         let keys: Vec<_> = keys.split(" + ").map(say).collect();
+         boxed(panel(look, vec![
+            words(say(name), Font::TEXT, (width - 260.0).max(80.0), UiColor::Strong),
+            rest(Some(words(&keys.join(" + "), Font::TEXT, 220.0, UiColor::Muted)), JustifyVal::End),
+         ]))
+      })
+   })
 }

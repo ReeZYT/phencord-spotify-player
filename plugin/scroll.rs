@@ -20,6 +20,7 @@ use std::{
 use super::{
    dragging,
    library,
+   resizing,
    worker,
 };
 
@@ -36,7 +37,9 @@ pub(super) const BAR: usize = 5;
 /// The folders and the sounds of the soundboard.
 pub(crate) const BOARD_LISTS: usize = 6;
 pub(crate) const BOARD_SOUNDS: usize = 7;
-const COUNT: usize = 8;
+/// The whole window, while something is dragged in it.
+pub(super) const WHOLE: usize = 8;
+const COUNT: usize = 9;
 
 /// For one step of the mouse wheel.
 const WHEEL: f32 = 100.0;
@@ -64,6 +67,8 @@ struct Area {
    point:  Option<f32>,
    /// When somebody has scrolled.
    moved:  Option<Instant>,
+   /// Where to go as soon as something else is in it.
+   next:   Option<f32>,
    zoom:   f32,
 }
 
@@ -96,6 +101,7 @@ impl Area {
          mouse:  None,
          point:  None,
          moved:  None,
+         next:   None,
          zoom:   1.0,
       }
    }
@@ -169,6 +175,8 @@ pub(super) fn visible(
       name.clone_into(&mut area.name);
       area.offset = 0.0;
       area.moved = None;
+      // Until the songs are there nothing can be scrolled.
+      area.next = area.next.filter(|_| area.height().is_some());
    }
    area.ends.clear();
    area.ends.extend(heights.scan(0.0, |end, height| {
@@ -176,7 +184,8 @@ pub(super) fn visible(
       Some(*end)
    }));
    let height = area.height()?;
-   area.scroll_to(area.offset);
+   let offset = area.next.take().unwrap_or(area.offset);
+   area.scroll_to(offset);
    if let Some(row) = center {
       area.center(row);
    }
@@ -217,7 +226,8 @@ pub(crate) fn on_mouse(index: usize, size: [f32; 2], mouse: Option<[f32; 2]>, wi
    area.point = mouse.map(|[x, _]| (x / size[0].max(1.0)).clamp(0.0, 1.0));
    let has_changed = before != look(area);
    drop(areas);
-   if has_changed {
+   let is_wider = index == WHOLE && resizing::follow();
+   if has_changed || is_wider {
       worker::redraw(true);
    }
 }
@@ -247,6 +257,30 @@ pub(super) fn pointer() -> Option<f32> {
 /// The same for the songs in the middle.
 pub(super) fn across() -> Option<f32> {
    areas()[SONGS].point
+}
+
+/// How far something is scrolled.
+pub(super) fn offset(area: usize) -> f32 {
+   areas()[area].offset
+}
+
+/// It was that far the last time it was there, so it should be again. Has to be called
+/// before the next frame.
+pub(super) fn come_back(area: usize, offset: f32) {
+   areas()[area].next = Some(offset);
+}
+
+/// Position of the mouse in this area before zoom, `None` if it's not there.
+pub(super) fn place_in(area: usize) -> Option<[f32; 2]> {
+   let areas = areas();
+   let area = &areas[area];
+   Some([area.point? * area.size?[0] / area.zoom, area.mouse? / area.zoom])
+}
+
+/// How wide it is on the screen before zoom.
+pub(super) fn width(area: usize) -> Option<f32> {
+   let areas = areas();
+   Some(areas[area].size?[0] / areas[area].zoom)
 }
 
 /// The row that the mouse is on.

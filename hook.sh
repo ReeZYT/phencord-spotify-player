@@ -66,6 +66,8 @@ after $host/Cargo.toml 'serde_json.workspace = true' 'serde_yaml = "0.9"
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 # for the login at spotify
 base64.workspace = true
+# makes covers of playlists smaller
+image.workspace = true
 sha2.workspace = true
 url = "2.5"
 # reads the files of the soundboard
@@ -77,6 +79,9 @@ cat >> $host/src/plugins/mod.rs <<EOF
 #[forbid(unsafe_code)]
 #[path = "$player/mod.rs"]
 pub mod spotify_player;
+#[cfg(all(target_os = "windows", not(test)))]
+#[path = "$player/host/open_file.rs"]
+pub(crate) mod spotify_open_file;
 #[deny(unsafe_code)]
 #[path = "../../../../plugins/soundboard/mod.rs"]
 pub mod soundboard;

@@ -21,6 +21,7 @@ use super::{
       fields,
       overlay,
       parts::Glyph,
+      preferences::Widths,
       state::{
          NowPlaying,
          Song,
@@ -59,6 +60,8 @@ pub(super) fn list(name: &str) -> List {
       cover_url: None,
       count:     Some(1),
       version:   String::new(),
+      about:     String::new(),
+      is_public: None,
    }
 }
 
@@ -86,7 +89,9 @@ pub(super) fn draw(shelf: &Shelf, typing: &Typing, now: Option<&NowPlaying>) -> 
       progress: 1.0,
       all_rows: false,
       screen: None,
-      room: view::room_for(shelf, None),
+      is_full: false,
+      widths: Widths::NORMAL,
+      room: view::room_for(shelf, None, false, Widths::NORMAL),
    })
 }
 
@@ -119,6 +124,7 @@ fn shows_search_results_instead_while_there_is_text() {
    let found = Found {
       tracks: Vec::new(),
       lists:  vec![list("Mix")],
+      ..Found::default()
    };
    let shelf = Shelf {
       query: "mix".to_owned(),
@@ -245,6 +251,7 @@ fn search_results_can_be_played_and_paused() {
    let found = Found {
       tracks: vec![library::Track::for_tests("Wannsee")],
       lists:  vec![list("Mix")],
+      ..Found::default()
    };
    library::show_for_tests(Shelf {
       query: "wann".to_owned(),

@@ -19,10 +19,16 @@ use super::{
          },
          preferences,
          scroll,
-         state::NowPlaying,
+         state::{
+            NowPlaying,
+            Song,
+         },
          text,
       },
       ADD_PLAYING,
+      ALBUM_PLAYING,
+      ARTISTS,
+      ARTIST_PLAYING,
       Looks,
       MENU_PLAYING,
       TOGGLE,
@@ -51,6 +57,7 @@ use super::{
    pieces::{
       SMALL_BUTTON,
       add_button,
+      artists,
       cover,
       round_button,
       small_button,
@@ -138,8 +145,8 @@ fn title(scene: &Scene<'_>, now: &NowPlaying) -> Ui {
    let mut parts = vec![
       cover(song.cover.as_ref(), COVER),
       boxed(panel(lines, vec![
-         title::title(&song.title, Font::BUTTON, space),
-         words(&song.artist, Font::TINY, space, UiColor::Muted),
+         linked_title(song, Font::BUTTON, space, 0),
+         artists_of(song, Font::TINY, space, 0),
       ])),
    ];
    if let Some(link) = &song.link {
@@ -150,6 +157,38 @@ fn title(scene: &Scene<'_>, now: &NowPlaying) -> Ui {
       parts.push(small_button(Glyph::Dots, UiColor::Muted, UiAction::new(MENU_PLAYING, 0)));
    }
    side(width, JustifyVal::Start, parts)
+}
+
+/// `place` is 0 for the one at the bottom and 1 for the one on the right.
+pub(super) fn linked_title(song: &Song, font: Font, width: f32, place: u64) -> Ui {
+   let title = title::title(&song.title, font, width);
+   if !has_links(song) {
+      return title;
+   }
+   let look = ElementStyle {
+      min_width: ZERO,
+      ..ElementStyle::default()
+   };
+   let link = boxed(Panel {
+      press: Some(UiAction::new(ALBUM_PLAYING, place)),
+      is_link: true,
+      ..panel(look.clone(), vec![title])
+   });
+   boxed(panel(look, vec![link]))
+}
+
+pub(super) fn artists_of(song: &Song, font: Font, width: f32, place: u64) -> Ui {
+   if song.artist.is_empty() || !has_links(song) {
+      return words(&song.artist, font, width, UiColor::Muted);
+   }
+   artists(&song.artist, font, width, UiColor::Muted, |artist| {
+      UiAction::new(ARTIST_PLAYING, place * ARTISTS + artist)
+   })
+}
+
+/// Podcasts and files have no artist.
+fn has_links(song: &Song) -> bool {
+   song.link.as_ref().is_some_and(|link| link.starts_with("spotify:track:"))
 }
 
 /// The bar with the current time and the length next to it.

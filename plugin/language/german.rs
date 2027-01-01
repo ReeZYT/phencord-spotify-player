@@ -307,6 +307,80 @@ pub(super) fn german(text: &str) -> Option<&'static str> {
       "You can only reorder and remove songs in the Spotify app, it doesn't let other apps do that" => {
          "Umsortieren und Entfernen geht nur in der Spotify-App, andere Apps lässt sie das nicht"
       },
+      // The library and everything in its menus.
+      "Search in your library" => "In Bibliothek suchen",
+      "Order from Spotify" => "Reihenfolge von Spotify",
+      "Name" => "Name",
+      "Creator" => "Von",
+      "Save to your library" => "In Bibliothek speichern",
+      "Remove from your library" => "Aus Bibliothek entfernen",
+      "Stop following" => "Nicht mehr folgen",
+      "Pin to the top" => "Oben anpinnen",
+      "Unpin" => "Nicht mehr anpinnen",
+      "Copy link" => "Link kopieren",
+      "My playlist no. {}" => "Meine Playlist Nr. {}",
+      "Already in {}" => "Schon in {}",
+      "{} songs marked" => "{} Songs markiert",
+      "{} songs added to queue" => "{} Songs zur Warteschlange hinzugefügt",
+      "Drop it on one of your playlists on the left" => "Zieh ihn links auf eine deiner Playlists",
+      "Drop the {} songs on one of your playlists on the left" => "Zieh die {} Songs links auf eine deiner Playlists",
+      "Click on the name to change it" => "Klick auf den Namen, um ihn zu ändern",
+
+      // The window that changes a playlist.
+      "Edit cover and description" => "Details bearbeiten",
+      "Edit playlist" => "Playlist bearbeiten",
+      "Describe your playlist" => "Beschreib deine Playlist",
+      "Private" => "Privat",
+      "Public" => "Öffentlich",
+      "Private playlist" => "Private Playlist",
+      "Public playlist" => "Öffentliche Playlist",
+      "Choose a cover" => "Cover auswählen",
+      "Choose a picture" => "Bild auswählen",
+      "Save" => "Speichern",
+      "Playlist changed" => "Playlist geändert",
+      "Cover changed, Spotify sometimes needs a minute for it" => {
+         "Cover geändert, Spotify braucht dafür manchmal eine Minute"
+      },
+      "This picture can't be used, try another one" => "Dieses Bild geht nicht, nimm ein anderes",
+      "Sign out and in again in your profile, then you can change covers" => {
+         "Melde dich in deinem Profil ab und neu an, dann kannst du Cover ändern"
+      },
+
+      // Songs, artists and what the search finds.
+      "Album" => "Album",
+      "Added" => "Hinzugefügt",
+      "Length" => "Länge",
+      "Today" => "Heute",
+      "Yesterday" => "Gestern",
+      "{} days ago" => "Vor {} Tagen",
+      "{} hr" => "{} Std.",
+      "about {}" => "etwa {}",
+      "Singles and EPs" => "Singles und EPs",
+      "Appears on" => "Zu hören auf",
+      "Show more songs" => "Mehr Songs anzeigen",
+      "Show fewer songs" => "Weniger Songs anzeigen",
+      "Top result" => "Top-Ergebnis",
+      "Song" => "Song",
+      "Loading more" => "Lädt mehr",
+
+      // Everywhere in the big player.
+      "Back" => "Zurück",
+      "Forward" => "Vor",
+      "Fullscreen" => "Vollbild",
+      "Leave fullscreen" => "Vollbild verlassen",
+      "Large lyrics" => "Großer Songtext",
+      "Plays from" => "Läuft aus",
+
+      // The keys that always work there.
+      "Shortcuts in this window" => "Tastenkürzel in diesem Fenster",
+      "Mark all songs" => "Alle Songs markieren",
+      "Shuffle" => "Shuffle",
+      "Previous or next song" => "Voriger oder nächster Song",
+      "Back and forward" => "Zurück und vor",
+      "Like the song that plays" => "Aktuellen Song liken",
+      "Home, Liked Songs, library" => "Startseite, Lieblingssongs, Bibliothek",
+      "Playlists, podcasts, artists, albums" => "Playlists, Podcasts, Artists, Alben",
+      "Now playing, queue, lyrics" => "Läuft gerade, Warteschlange, Songtext",
       _ => return None,
    })
 }

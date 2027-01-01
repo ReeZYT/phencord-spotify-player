@@ -23,25 +23,32 @@ use super::{
 /// For [`Track::added`]. It's newer than every date there.
 const JUST_NOW: &str = "now";
 
-/// Adds the song to these lists, or removes it from the ones that have it.
-pub(super) fn save(generation: u64, own: &mut Web, track: &Track, lists: &[List]) {
+/// The songs with the links that Spotify saved in this list, without one for the songs that
+/// aren't in there as far as we know.
+fn saved_as<'a>(tracks: &'a [Track], list: &List) -> Vec<(&'a Track, Option<String>)> {
+   let shared = shared();
+   let contents = shared.shelf.as_ref().and_then(|shelf| shelf.known.lists.get(&list.id));
+   let find = |track: &Track| contents.and_then(|contents| contents.songs.get(&track.uri).cloned());
+   tracks.iter().map(|track| (track, find(track))).collect()
+}
+
+/// Adds the songs to these lists, or removes them from the ones that have all of them.
+pub(super) fn save(generation: u64, own: &mut Web, tracks: &[Track], lists: &[List]) {
    let mut done = Vec::new();
    for list in lists {
-      let saved_as = {
-         let shared = shared();
-         let contents = shared.shelf.as_ref().and_then(|shelf| shelf.known.lists.get(&list.id));
-         contents.and_then(|contents| contents.songs.get(&track.uri).cloned())
-      };
-      let result = match &saved_as {
-         Some(link) => own.remove(list, link),
-         None => own.add(list, &track.uri),
-      };
+      let songs = saved_as(tracks, list);
+      let is_there = songs.iter().all(|(_, link)| link.is_some());
+      let songs: Vec<_> = songs.into_iter().filter(|(_, link)| link.is_some() == is_there).collect();
+      let links: Vec<_> = songs.iter().map(|(track, link)| link.clone().unwrap_or_else(|| track.uri.clone())).collect();
+      let result = if is_there { own.remove(list, &links) } else { own.add(list, &links) };
       match result {
          Ok(version) => {
-            let text = if saved_as.is_some() { "Removed from {}" } else { "Added to {}" };
+            let text = if is_there { "Removed from {}" } else { "Added to {}" };
             done.push(say_with(text, list.title()));
             change(generation, |shelf| {
-               shelf.song_changed(list, track, saved_as.as_deref(), version);
+               for (track, link) in songs {
+                  shelf.song_changed(list, track, link.as_deref(), version.clone());
+               }
             });
          },
          Err(problem) => {
@@ -58,13 +65,28 @@ pub(super) fn save(generation: u64, own: &mut Web, track: &Track, lists: &[List]
    change(generation, |shelf| shelf.notice = Some(Notice::new(text)));
 }
 
-/// Removes a song of an opened list from it.
-pub(super) fn remove(generation: u64, own: &mut Web, track: &Track, list: &List) {
-   let result = own.remove(list, &track.saved_as);
+/// Somebody has dragged the songs there. The ones that are in it stay.
+pub(super) fn add(generation: u64, own: &mut Web, tracks: &[Track], list: &List) {
+   let new = saved_as(tracks, list).into_iter().filter(|(_, link)| link.is_none());
+   let new: Vec<_> = new.map(|(track, _)| track.clone()).collect();
+   if new.is_empty() {
+      let text = say_with("Already in {}", list.title());
+      change(generation, |shelf| shelf.notice = Some(Notice::new(text)));
+      return;
+   }
+   save(generation, own, &new, std::slice::from_ref(list));
+}
+
+/// Removes songs of an opened list from it.
+pub(super) fn remove(generation: u64, own: &mut Web, tracks: &[Track], list: &List) {
+   let links: Vec<_> = tracks.iter().map(|track| track.saved_as.clone()).collect();
+   let result = own.remove(list, &links);
    change(generation, |shelf| {
       let text = match result {
          Ok(version) => {
-            shelf.song_changed(list, track, Some(&track.saved_as), version);
+            for track in tracks {
+               shelf.song_changed(list, track, Some(&track.saved_as), version.clone());
+            }
             say_with("Removed from {}", list.title())
          },
          Err(problem) => explain(&problem),
@@ -73,8 +95,8 @@ pub(super) fn remove(generation: u64, own: &mut Web, track: &Track, list: &List)
    });
 }
 
-/// Makes a playlist with this song.
-pub(super) fn create(generation: u64, own: &mut Web, name: &str, track: &Track) {
+/// Makes a playlist with these songs, it's opened if there are none.
+pub(super) fn create(generation: u64, own: &mut Web, name: &str, tracks: &[Track]) {
    match own.create(name) {
       Ok(list) => {
          let new = list.clone();
@@ -88,7 +110,17 @@ pub(super) fn create(generation: u64, own: &mut Web, name: &str, track: &Track) 
                lists.insert(position, new);
             }
          });
-         save(generation, own, track, &[list]);
+         if tracks.is_empty() {
+            {
+               let mut shared = shared();
+               if shared.generation == generation {
+                  shared.open_clicked(list);
+               }
+            }
+            change(generation, |shelf| shelf.notice = Some(Notice::new("Click on the name to change it")));
+            return;
+         }
+         save(generation, own, tracks, &[list]);
       },
       Err(problem) => {
          let text = explain(&problem);
@@ -107,6 +139,8 @@ impl Shelf {
       removed: Option<&str>,
       version: Option<String>,
    ) {
+      self.marked.clear();
+      self.forget_songs_of(list);
       if let Some(contents) = self.known.lists.get_mut(&list.id) {
          self.knows_more = true;
          let songs = Arc::make_mut(&mut contents.songs);

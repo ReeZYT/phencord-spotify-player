@@ -220,7 +220,7 @@ fn entry(scene: &Scene<'_>, item: &Item, place: u64, is_hovered: bool) -> Ui {
    }
    let (open, ground) = (UiAction::new(OPEN_ITEM, place), ground_of(false, is_hovered));
    match item {
-      Item::Song(_) => song_row(open, UiAction::new(MENU_ITEM, place), ground, parts),
-      _ => row(open, ground, parts),
+      Item::Song(_) | Item::List(_) => song_row(open, UiAction::new(MENU_ITEM, place), ground, parts),
+      Item::Search(_) => row(open, ground, parts),
    }
 }

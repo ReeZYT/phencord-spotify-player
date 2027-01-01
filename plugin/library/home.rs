@@ -116,6 +116,12 @@ impl Home {
       }
    }
 
+   /// How many lists were played after this one.
+   pub(super) fn played(&self, list: &List) -> usize {
+      let is_it = |link: &String| if list.kind == Kind::Liked { link.ends_with(":collection") } else { list.uri().as_ref() == Some(link) };
+      self.contexts.iter().position(is_it).unwrap_or(usize::MAX)
+   }
+
    fn songs(&self, part: Part) -> impl Iterator<Item = &Track> {
       self.items(part).iter().filter_map(|item| {
          match item {

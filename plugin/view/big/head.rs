@@ -17,6 +17,8 @@ use super::{
             Field,
             Kind,
             List,
+            ListChoice,
+            Load,
          },
          parts::{
             Glyph,
@@ -24,6 +26,7 @@ use super::{
          },
          text,
       },
+      HEAD_ARTIST,
       KEEP,
       LIST_MENU,
       NAME,
@@ -47,6 +50,7 @@ use super::{
    Scene,
    pieces::{
       SMALL_BUTTON,
+      artists,
       column,
       line_around,
       list_cover,
@@ -81,19 +85,26 @@ pub(super) fn head(scene: &Scene<'_>, list: &List, can_play: bool) -> Ui {
       Kind::Radio => "Radio",
       Kind::Liked | Kind::Playlist => "Playlist",
    };
-   let keep = scene.shelf.is_kept(list).map(|is_kept| keep_button(list.kind, is_kept));
-   let has_menu = scene.shelf.can_manage(list);
+   let shelf = scene.shelf;
+   let keep = shelf.is_kept(list).map(|is_kept| keep_button(list.kind, is_kept));
+   let has_menu = ListChoice::ALL.into_iter().any(|choice| shelf.has_list_choice(list, choice));
    let keep_width = match keep {
+      Some(_) if matches!(list.kind, Kind::Album | Kind::Playlist) => SMALL_BUTTON + SPACE,
       Some(_) => KEEP_WIDTH,
-      None if has_menu => SMALL_BUTTON + SPACE,
       None => 0.0,
    };
-   let width = scene.room.name(COVER + PLAY + keep_width);
-   let lines = vec![
-      words(kind, Font::SMALL, width, UiColor::Strong),
-      title(scene, list, width),
-      words(&about(list), Font::SMALL, width, UiColor::Muted),
-   ];
+   let menu_width = if has_menu { SMALL_BUTTON + SPACE } else { 0.0 };
+   let width = scene.room.name(COVER + PLAY + keep_width + menu_width);
+   let kind = match list.is_public {
+      Some(true) if list.kind == Kind::Playlist => say("Public playlist"),
+      Some(false) if shelf.can_manage(list) => say("Private playlist"),
+      _ => kind,
+   };
+   let mut lines = vec![words(kind, Font::SMALL, width, UiColor::Strong), title(scene, list, width)];
+   if list.kind == Kind::Playlist && !list.about.is_empty() {
+      lines.push(words(&list.about, Font::SMALL, width, UiColor::Muted));
+   }
+   lines.push(about(scene, list, width));
    let mut parts = vec![list_cover(scene.shelf, list, COVER), column(lines)];
    parts.extend(keep);
    if has_menu {
@@ -152,23 +163,65 @@ fn title(scene: &Scene<'_>, list: &List, width: f32) -> Ui {
    })
 }
 
-/// Albums are saved with a heart, everything else is followed.
+/// Albums and playlists are saved with a heart, everything else is followed.
 fn keep_button(kind: Kind, is_kept: bool) -> Ui {
    let press = UiAction::new(KEEP, 0);
    match (kind, is_kept) {
-      (Kind::Album, true) => small_button(Glyph::Heart, GREEN, press),
-      (Kind::Album, false) => small_button(Glyph::HeartLine, UiColor::Muted, press),
+      (Kind::Album | Kind::Playlist, true) => small_button(Glyph::Heart, GREEN, press),
+      (Kind::Album | Kind::Playlist, false) => small_button(Glyph::HeartLine, UiColor::Muted, press),
       (_, true) => button("Following", press),
       (_, false) => button("Follow", press),
    }
 }
 
-/// Whose it is and how many songs are in it.
-fn about(list: &List) -> String {
-   let by = Some(list.by.clone()).filter(|by| !by.is_empty());
+/// Whose it is, how many songs are in it, and how long that takes.
+fn about(scene: &Scene<'_>, list: &List, width: f32) -> Ui {
    let count = |count| if list.kind == Kind::Show { say_with("{} episodes", count) } else { songs(count) };
-   let parts: Vec<_> = by.into_iter().chain(list.count.map(count)).collect();
-   parts.join(" · ")
+   let year = Some(list.about.clone()).filter(|year| list.kind == Kind::Album && !year.is_empty());
+   let parts = [year, list.count.map(count), length(scene, list)];
+   let facts = parts.into_iter().flatten().collect::<Vec<_>>().join(" · ");
+   let by = list.by.as_str();
+   if by.is_empty() {
+      return words(&facts, Font::SMALL, width, UiColor::Muted);
+   }
+   if list.kind != Kind::Album || scene.shelf.tracks().is_empty() {
+      let all = if facts.is_empty() { by.to_owned() } else { format!("{by} · {facts}") };
+      return words(&all, Font::SMALL, width, UiColor::Muted);
+   }
+   let for_facts = text::width(&facts, Font::SMALL.size) + 20.0;
+   let look = ElementStyle {
+      column_gap: px(4.0),
+      ..ElementStyle::default()
+   };
+   let press = |artist| UiAction::new(HEAD_ARTIST, artist);
+   boxed(panel(look, vec![
+      artists(by, Font::SMALL, (width - for_facts).max(60.0), UiColor::Strong, press),
+      words(&format!("· {facts}"), Font::SMALL, for_facts, UiColor::Muted),
+   ]))
+}
+
+/// Of all songs together. As long as some of them aren't loaded it's only a guess.
+fn length(scene: &Scene<'_>, list: &List) -> Option<String> {
+   if !matches!(list.kind, Kind::Liked | Kind::Playlist | Kind::Album | Kind::Radio) {
+      return None;
+   }
+   let (_, Load::Ready(tracks)) = scene.shelf.opened.as_ref()? else {
+      return None;
+   };
+   let loaded = tracks.items.len() as u64;
+   let ms: u64 = tracks.items.iter().map(|track| track.duration_ms).sum();
+   if ms == 0 {
+      return None;
+   }
+   let all = tracks.total.or(list.count).unwrap_or(loaded).max(loaded);
+   let is_guess = tracks.next.is_some();
+   let minutes = (if is_guess { ms / loaded * all } else { ms }).div_ceil(60_000);
+   let text = match (minutes / 60, minutes % 60) {
+      (0, minutes) => say_with("{} min", minutes),
+      (hours, _) if is_guess => say_with("{} hr", hours),
+      (hours, minutes) => format!("{} {}", say_with("{} hr", hours), say_with("{} min", minutes)),
+   };
+   Some(if is_guess { say_with("about {}", text) } else { text })
 }
 
 pub(super) fn songs(count: u64) -> String {

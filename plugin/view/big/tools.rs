@@ -9,7 +9,6 @@ use phencord_themes::{
 use super::{
    super::{
       super::{
-         dragging,
          language::say,
          library::{
             self,
@@ -44,7 +43,6 @@ use super::{
       rest,
       words,
    },
-   rows::grabbed,
    search::{
       Field,
       field,
@@ -59,6 +57,8 @@ use crate::plugins::api::{
 
 const HEIGHT: f32 = 32.0;
 const FIELD_WIDTH: f32 = 230.0;
+/// The songs have to be this wide, or there is only an icon for the order.
+const NAME_FITS: f32 = 480.0;
 const FIELD: Field = Field {
    hint:   "Search in this playlist",
    glyph:  Glyph::Search,
@@ -74,6 +74,7 @@ pub(super) fn tools(scene: &Scene<'_>) -> Option<Ui> {
       return None;
    }
    let typing = typing_in(scene, library::Field::Songs, &shelf.order.words);
+   let has_name = scene.room.songs >= NAME_FITS;
    let around = ElementStyle {
       width: px(FIELD_WIDTH),
       flex_shrink: Some(1.0),
@@ -89,17 +90,13 @@ pub(super) fn tools(scene: &Scene<'_>) -> Option<Ui> {
       flex_shrink: Some(0.0),
       ..ElementStyle::default()
    };
-   Some(boxed(Panel {
-      // It's always there, and a row can be scrolled away while its song is held.
-      drag: dragging::held().map(|_| grabbed()),
-      ..panel(look, vec![
-         boxed(panel(around, vec![field(&typing, &FIELD)])),
-         rest(Some(sort_button(shelf.order.by, shelf.order.is_reversed)), JustifyVal::End),
-      ])
-   }))
+   Some(boxed(panel(look, vec![
+      boxed(panel(around, vec![field(&typing, &FIELD)])),
+      rest(Some(sort_button(shelf.order.by, shelf.order.is_reversed, has_name)), JustifyVal::End),
+   ])))
 }
 
-fn sort_button(by: SortBy, is_reversed: bool) -> Ui {
+fn sort_button(by: SortBy, is_reversed: bool, has_name: bool) -> Ui {
    let color = if by == SortBy::Playlist { UiColor::Muted } else { GREEN };
    let look = ElementStyle {
       align_items: Some(AlignVal::Center),
@@ -112,10 +109,11 @@ fn sort_button(by: SortBy, is_reversed: bool) -> Ui {
    };
    let direction = arrow(by, is_reversed).map(|glyph| icon(glyph, 14.0, color));
    let sign = direction.unwrap_or_else(|| icon(Glyph::Sort, 16.0, color));
+   let name = has_name.then(|| words(say(name(by)), Font::BUTTON, 220.0, color));
    boxed(Panel {
       press: Some(UiAction::new(SORT, 0)),
       tells_place: true,
-      ..panel(look, vec![words(say(name(by)), Font::BUTTON, 220.0, color), sign])
+      ..panel(look, name.into_iter().chain([sign]).collect())
    })
 }
 
@@ -125,6 +123,8 @@ pub(super) const fn name(by: SortBy) -> &'static str {
       SortBy::Title => "Title",
       SortBy::Artist => "Artist",
       SortBy::Added => "Recently added",
+      SortBy::Album => "Album",
+      SortBy::Length => "Length",
    }
 }
 

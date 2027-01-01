@@ -15,6 +15,7 @@
 //! - `keyboard` moves around in the big player, `shortcuts` work everywhere
 //! - `hotkeys` asks Windows for them, and for the ones of the soundboard
 //! - `scroll` knows how far its lists are scrolled, `dragging` moves songs in them
+//! - `resizing` makes its sides wider, `pictures` asks for a new cover of a playlist
 //! - `view` is the layout, `parts` and `host` draw what Phencord can't
 
 #[cfg_attr(test, allow(dead_code))] mod account;
@@ -37,9 +38,11 @@ mod language;
 mod marquee;
 mod overlay;
 mod pages;
+mod pictures;
 pub(crate) mod parts;
 mod popup;
 mod preferences;
+mod resizing;
 pub(crate) mod scroll;
 mod settings;
 pub(crate) mod shortcuts;
@@ -99,6 +102,8 @@ pub(crate) use focus::{
    knows_lists,
    on_key,
    on_recorded,
+   on_shortcut,
+   on_side_button,
    on_typed,
    on_wheel,
    takes_keys,
@@ -201,7 +206,9 @@ impl NativePlugin for SpotifyPlayer {
    }
 
    fn on_ui_action(&self, action: UiAction, ctx: &PluginContext<'_>) {
-      if together::is_ended_by(action.key) {
+      // The first click on a song only marks it.
+      let is_marking = action.key == view::PLAY_TRACK && action.clicks == 1;
+      if together::is_ended_by(action.key) && !is_marking {
          together::stop();
       }
       match action.key {
@@ -222,13 +229,16 @@ impl NativePlugin for SpotifyPlayer {
          view::SHUFFLE if suggestions::turn_on() => worker::redraw(false),
          _ if overlay::on_action(action) => library::wake_up(),
          _ => {
-            let Some(command) = command_for(action) else {
-               return;
-            };
-            worker::send(command);
-            // Pausing can make the player disappear.
-            worker::redraw(command == Command::Toggle && ctx.bool(HIDE_WHEN_PAUSED));
+            if let Some(command) = command_for(action) {
+               worker::send(command);
+               // Pausing can make the player disappear.
+               worker::redraw(command == Command::Toggle && ctx.bool(HIDE_WHEN_PAUSED));
+            }
          },
+      }
+      // Not while an edge is still held, or it would save every step of that.
+      if resizing::held().is_none() && preferences::take_changed() {
+         ctx.save_store_async(preferences::current().to_json());
       }
    }
 }

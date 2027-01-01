@@ -78,7 +78,7 @@ use crate::plugins::api::{
 };
 
 const GREETING: f32 = 60.0;
-const HEADING: f32 = 48.0;
+pub(super) const HEADING: f32 = 48.0;
 const TILE: f32 = 52.0;
 /// There are as many next to each other as fit with this width.
 const MIN_TILE: f32 = 190.0;
@@ -102,12 +102,22 @@ const fn name(part: Part) -> &'static str {
 
 /// How wide the things in a row are, and how many fit.
 #[derive(Clone, Copy)]
-struct Grid {
-   count: usize,
-   width: f32,
+pub(super) struct Grid {
+   pub(super) count: usize,
+   pub(super) width: f32,
 }
 
 impl Grid {
+   /// For cards in the middle.
+   pub(super) fn of_cards(scene: &Scene<'_>) -> Self {
+      Self::new(scene.room.songs - 2.0 * MARGIN, MIN_CARD)
+   }
+
+   /// How high a row of cards is.
+   pub(super) const fn height(self) -> f32 {
+      self.width + TEXTS + BETWEEN
+   }
+
    fn new(space: f32, min: f32) -> Self {
       let count = ((space + BETWEEN) / (min + BETWEEN)).max(1.0) as usize;
       Self {
@@ -117,7 +127,7 @@ impl Grid {
    }
 
    /// The one that the mouse is on, if it's in this row.
-   fn hovered(self, is_hovered: bool) -> Option<usize> {
+   pub(super) fn hovered(self, is_hovered: bool) -> Option<usize> {
       let space = self.count as f32 * (self.width + BETWEEN) - BETWEEN + 2.0 * MARGIN;
       let x = scroll::across().filter(|_| is_hovered)? * space - MARGIN;
       Some((x / (self.width + BETWEEN)) as usize)
@@ -137,11 +147,12 @@ pub(super) fn home(scene: &Scene<'_>) -> Ui {
    for (index, part, items) in shelf.home.parts() {
       let tiles = part == Part::Tiles;
       let grid = Grid::new(space, if tiles { MIN_TILE } else { MIN_CARD });
-      let height = if tiles { TILE } else { grid.width + TEXTS } + BETWEEN;
+      let height = if tiles { TILE + BETWEEN } else { grid.height() };
       let is_expanded = tiles || shelf.expanded == Some(part);
       if !tiles {
          let more = (items.len() > grid.count).then_some(is_expanded);
-         rows.push(Row::new(HEADING, move |_| head(name(part), more, index as u64, width)));
+         let press = UiAction::new(SHOW_ALL, index as u64);
+         rows.push(Row::new(HEADING, move |_| head(name(part), more, press, width)));
       }
       let lines = items.chunks(grid.count).take(if is_expanded { usize::MAX } else { 1 });
       for (line, items) in lines.enumerate() {
@@ -150,8 +161,10 @@ pub(super) fn home(scene: &Scene<'_>) -> Ui {
             let hovered = grid.hovered(is_hovered);
             let cards = items.iter().enumerate().map(|(column, item)| {
                let place = place(index + 1, first + column);
-               let draw = if tiles { tile } else { card };
-               draw(scene, item, place, grid.width, hovered == Some(column))
+               if tiles {
+                  return tile(scene, item, place, grid.width, hovered == Some(column));
+               }
+               card(scene, &Card::new(item, place), grid.width, hovered == Some(column))
             });
             line_of(cards.collect())
          }));
@@ -183,7 +196,7 @@ fn title(text: &str, width: f32) -> Ui {
 }
 
 /// `is_expanded` is `None` if there is nothing more to show.
-fn head(name: &str, is_expanded: Option<bool>, part: u64, width: f32) -> Ui {
+pub(super) fn head(name: &str, is_expanded: Option<bool>, press: UiAction, width: f32) -> Ui {
    let more = is_expanded.map(|is_expanded| {
       let text = say(if is_expanded { "Show less" } else { "Show all" });
       let look = ElementStyle {
@@ -191,7 +204,7 @@ fn head(name: &str, is_expanded: Option<bool>, part: u64, width: f32) -> Ui {
          ..ElementStyle::default()
       };
       boxed(Panel {
-         press: Some(UiAction::new(SHOW_ALL, part)),
+         press: Some(press),
          ..panel(look, vec![words(text, Font::SMALL, 160.0, UiColor::Muted)])
       })
    });
@@ -203,7 +216,7 @@ fn head(name: &str, is_expanded: Option<bool>, part: u64, width: f32) -> Ui {
    boxed(panel(look, vec![heading(name, width - 180.0), rest(more, JustifyVal::End)]))
 }
 
-fn line_of(cards: Vec<Ui>) -> Ui {
+pub(super) fn line_of(cards: Vec<Ui>) -> Ui {
    let look = ElementStyle {
       column_gap: px(BETWEEN),
       width: FULL,
@@ -214,19 +227,46 @@ fn line_of(cards: Vec<Ui>) -> Ui {
    boxed(panel(look, cards))
 }
 
-/// Something that can be clicked, songs have a menu too.
-fn clickable(item: &Item, place: u64, ground: Option<f32>, look: ElementStyle, parts: Vec<Ui>) -> Ui {
-   let menu = matches!(item, Item::Song(_)).then(|| UiAction::new(MENU_ITEM, place));
-   boxed(Panel {
-      press: Some(UiAction::new(OPEN_ITEM, place)),
-      right_press: menu,
-      tells_place: menu.is_some(),
-      ground: ground.map(|ground| (UiColor::Muted, ground)),
-      ..panel(look, parts)
-   })
+/// Something with a cover, and what the clicks on it do.
+pub(super) struct Card<'a> {
+   pub(super) item:  &'a Item,
+   /// The second line.
+   pub(super) about: &'a str,
+   pub(super) open:  UiAction,
+   pub(super) play:  UiAction,
+   pub(super) menu:  Option<UiAction>,
 }
 
-fn picture(scene: &Scene<'_>, item: &Item, side: f32) -> Ui {
+impl<'a> Card<'a> {
+   /// For `place` see [`place`].
+   pub(super) fn new(item: &'a Item, place: u64) -> Self {
+      let about = match item {
+         Item::Song(track) => &track.artist,
+         Item::List(list) if list.kind == Kind::Artist => "Artist",
+         Item::List(list) => &list.by,
+         Item::Search(_) => "",
+      };
+      Self {
+         item,
+         about,
+         open: UiAction::new(OPEN_ITEM, place),
+         play: UiAction::new(PLAY_ITEM, place),
+         menu: (!matches!(item, Item::Search(_))).then(|| UiAction::new(MENU_ITEM, place)),
+      }
+   }
+
+   fn clickable(&self, ground: Option<f32>, look: ElementStyle, parts: Vec<Ui>) -> Ui {
+      boxed(Panel {
+         press: Some(self.open),
+         right_press: self.menu,
+         tells_place: self.menu.is_some(),
+         ground: ground.map(|ground| (UiColor::Muted, ground)),
+         ..panel(look, parts)
+      })
+   }
+}
+
+pub(super) fn picture(scene: &Scene<'_>, item: &Item, side: f32) -> Ui {
    match item {
       Item::Song(track) => sized_picture(scene.shelf, track.cover_url.as_ref(), side, radius::COVER),
       Item::List(list) => list_cover(scene.shelf, list, side),
@@ -235,7 +275,7 @@ fn picture(scene: &Scene<'_>, item: &Item, side: f32) -> Ui {
 }
 
 /// Green while the music comes from it.
-fn name_of<'a>(scene: &Scene<'_>, item: &'a Item) -> (&'a str, UiColor) {
+pub(super) fn name_of<'a>(scene: &Scene<'_>, item: &'a Item) -> (&'a str, UiColor) {
    let name = match item {
       Item::Song(track) => &track.title,
       Item::List(list) => list.title(),
@@ -244,14 +284,16 @@ fn name_of<'a>(scene: &Scene<'_>, item: &'a Item) -> (&'a str, UiColor) {
    (name, if scene.comes_from(item) { GREEN } else { UiColor::Strong })
 }
 
-fn play(scene: &Scene<'_>, item: &Item, place: u64, side: f32) -> Ui {
+pub(super) fn play(scene: &Scene<'_>, card: &Card<'_>, side: f32) -> Ui {
+   let item = card.item;
    let is_playing = scene.comes_from(item) && scene.now.is_some_and(|now| now.song().is_playing);
    let glyph = if is_playing { Glyph::Pause } else { Glyph::Play };
-   round_button(glyph, side, GREEN, UiAction::new(PLAY_ITEM, place))
+   round_button(glyph, side, GREEN, card.play)
 }
 
 /// Cover and name next to each other.
 fn tile(scene: &Scene<'_>, item: &Item, place: u64, width: f32, is_hovered: bool) -> Ui {
+   let card = Card::new(item, place);
    let (name, color) = name_of(scene, item);
    let look = ElementStyle {
       align_items: Some(AlignVal::Center),
@@ -269,22 +311,16 @@ fn tile(scene: &Scene<'_>, item: &Item, place: u64, width: f32, is_hovered: bool
       column(vec![words(name, Font { weight: 700.0, ..Font::BUTTON }, space, color)]),
    ];
    if is_hovered {
-      parts.push(play(scene, item, place, 32.0));
+      parts.push(play(scene, &card, 32.0));
    }
    let ground = if is_hovered { ground::EMPTY } else { ground::HOVER };
-   clickable(item, place, Some(ground), look, parts)
+   card.clickable(Some(ground), look, parts)
 }
 
 /// Cover with the name below it.
-fn card(scene: &Scene<'_>, item: &Item, place: u64, width: f32, is_hovered: bool) -> Ui {
+pub(super) fn card(scene: &Scene<'_>, card: &Card<'_>, width: f32, is_hovered: bool) -> Ui {
    let side = width - 2.0 * PADDING;
-   let (name, color) = name_of(scene, item);
-   let about = match item {
-      Item::Song(track) => &track.artist,
-      Item::List(list) if list.kind == Kind::Artist => "Artist",
-      Item::List(list) => &list.by,
-      Item::Search(_) => "",
-   };
+   let (name, color) = name_of(scene, card.item);
    let look = ElementStyle {
       flex_direction: Some(FlexDir::Column),
       position: Some(PositionVal::Relative),
@@ -296,10 +332,10 @@ fn card(scene: &Scene<'_>, item: &Item, place: u64, width: f32, is_hovered: bool
       ..ElementStyle::default()
    };
    let mut parts = vec![
-      picture(scene, item, side),
+      picture(scene, card.item, side),
       space(),
       words(name, Font { weight: 600.0, ..Font::BUTTON }, side, color),
-      words(about, Font::TINY, side, UiColor::Muted),
+      words(card.about, Font::TINY, side, UiColor::Muted),
    ];
    if is_hovered {
       let corner = ElementStyle {
@@ -311,9 +347,9 @@ fn card(scene: &Scene<'_>, item: &Item, place: u64, width: f32, is_hovered: bool
          },
          ..ElementStyle::default()
       };
-      parts.push(boxed(panel(corner, vec![play(scene, item, place, PLAY)])));
+      parts.push(boxed(panel(corner, vec![play(scene, card, PLAY)])));
    }
-   clickable(item, place, is_hovered.then_some(ground::HOVER), look, parts)
+   card.clickable(is_hovered.then_some(ground::HOVER), look, parts)
 }
 
 fn space() -> Ui {

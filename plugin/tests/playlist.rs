@@ -133,13 +133,17 @@ fn asks_before_it_deletes_a_playlist() {
    click(view::CANCEL, 0);
    assert!(!popup::is_open());
 
-   // Playlists of others have no menu.
+   // The name of somebody else's playlist stays as it is, it can only be saved.
    let foreign = Shelf {
       me: Some("somebody".to_owned()),
       ..party()
    };
    let keys = click_keys(&draw(&foreign, &Typing::default(), None));
-   assert!(!keys.contains(&view::LIST_MENU) && !keys.contains(&view::NAME));
+   assert!(keys.contains(&view::LIST_MENU) && !keys.contains(&view::NAME));
+   library::show_for_tests(foreign);
+   click(view::LIST_MENU, 0);
+   let ui = window();
+   assert!(!click_keys(&ui).contains(&view::RENAME) && texts(&ui).contains(&"Remove from your library"));
    overlay::give_up();
    library::stop();
 }

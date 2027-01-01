@@ -78,13 +78,17 @@ The button with the two arrows next to the fold arrow opens the big player.
 
 With **Play without the Spotify app** the music comes from Discord, unless you [moved it](#move-the-music-to-another-device), otherwise from the device you used last. Playing needs Spotify Premium.
 
-- **Left:** your playlists, albums, artists and podcasts. A click opens one, a double click plays all of it. Put the mouse on one and its cover becomes a button for play and pause
-- **Middle:** the [home page](#home-page), the songs of what you opened, or what the search found. A click on a song plays it, another one pauses it
-- **Top:** the house goes back to the home page, your picture opens your [profile](#profile-look-sound-and-language). A click into the empty search field shows your last searches below it
-- **Right:** the song that plays with a large cover, its lyrics, the queue with what you heard before, your friends, or where the music comes from and how good it is. The buttons at the bottom right switch between them. A click on a line of the lyrics jumps there
-- An opened album has a heart that saves it, and you can follow an artist or a podcast there. Needs you to be [signed in](#editing-playlists)
+- **Left:** your playlists, albums, artists and podcasts. A click opens one, a double click plays all of it. Put the mouse on one and its cover becomes a button for play and pause. You can search in them and sort them, and a right click pins one to the top. The plus makes an empty playlist
+- **Middle:** the [home page](#home-page), the songs of what you opened, or what the search found. A double click on a song plays it, and so does a click on the sign at its left. A click on an artist or an album opens it
+- **Top:** the arrows go back and forward, the buttons at the side of your mouse do the same. The house goes back to the home page, your picture opens your [profile](#profile-look-sound-and-language), and the four corners make the player as large as Discord. A click into the empty search field shows your last searches below it
+- **Right:** the song that plays with a large cover, the playlist it comes from and the next song, its lyrics, the queue with what you heard before, your friends, or where the music comes from and how good it is. The buttons at the bottom right switch between them. A click on a line of the lyrics jumps there, and the two arrows above them show them large in the middle
+- Drag the gaps between the three parts to make the left or the right one wider. The player remembers that
+- One click marks a song. Ctrl adds more to it, Shift takes all in between, and Ctrl+A is for all of them. The menu and the six dots at the left of a song are for all marked ones then
+- A right click on any playlist, album, artist or podcast opens its menu: play it, put it into the queue, save or follow it, copy the link. An opened album also has a heart for that. Saving needs you to be [signed in](#editing-playlists)
+- The page of an artist has albums, singles and what they appear on in parts of their own. Spotify doesn't tell apps anymore which songs of an artist are the most popular, so the songs are the ones its search finds first
+- If a shuffled playlist is **Liked Songs**, the player uses a link for it that Spotify never told anybody about. If that doesn't work for your account, it sends up to 300 of your liked songs instead
 - Podcasts go on where you stopped, and you see how much of an episode is left
-- Above the songs of a playlist you can search in it and sort it by title, artist or when a song was added. Another click on the same one turns it around. It then plays in that order too, but only the next 50 songs. Long playlists need a moment first, because all of their songs have to be loaded for that
+- Above the songs of a playlist you can search in it and sort it, a click on the name of a column does that too. Another click on the same one turns it around. It then plays in that order too, but only the next 300 songs. Long playlists need a moment first, because all of their songs have to be loaded for that
 - The three dots or a right click on a song open its menu: add it to a playlist or the queue, go to its radio, the artist or the album, copy the link
 - The radio of a song has up to 50 songs that fit to it. Spotify doesn't let apps see its own ones, so these are the songs that it recommends for this one, and another time they are different
 - Put the mouse on the bar of the song to see the time you would jump to
@@ -101,7 +105,21 @@ While it's open it gets all the keys:
 | Tab, Shift+Tab | go through everything, Enter or Space clicks it |
 | Up, down | stay in the same list |
 | Ctrl+A, C, X, V | in the search field |
+| Ctrl+K, Ctrl+F | search everywhere, or in this playlist |
+| Ctrl+A | mark all songs |
+| Ctrl+N | new playlist |
+| Ctrl+S, Ctrl+R | shuffle, repeat |
+| Ctrl+left, right | previous or next song |
+| Ctrl+up, down | volume |
+| Alt+left, right | back and forward |
+| Alt+Shift+B | like the song that plays |
+| Alt+Shift+H, S, 0 | home page, Liked Songs, your library |
+| Alt+Shift+1, 2, 3, 4 | your playlists, podcasts, artists, albums |
+| Alt+Shift+J, Q, L | the song that plays, queue, lyrics |
+| F11 | as large as Discord |
 | Esc | closes the menu or the last searches, then the window |
+
+Most of them are the ones of the Spotify app, your profile lists them too.
 
 Spotify doesn't let other apps reorder the queue, change crossfade, Automix and the equalizer, or show Canvas and videos. You can only do that in the Spotify app.
 
@@ -175,7 +193,9 @@ Now every song has a plus, the one that plays has a heart for your liked songs, 
 
 Your own playlists have three dots next to the play button, a right click on them at the left does the same. You can rename and delete them there. The name turns into a text field then, a click on the name does the same: Enter or a click somewhere else saves it, Escape keeps the old one. Spotify keeps a deleted playlist for 90 days, you can bring it back in your Spotify account under [Recover playlists](https://support.spotify.com/article/save-recover-playlists/).
 
-To move a song in one of them, put the mouse on it and drag the six dots at its left. The mouse wheel scrolls while you hold it, and Escape lets it go. For long ways its menu has **Move to the top** and **Move to the end**. The songs only move while they are in the order of the playlist, so not while they are sorted.
+**Edit cover and description** in the same menu also changes who can see it. The cover can be any picture on your PC, the player cuts out its middle.
+
+To move a song in one of them, put the mouse on it and drag the six dots at its left. Drop it on another playlist on the left to add it there. The mouse wheel scrolls while you hold it, and Escape lets it go. For long ways its menu has **Move to the top** and **Move to the end**. The songs only move while they are in the order of the playlist, so not while they are sorted.
 
 The heart and the plus are in the small player too, right of the title. They aren't there while it's folded.
 
@@ -183,7 +203,7 @@ To know where the check marks go, the player reads the songs of your own playlis
 
 The login is saved in `%LOCALAPPDATA%\Phencord\plugin-data\spotify-player\login.json` and only goes to Spotify. To sign out, click **Sign out** in your profile. You can also remove the app in your [Spotify account](https://www.spotify.com/account/apps/).
 
-If you signed in with an older version, everything still works, but the top artists and songs, following artists and going on in a podcast need you to sign in again.
+If you signed in with an older version, everything still works, but the top artists and songs, following artists, going on in a podcast and changing covers need you to sign in again.
 
 ## Where the song comes from
 

@@ -1,9 +1,13 @@
 //! What the thread of the big player can be told to do.
 
+use std::path::PathBuf;
+
 use super::{
    Device,
+   Filter,
    Kind,
    List,
+   Release,
    Track,
    queue,
 };
@@ -17,23 +21,36 @@ pub(super) enum Job {
    LoadMine(Kind),
    LoadQueue(queue::Moment),
    LoadTracks { list: List, offset: u64 },
+   /// The next albums of an artist.
+   LoadSection { artist: List, release: Release, offset: u64 },
    Search(String),
+   /// More of what the search has found.
+   SearchMore { query: String, filter: Filter, offset: u64 },
+   /// What the music comes from, by its link.
+   LoadSource(String),
    Play(Play),
-   /// The liked songs have no link, so they have to be loaded before that.
-   PlayLiked(List),
    /// Puts a song that fits to the playlist with this link into the queue.
    Suggest(String),
-   /// Opens the album or the artist of the song.
-   GoTo { track: Track, kind: Kind },
-   /// Plays it after the current song.
-   Queue(Track),
+   /// Opens the album or the artist of the song. `name` says which one of its artists, or
+   /// it's the first one.
+   GoTo { track: Track, kind: Kind, name: String },
+   /// Plays them after the current song.
+   Queue(Vec<Track>),
+   /// The same with everything in it.
+   QueueList(List),
    /// Lets the music come out there.
    MoveTo(Device),
-   Remove { track: Track, list: List },
-   /// Adds the song to these lists, or removes it from the ones that have it.
-   Save { track: Track, lists: Vec<List> },
-   Create { name: String, track: Track },
+   Remove { tracks: Vec<Track>, list: List },
+   /// Adds the songs to these lists, or removes them from the ones that have all of them.
+   Save { tracks: Vec<Track>, lists: Vec<List> },
+   /// Only adds them, without the ones that are in there already.
+   Add { tracks: Vec<Track>, list: List },
+   Create { name: String, tracks: Vec<Track> },
    Rename { list: List, name: String },
+   /// Changes the description, and who can see it.
+   Describe { list: List, about: String, is_public: bool },
+   /// Uses this picture as the cover of the playlist.
+   Paint { list: List, file: PathBuf },
    Delete(List),
    /// Puts the song in front of the one at `before`. `count` is how many there are.
    Move { list: List, track: Track, before: u64, count: u64 },
@@ -61,4 +78,16 @@ pub(super) struct Play {
    pub(super) since:   Option<u64>,
    /// Where to start in it, for podcasts that somebody has started before.
    pub(super) at_ms:   Option<u64>,
+   /// The liked songs, if that is where the music comes from. Spotify has a link for them
+   /// that it doesn't tell anybody about, see `liked`.
+   pub(super) liked:   Option<Liked>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Liked {
+   pub(super) list:  List,
+   /// Id of the account that they belong to.
+   pub(super) me:    String,
+   /// Whether it starts with the first of the `tracks`, and not anywhere.
+   pub(super) is_one: bool,
 }

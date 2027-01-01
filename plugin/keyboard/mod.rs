@@ -7,8 +7,9 @@
 //! - Enter and Space click it
 //!
 //! If nothing is chosen, Space pauses the music and left and right jump in the
-//! song. M always mutes it.
+//! song. M always mutes it. `combos` has the same shortcuts as Spotify.
 
+mod combos;
 mod stops;
 #[cfg(test)] mod tests;
 
@@ -17,6 +18,11 @@ use std::sync::{
    PoisonError,
 };
 
+pub(super) use combos::{
+   COMBOS,
+   on_shortcut,
+   on_side_button,
+};
 use stops::{
    collect,
    ring,
@@ -53,6 +59,7 @@ const UP: usize = 0x26;
 const RIGHT: usize = 0x27;
 const DOWN: usize = 0x28;
 const M: usize = 0x4D;
+const F11: usize = 0x7A;
 
 /// One step of the bars.
 const STEP_MS: u64 = 5_000;
@@ -83,6 +90,9 @@ pub(crate) fn on_key(key: usize, has_shift: bool, is_held: bool) -> bool {
    let is_typing = fields::is_typing();
    match key {
       TAB => go(|stops, now| next(stops, now, has_shift)),
+      F11 if is_held => {},
+      F11 => click(view::FULL, 0),
+      ENTER if fields::typing_with() == Some(view::ABOUT) && !is_held => click(view::SAVE_DETAILS, 0),
       // The one that has opened the field could still be held.
       ENTER if fields::is_renaming() && is_held => {},
       ENTER if fields::is_renaming() => {
@@ -115,6 +125,11 @@ pub(crate) fn on_key(key: usize, has_shift: bool, is_held: bool) -> bool {
       _ => {},
    }
    true
+}
+
+/// The same as a click on this.
+fn click(key: u32, arg: u64) {
+   crate::plugins::call_on_ui_action(0, UiAction::new(key, arg));
 }
 
 /// The same as a click on this button at the bottom.

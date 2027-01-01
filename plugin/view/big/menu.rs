@@ -94,7 +94,7 @@ pub(crate) fn choice(icon: Ui, text: &str, color: UiColor, press: UiAction, part
 }
 
 fn row(scene: &Scene<'_>, menu: &Menu, choice: Choice, index: u64) -> Panel {
-   let is_liked = scene.shelf.is_liked(&menu.track.uri) == Some(true);
+   let is_liked = scene.shelf.are_liked(&menu.tracks) == Some(true);
    let (glyph, text) = match choice {
       Choice::Pick => (Glyph::Plus, "Add to playlist"),
       Choice::Like if is_liked => (Glyph::Heart, "Remove from Liked Songs"),

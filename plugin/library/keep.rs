@@ -1,4 +1,4 @@
-//! Saves albums in your library, and follows artists and podcasts. For Spotify that's
+//! Saves albums and playlists in your library, and follows artists and podcasts. For Spotify that's
 //! the same.
 
 use super::{
@@ -17,18 +17,30 @@ use super::{
    worker::change,
 };
 
-impl Kind {
-   /// Playlists have other rules, and the liked songs are always there.
-   pub(super) const fn can_be_kept(self) -> bool {
-      matches!(self, Self::Album | Self::Artist | Self::Show)
-   }
-}
-
 impl Shelf {
+   /// Whether it can be in your library. Your own playlists always are, and the liked songs
+   /// as well.
+   pub(in super::super) fn can_keep(&self, list: &List) -> bool {
+      let is_possible = match list.kind {
+         Kind::Album | Kind::Artist | Kind::Show => true,
+         Kind::Playlist => !self.can_change(list),
+         Kind::Liked | Kind::Radio => false,
+      };
+      self.can_add() && is_possible
+   }
+
    /// `None` if it isn't possible, or if we don't know it yet.
    pub(in super::super) fn is_kept(&self, list: &List) -> Option<bool> {
-      self.me.as_ref()?;
-      self.kept.get(&list.uri()?).copied()
+      if !self.can_keep(list) {
+         return None;
+      }
+      self.kept.get(&list.uri()?).copied().or_else(|| self.is_own(list).then_some(true))
+   }
+
+   /// Whether it's one of the lists on the left.
+   pub(super) fn is_own(&self, list: &List) -> bool {
+      let others = [&self.albums, &self.artists, &self.shows].into_iter().filter_map(Option::as_ref);
+      others.chain([&self.lists]).filter_map(Load::ready).flatten().any(|other| other == list)
    }
 
    /// Your lists of this kind, `None` if they aren't loaded.
@@ -93,17 +105,23 @@ pub(super) fn save(generation: u64, own: &mut Web, list: List, is_kept: bool) {
       let text = match result {
          Ok(()) => {
             let text = match (list.kind, is_kept) {
-               (Kind::Album, true) => "Saved {}",
-               (Kind::Album, false) => "{} isn't saved anymore",
+               (Kind::Album | Kind::Playlist, true) => "Saved {}",
+               (Kind::Album | Kind::Playlist, false) => "{} isn't saved anymore",
                (_, true) => "You follow {} now",
                (_, false) => "You don't follow {} anymore",
             };
             shelf.kept.insert(link, is_kept);
             let text = say_with(text, list.title());
-            if let Some(Some(Load::Ready(mine))) = shelf.mine(list.kind) {
+            let mine = match list.kind {
+               Kind::Playlist => Some(&mut shelf.lists),
+               kind => shelf.mine(kind).and_then(Option::as_mut),
+            };
+            if let Some(Load::Ready(mine)) = mine {
                mine.retain(|other| *other != list);
                if is_kept {
-                  mine.insert(0, list);
+                  // The liked songs stay at the top.
+                  let first = mine.iter().take_while(|list| list.kind == Kind::Liked).count();
+                  mine.insert(first, list);
                }
             }
             text

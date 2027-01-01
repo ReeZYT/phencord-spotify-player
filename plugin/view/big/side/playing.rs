@@ -9,10 +9,13 @@ use phencord_themes::{
    PositionVal,
 };
 
+use super::queue;
 use super::super::{
    super::{
       super::{
          cover,
+         language::say,
+         library::List,
          parts::{
             Glyph,
             Panel,
@@ -24,6 +27,7 @@ use super::super::{
       ADD_PLAYING,
       LIKE,
       MENU_PLAYING,
+      OPEN_SOURCE,
       SIDE,
       lyrics,
       style::{
@@ -35,7 +39,6 @@ use super::super::{
          px,
          round,
       },
-      title,
       tokens::{
          Font,
          GAP,
@@ -50,9 +53,15 @@ use super::super::{
       SMALL_BUTTON,
       add_button,
       column,
+      ground_of,
+      heading,
       picture,
       small_button,
       words,
+   },
+   playing::{
+      artists_of,
+      linked_title,
    },
    room::MARGIN,
    scroller::{
@@ -70,6 +79,8 @@ use crate::plugins::api::{
 const LINES: usize = 4;
 const LARGEST_COVER: f32 = 420.0;
 const TITLE: f32 = 84.0;
+const SOURCE: f32 = 46.0;
+const HEADING: f32 = 40.0;
 
 /// The colors of the cover behind everything, strongest at the top.
 pub(super) fn glow(path: &str, width: f32) -> Ui {
@@ -94,15 +105,44 @@ pub(super) fn playing(scene: &Scene<'_>, now: &NowPlaying) -> Ui {
    let width = scene.room.side;
    // The space next to the rows is part of the space around the cover.
    let cover_side = (width - 2.0 * SPACE).min(LARGEST_COVER);
-   let mut rows = vec![
+   let mut rows = Vec::new();
+   if let Some(list) = scene.shelf.source_of(now.song()) {
+      rows.push(Row::new(SOURCE, move |is_hovered| source(list, cover_side, is_hovered)));
+   }
+   rows.extend([
       Row::new(cover_side + 4.0, move |_| large_cover(now, cover_side)),
       Row::new(TITLE, move |_| title(scene, now, cover_side)),
-   ];
+   ]);
    let height = lyrics::height(LINES) + 2.0 * GAP;
    if now.song().lyrics.is_some() {
       rows.push(Row::new(height, move |is_hovered| some_lyrics(scene, now, cover_side, is_hovered)));
    }
+   let next = scene.shelf.queue.ready().and_then(|queue| queue.upcoming.first());
+   if let Some((_, track)) = next {
+      rows.push(Row::new(HEADING, move |_| heading("Next up", width - 16.0)));
+      rows.push(queue::entry(scene, track, 0));
+   }
    scroller(scene, scroll::SIDE, width, "phencord-player-playing", &rows)
+}
+
+/// The playlist, album or artist that the song is played from.
+fn source(list: &List, width: f32, is_hovered: bool) -> Ui {
+   let look = ElementStyle {
+      flex_direction: Some(FlexDir::Column),
+      width: FULL,
+      height: px(SOURCE - 8.0),
+      padding: edges(2.0, SPACE - MARGIN, 0.0, SPACE - MARGIN),
+      corner_radii: round(radius::ROW),
+      ..ElementStyle::default()
+   };
+   boxed(Panel {
+      press: Some(UiAction::new(OPEN_SOURCE, 0)),
+      ground: ground_of(false, is_hovered),
+      ..panel(look, vec![
+         words(say("Plays from"), Font::TINY, width, UiColor::Muted),
+         words(list.title(), Font::BUTTON, width, UiColor::Strong),
+      ])
+   })
 }
 
 fn large_cover(now: &NowPlaying, side: f32) -> Ui {
@@ -131,8 +171,8 @@ fn title(scene: &Scene<'_>, now: &NowPlaying, width: f32) -> Ui {
    }
    let width = width - buttons.len() as f32 * (SMALL_BUTTON + 4.0) - GAP;
    let lines = column(vec![
-      title::title(&song.title, Font::LARGE, width),
-      words(&song.artist, Font::TEXT, width, UiColor::Muted),
+      linked_title(song, Font::LARGE, width, 1),
+      artists_of(song, Font::TEXT, width, 1),
       words(&song.album, Font::TINY, width, UiColor::Muted),
    ]);
    let look = ElementStyle {

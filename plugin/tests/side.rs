@@ -178,6 +178,7 @@ fn filters_the_search_results() {
    let found = Found {
       tracks: vec![library::Track::for_tests("Wannsee")],
       lists:  vec![list("Mix"), List::new(Kind::Artist, "1", "Somebody")],
+      ..Found::default()
    };
    let shelf = |found_shown| {
       Shelf {

@@ -73,6 +73,11 @@ const fn mask_of(glyph: Glyph) -> &'static [u8] {
       Glyph::Stop => include_bytes!("glyphs/stop.png"),
       Glyph::Keyboard => include_bytes!("glyphs/keyboard.png"),
       Glyph::Folder => include_bytes!("glyphs/folder.png"),
+      Glyph::Back => include_bytes!("glyphs/back.png"),
+      Glyph::Forward => include_bytes!("glyphs/forward.png"),
+      Glyph::Pin => include_bytes!("glyphs/pin.png"),
+      Glyph::Full => include_bytes!("glyphs/full.png"),
+      Glyph::Picture => include_bytes!("glyphs/picture.png"),
    }
 }
 
@@ -127,6 +132,11 @@ pub(crate) const fn id(glyph: Glyph) -> &'static str {
       Glyph::Stop => "phencord-glyph-stop",
       Glyph::Keyboard => "phencord-glyph-keyboard",
       Glyph::Folder => "phencord-glyph-folder",
+      Glyph::Back => "phencord-glyph-back",
+      Glyph::Forward => "phencord-glyph-forward",
+      Glyph::Pin => "phencord-glyph-pin",
+      Glyph::Full => "phencord-glyph-full",
+      Glyph::Picture => "phencord-glyph-picture",
    }
 }
 
@@ -222,6 +232,11 @@ mod tests {
          Glyph::Stop,
          Glyph::Folder,
          Glyph::Keyboard,
+         Glyph::Back,
+         Glyph::Forward,
+         Glyph::Pin,
+         Glyph::Full,
+         Glyph::Picture,
       ] {
          let picture = decode_picture_bytes(&paint(glyph, 0x1ED7_60FF).unwrap()).unwrap();
          assert_eq!((picture.width, picture.height), (36, 36));

@@ -19,11 +19,14 @@ pub(in super::super) enum SortBy {
    Artist,
    /// The newest ones first.
    Added,
+   Album,
+   Length,
 }
 
 impl SortBy {
    /// In the order of the menu.
-   pub(in super::super) const ALL: [Self; 4] = [Self::Playlist, Self::Title, Self::Artist, Self::Added];
+   pub(in super::super) const ALL: [Self; 6] =
+      [Self::Playlist, Self::Title, Self::Artist, Self::Added, Self::Album, Self::Length];
 }
 
 /// How the opened playlist is shown.
@@ -82,6 +85,9 @@ impl Shelf {
             order.sort_by_cached_key(|&index| [&tracks[index].artist, &tracks[index].title].map(|text| plain(text)));
          },
          SortBy::Added => order.sort_by(|&one, &other| tracks[other].added.cmp(&tracks[one].added)),
+         // The songs of an album stay together.
+         SortBy::Album => order.sort_by_cached_key(|&index| plain(&tracks[index].album)),
+         SortBy::Length => order.sort_by_key(|&index| tracks[index].duration_ms),
       }
       if self.order.is_reversed {
          order.reverse();
@@ -102,11 +108,22 @@ pub(in super::super) fn sort_by(index: u64) {
    shared.load_rest();
 }
 
+/// A heading above the songs was clicked. The third click on the same one goes back to the
+/// order of the playlist, `index` is the same as for `sort_by`.
+pub(in super::super) fn sort_column(index: u64) {
+   let is_done = {
+      let shared = shared();
+      let order = shared.shelf.as_ref().map(|shelf| &shelf.order);
+      order.is_some_and(|order| order.is_reversed && SortBy::ALL.get(index as usize) == Some(&order.by))
+   };
+   sort_by(if is_done { 0 } else { index });
+}
+
 impl Shared {
    /// Songs can only be sorted and found if all of them are there. Every page that was
    /// loaded calls this again.
    pub(super) fn load_rest(&mut self) {
-      if self.shelf.as_ref().is_some_and(Shelf::is_ordered) {
+      if self.shelf.as_ref().is_some_and(|shelf| shelf.is_ordered() || shelf.marked.wants_all) {
          self.load_more();
       }
    }

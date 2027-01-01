@@ -1,5 +1,6 @@
-//! Moves a song of a playlist with the mouse. A row gets a handle at its left while the
-//! mouse is on it, and the song goes where that is let go.
+//! Moves songs with the mouse. A row gets a handle at its left while the mouse is on it. The
+//! songs go where that is let go: to another place in the same playlist, or into one of
+//! your playlists on the left. All marked songs come along.
 
 use std::sync::{
    Mutex,
@@ -12,11 +13,21 @@ use super::{
    scroll,
 };
 
-/// The position of the song that is held. `None` in it means that it was let go with
-/// Escape, but the button of the mouse is still down.
-static HELD: Mutex<Option<Option<u64>>> = Mutex::new(None);
+/// What is held right now.
+struct Held {
+   /// The one with the handle.
+   index:       u64,
+   /// All of them, in the order they are shown.
+   songs:       Vec<u64>,
+   /// Whether they can go to another place in the same list.
+   can_arrange: bool,
+}
 
-fn lock() -> MutexGuard<'static, Option<Option<u64>>> {
+/// `None` in it means that they were let go with Escape, but the button of the mouse is
+/// still down.
+static HELD: Mutex<Option<Option<Held>>> = Mutex::new(None);
+
+fn lock() -> MutexGuard<'static, Option<Option<Held>>> {
    HELD.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -26,23 +37,47 @@ pub(super) fn start() {
       return;
    }
    let row = scroll::hovered(scroll::SONGS);
-   let shelf = library::current().filter(library::Shelf::can_arrange);
-   let index = shelf.zip(row).filter(|(shelf, row)| *row < shelf.tracks().len()).map(|(_, row)| row as u64);
-   *lock() = Some(index);
+   let held = library::current().zip(row).and_then(|(shelf, row)| {
+      let index = shelf.song_in(row)?;
+      let can_arrange = shelf.can_arrange();
+      (can_arrange || shelf.can_add()).then(|| {
+         Held {
+            index,
+            songs: shelf.with_marked(index),
+            can_arrange,
+         }
+      })
+   });
+   *lock() = Some(held);
 }
 
-/// The song that is held, and the row that it would go in front of.
+pub(super) fn is_held() -> bool {
+   matches!(*lock(), Some(Some(_)))
+}
+
+/// The songs that are held, empty if there are none.
+pub(super) fn songs() -> Vec<u64> {
+   lock().as_ref().and_then(Option::as_ref).map(|held| held.songs.clone()).unwrap_or_default()
+}
+
+/// The song with the handle, and the row that it would go in front of.
 pub(super) fn held() -> Option<(u64, Option<usize>)> {
-   let index = (*lock())??;
-   Some((index, scroll::gap(scroll::SONGS)))
+   let (index, can_arrange) = lock().as_ref()?.as_ref().map(|held| (held.index, held.can_arrange))?;
+   Some((index, scroll::gap(scroll::SONGS).filter(|_| can_arrange)))
 }
 
-/// The button is up again. Next to the songs nothing happens.
+/// The button is up again. Next to the songs and the lists nothing happens.
 pub(super) fn end(is_dropped: bool) {
-   let held = held().filter(|_| is_dropped);
+   let gap = held().and_then(|(_, gap)| gap);
+   let songs = songs();
    *lock() = None;
-   if let Some((index, Some(gap))) = held {
-      library::drop_song(index, gap);
+   if !is_dropped || songs.is_empty() {
+      return;
+   }
+   if let Some(row) = scroll::hovered(scroll::LISTS) {
+      library::drop_on_list(&songs, row);
+   } else if let Some(gap) = gap {
+      library::drop_songs(&songs, gap);
    }
 }
 

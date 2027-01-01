@@ -17,13 +17,18 @@ use super::{
    Scene,
 };
 
-/// Width of the title and the album. A podcast has no albums.
-pub(super) fn texts(scene: &Scene<'_>) -> [f32; 2] {
-   let [title, album] = scene.room.texts();
-   if is_podcast(scene) { [title + album, 0.0] } else { [title, album] }
+/// Width of the title, the album and when it was added. A podcast has no albums, and only
+/// playlists know when that was.
+pub(super) fn texts(scene: &Scene<'_>) -> [f32; 3] {
+   let [title, album, added] = scene.room.texts(has_added(scene));
+   if is_podcast(scene) { [title + album, 0.0, 0.0] } else { [title, album, added] }
 }
 
-fn is_podcast(scene: &Scene<'_>) -> bool {
+fn has_added(scene: &Scene<'_>) -> bool {
+   scene.shelf.can_sort() && scene.shelf.tracks().iter().any(|track| !track.added.is_empty())
+}
+
+pub(super) fn is_podcast(scene: &Scene<'_>) -> bool {
    let opened = scene.shelf.opened.as_ref().filter(|_| scene.shelf.page() == Page::Opened);
    opened.is_some_and(|(list, _)| list.kind == Kind::Show)
 }

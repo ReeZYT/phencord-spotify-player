@@ -30,6 +30,8 @@ use crate::plugins::spotify_player::{
    is_recording,
    knows_lists,
    on_recorded,
+   on_shortcut,
+   on_side_button,
    on_wheel,
    shortcuts::{
       self,
@@ -44,6 +46,10 @@ const PM_REMOVE: usize = 1;
 const WM_NULL: u32 = 0;
 const WM_MOUSEMOVE: u32 = 0x0200;
 const WM_MOUSEWHEEL: u32 = 0x020A;
+// The buttons at the side of a mouse.
+const WM_XBUTTONDOWN: u32 = 0x020B;
+const WM_XBUTTONUP: u32 = 0x020C;
+const WM_XBUTTONDBLCLK: u32 = 0x020D;
 /// One step of a normal mouse wheel.
 const WHEEL_DELTA: f32 = 120.0;
 const VK_F4: usize = 0x73;
@@ -105,15 +111,34 @@ fn new_name(message: &Msg) -> u32 {
          }
          WM_NULL
       },
+      WM_KEYDOWN | WM_SYSKEYDOWN if has_combo(message) => WM_NULL,
       WM_KEYDOWN if takes_keys() || (has_any_focus() && ensure_settings_open_for_key_event()) => WM_OUR_KEY,
       // Alt and an arrow would change the channel. Alt F4 still has to work.
       WM_SYSKEYDOWN if takes_keys() && message.wparam != VK_F4 => WM_NULL,
+      name @ (WM_XBUTTONDOWN | WM_XBUTTONDBLCLK) => {
+         if on_side_button(message.wparam >> 16 == 2) { WM_NULL } else { name }
+      },
+      // Discord would go back behind the big player.
+      WM_XBUTTONUP if takes_keys() => WM_NULL,
       WM_MOUSEWHEEL => {
          let steps = f32::from((message.wparam >> 16) as i16) / WHEEL_DELTA;
          if on_wheel(steps) { WM_NULL } else { WM_MOUSEWHEEL }
       },
       name => name,
    }
+}
+
+/// Whether the big player has done something for Ctrl or Alt and this key.
+fn has_combo(message: &Msg) -> bool {
+   let held = held_keys();
+   if !takes_keys() || held & (shortcuts::CTRL | shortcuts::ALT) == 0 {
+      return false;
+   }
+   let keys = Keys {
+      held,
+      key: message.wparam as u8,
+   };
+   on_shortcut(keys, message.lparam & (1 << 30) != 0)
 }
 
 /// Ctrl, Alt and Shift as far as they are held right now.

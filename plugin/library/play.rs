@@ -5,11 +5,12 @@ use super::{
    Job,
    Kind,
    List,
+   MAX_SONGS,
    Origin,
-   PAGE,
    Play,
    Shelf,
    Track,
+   liked,
    page::is_searched,
    player,
    shared,
@@ -64,25 +65,27 @@ impl Play {
    }
 }
 
-fn play_all(list: &List) -> Job {
-   Play::all_of(list).map_or_else(|| Job::PlayLiked(list.clone()), Job::Play)
+pub(super) fn play_all(list: &List) -> Job {
+   Play::all_of(list).map_or_else(|| liked::play_all(list), Job::Play)
 }
 
 /// Plays all of one of your lists, `index` is its position on the left.
 pub(in super::super) fn play_own(index: u64) {
-   let mut shared = shared();
-   let lists = shared.shelf.as_ref().and_then(|shelf| shelf.own().ready());
-   let Some(list) = lists.and_then(|lists| lists.get(index as usize)) else {
-      return;
+   let list = {
+      let shared = shared();
+      let lists = shared.shelf.as_ref().and_then(|shelf| shelf.own().ready());
+      lists.and_then(|lists| lists.get(index as usize)).cloned()
    };
-   let job = play_all(list);
-   shared.add(job);
+   if let Some(list) = list {
+      let job = play_all(&list);
+      shared().add(job);
+   }
 }
 
 /// Plays all of a list in the middle, see [`Shelf::results`].
 pub(in super::super) fn play_found(index: u64) {
    let mut shared = shared();
-   let list = shared.shelf.as_ref().and_then(|shelf| shelf.results().get(index as usize)).cloned();
+   let list = shared.shelf.as_ref().and_then(|shelf| shelf.result(index)).cloned();
    if let Some((list, play)) = list.and_then(|list| Play::all_of(&list).map(|play| (list, play))) {
       shared.remember_result(Item::List(list));
       shared.add(Job::Play(play));
@@ -102,7 +105,10 @@ pub(in super::super) fn open_item(place: u64) {
 /// The same, but it also plays lists right away.
 pub(in super::super) fn play_item(place: u64) {
    match clicked(place) {
-      Some(Item::List(list)) => shared().add(play_all(&list)),
+      Some(Item::List(list)) => {
+         let job = play_all(&list);
+         shared().add(job);
+      },
       Some(Item::Song(track)) => shared().add(Job::Play(Play::song(&track))),
       Some(Item::Search(_)) | None => {},
    }
@@ -177,6 +183,15 @@ pub(in super::super) fn play(index: Option<u64>) {
    }
    let opened = shared.shelf.as_ref().filter(|shelf| !shelf.is_searching()).and_then(|shelf| shelf.opened.as_ref());
    let list = opened.map(|(list, _)| list).filter(|list| matches!(list.kind, Kind::Liked | Kind::Playlist | Kind::Radio)).cloned();
+   let play = play.map(|play| {
+      match shared.shelf.as_ref().zip(list.as_ref()) {
+         Some((shelf, list)) => {
+            let track = index.and_then(|index| shelf.tracks().get(index as usize));
+            liked::play_from(shelf, list, track, play, is_shuffled)
+         },
+         None => play,
+      }
+   });
    match (play, list) {
       (Some(play), Some(list)) if play.context.is_none() => shared.play_songs_of(&list, play),
       (Some(play), _) => shared.add(Job::Play(play)),
@@ -209,8 +224,8 @@ fn what_to_play(shelf: &Shelf, index: Option<u64>, is_shuffled: bool) -> Option<
    };
    let count = match (&context, index) {
       (Some(_), _) => 1,
-      (None, _) if is_sorted => PAGE as usize,
-      (None, Some(_)) => PAGE as usize,
+      (None, _) if is_sorted => MAX_SONGS,
+      (None, Some(_)) => MAX_SONGS,
       // All of them, so that any of them can be the first one.
       (None, None) => tracks.len(),
    };

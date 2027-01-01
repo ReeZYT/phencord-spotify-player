@@ -1,30 +1,45 @@
 //! Your playlists, albums and artists on the left.
 
-use phencord_themes::ElementStyle;
+use phencord_themes::{
+   AlignVal,
+   ElementStyle,
+   JustifyVal,
+};
 
 use super::{
    super::{
       super::{
          account::Status,
+         dragging,
          language::say,
          library::{
+            self,
             Filter,
             Kind,
             List,
             Load,
+            OwnSort,
          },
          parts::{
             Glyph,
             Panel,
          },
+         preferences,
          scroll,
       },
+      CLEAR_LIBRARY,
+      LIBRARY,
       LIST_MENU,
+      NEW_LIST,
       OPEN_LIST,
       OWN_FILTER,
+      OWN_SORT,
       PLAY_LIST,
       SIGN_IN,
+      buttons::button,
       style::{
+         FULL,
+         ZERO,
          boxed,
          edges,
          panel,
@@ -50,13 +65,20 @@ use super::{
       list_cover,
       plain_row,
       playable_cover,
+      rest,
       round_button,
       row,
+      small_button,
       words,
    },
    scroller::{
       Row,
       scroller,
+   },
+   search::{
+      Field,
+      field,
+      typing_in,
    },
    states::{
       empty,
@@ -83,26 +105,43 @@ pub(super) fn lists(scene: &Scene<'_>) -> Ui {
       Load::Failed(_) if room.is_narrow => loading(0, COVER, room.lists),
       Load::Failed(why) => failed(why, room.lists),
       Load::Ready(lists) if lists.is_empty() => nothing(shelf.shown, room.lists),
+      Load::Ready(_) if shelf.own_order().is_empty() => {
+         empty(Glyph::Search, "Nothing found", "Try other words or another filter", room.lists)
+      },
       Load::Ready(lists) => {
          let opened = shelf.opened.as_ref().filter(|_| !shelf.is_searching());
          let opened = opened.map(|(list, _)| list);
-         let rows = lists.iter().zip(0..).map(|(list, index)| {
+         let is_held = dragging::is_held();
+         let rows = shelf.own_order().into_iter().map(|position| {
+            let list = &lists[position];
+            let index = position as u64;
             Row::new(ROW, move |is_hovered| {
                let action = UiAction::new(OPEN_LIST, index);
-               let ground = ground_of(opened == Some(list), is_hovered);
+               // Only your own playlists take the songs that are held.
+               let takes_songs = is_held && shelf.can_change(list);
+               let ground = if takes_songs && is_hovered {
+                  Some((GREEN, 0.35))
+               } else {
+                  ground_of(opened == Some(list), is_hovered && !is_held)
+               };
                // The opened playlist has 0 there.
-               let menu = shelf.can_manage(list).then(|| UiAction::new(LIST_MENU, index + 1));
-               let with_menu = |row| {
+               let menu = UiAction::new(LIST_MENU, index + 1);
+               let with_menu = |row: Panel| {
+                  let look = ElementStyle {
+                     opacity: (is_held && !takes_songs).then_some(0.4),
+                     ..row.look.clone()
+                  };
                   boxed(Panel {
-                     right_press: menu,
-                     tells_place: menu.is_some(),
+                     look,
+                     right_press: Some(menu),
+                     tells_place: true,
                      ..row
                   })
                };
                if room.is_narrow {
                   return with_menu(only_cover(scene, list, action, ground));
                }
-               let cover = if is_hovered {
+               let cover = if is_hovered && !is_held {
                   playable_cover(scene, list, COVER, UiAction::new(PLAY_LIST, index))
                } else {
                   list_cover(shelf, list, COVER)
@@ -116,13 +155,9 @@ pub(super) fn lists(scene: &Scene<'_>) -> Ui {
    };
    let mut parts = Vec::new();
    if !room.is_narrow {
-      let title = ElementStyle {
-         padding: edges(12.0, 8.0, 4.0, 8.0),
-         flex_shrink: Some(0.0),
-         ..ElementStyle::default()
-      };
-      parts.push(boxed(panel(title, vec![heading("Your Library", room.lists)])));
+      parts.push(top(scene));
       parts.push(small_chips(&Filter::OWN, shelf.shown, OWN_FILTER));
+      parts.push(tools(scene));
    }
    parts.push(content);
    parts.extend(login(shelf.account).filter(|_| !room.is_narrow));
@@ -133,6 +168,54 @@ pub(super) fn lists(scene: &Scene<'_>) -> Ui {
       ..ElementStyle::default()
    };
    pane(look, parts)
+}
+
+/// The name, and a plus for a new playlist.
+fn top(scene: &Scene<'_>) -> Ui {
+   let look = ElementStyle {
+      align_items: Some(AlignVal::Center),
+      width: FULL,
+      padding: edges(8.0, 8.0, 0.0, 8.0),
+      flex_shrink: Some(0.0),
+      ..ElementStyle::default()
+   };
+   let plus = scene.shelf.can_add().then(|| button(NEW_LIST, 0, Glyph::Plus, "New playlist", false, 30.0));
+   boxed(panel(look, vec![
+      heading("Your Library", scene.room.lists - 40.0),
+      rest(plus, JustifyVal::End),
+   ]))
+}
+
+const FIELD: Field = Field {
+   hint:   "Search in your library",
+   glyph:  Glyph::Search,
+   height: 30.0,
+   focus:  LIBRARY,
+   clear:  CLEAR_LIBRARY,
+};
+
+/// Finds one of your lists, and sorts them.
+fn tools(scene: &Scene<'_>) -> Ui {
+   let typing = typing_in(scene, library::Field::Library, &scene.shelf.own_query);
+   let look = ElementStyle {
+      align_items: Some(AlignVal::Center),
+      column_gap: px(4.0),
+      width: FULL,
+      padding: edges(0.0, 8.0, 6.0, 8.0),
+      flex_shrink: Some(0.0),
+      ..ElementStyle::default()
+   };
+   let around = ElementStyle {
+      flex_grow: Some(1.0),
+      width: ZERO,
+      min_width: ZERO,
+      ..ElementStyle::default()
+   };
+   let color = if preferences::current().own_sort == OwnSort::Spotify { UiColor::Muted } else { GREEN };
+   boxed(panel(look, vec![
+      boxed(panel(around, vec![field(&typing, &FIELD)])),
+      small_button(Glyph::Sort, color, UiAction::new(OWN_SORT, 0)),
+   ]))
 }
 
 fn nothing(shown: Filter, width: f32) -> Ui {
@@ -204,13 +287,20 @@ pub(super) fn entry(
    let about = if list.by.is_empty() { kind.to_owned() } else { format!("{kind} · {}", list.by) };
    let is_playing = scene.is_playing(list);
    let color = if scene.is_source(list) { GREEN } else { UiColor::Strong };
-   let mut parts = vec![
-      cover,
-      column(vec![
-         words(list.title(), Font::TITLE, width, color),
-         words(&about, Font::SMALL, width, UiColor::Muted),
-      ]),
-   ];
+   let about = if scene.shelf.is_pinned(list) {
+      let look = ElementStyle {
+         align_items: Some(AlignVal::Center),
+         column_gap: px(4.0),
+         ..ElementStyle::default()
+      };
+      boxed(panel(look, vec![
+         icon(Glyph::Pin, 12.0, GREEN),
+         words(&about, Font::SMALL, width - 16.0, UiColor::Muted),
+      ]))
+   } else {
+      words(&about, Font::SMALL, width, UiColor::Muted)
+   };
+   let mut parts = vec![cover, column(vec![words(list.title(), Font::TITLE, width, color), about])];
    if let Some(play) = play {
       let glyph = if is_playing { Glyph::Pause } else { Glyph::Play };
       parts.push(round_button(glyph, 32.0, GREEN, play));

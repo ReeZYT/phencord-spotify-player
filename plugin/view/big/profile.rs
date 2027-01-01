@@ -149,6 +149,8 @@ pub(super) fn profile(scene: &Scene<'_>) -> Ui {
       title("Shortcuts"),
    ];
    rows.extend(shortcuts::rows(preferences.shortcuts, width));
+   rows.push(title("Shortcuts in this window"));
+   rows.extend(shortcuts::fixed(width));
    rows.extend([
       title("Language"),
       Row::new(SETTING, move |_| {
