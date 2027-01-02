@@ -238,9 +238,14 @@ impl Activity {
       self.party.filter(|_| !medal::is_on(self))
    }
 
-   /// Who can play together, if it changes like a game that has matches.
+   /// Who can play together in this game. Medal doesn't show that.
+   pub(super) fn players(&self) -> Option<Team> {
+      self.play().filter(|_| !medal::is_on(self))?.1.team
+   }
+
+   /// The same, but only if it changes like a game that has matches.
    pub(super) fn team(&self) -> Option<Team> {
-      if matches!(self.change(), Change::LikeGame(_)) { self.play()?.1.team } else { None }
+      self.players().filter(|_| matches!(self.change(), Change::LikeGame(_)))
    }
 
    /// Without what doesn't change anything.

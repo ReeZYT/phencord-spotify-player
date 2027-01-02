@@ -64,7 +64,15 @@ pub(super) fn set_matches(matches: u64) {
 }
 
 pub(super) fn set_people(people: u64) {
-   change(|plan| plan.people = u32::try_from(people).unwrap_or(0));
+   let people = u32::try_from(people).unwrap_or(0);
+   change(|plan| plan.people = people);
+   let mut desk = desk();
+   if let Some(team) = desk.draft.players().filter(|_| desk.draft.team().is_none()) {
+      // It always shows the same ones then. They are still there if it changes by itself again.
+      let people = people.min(team.most);
+      desk.draft.plan.people = people;
+      desk.draft.party = Some([people, team.most]).filter(|_| people > 0);
+   }
 }
 
 pub(super) fn set_off(is_off: bool) {

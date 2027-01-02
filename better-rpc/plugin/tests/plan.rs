@@ -107,6 +107,47 @@ fn only_games_with_matches_have_a_plan() {
 }
 
 #[test]
+fn the_lobby_has_a_size_without_matches_too() {
+   let _fresh = Fresh::new();
+   let party = || desk().live.as_ref().unwrap().moment().activity.shown_party();
+   click(view::OPEN_GAME, index("VALORANT"));
+   click(view::CHANGE, 0);
+   click(view::PEOPLE, 4);
+   click(view::ACTIVATE, 0);
+   assert_eq!((party(), desk().next_at), (Some([4, 5]), None));
+   // The timer goes on, and the size is still there after a restart.
+   desk().live.as_mut().unwrap().since -= 100_000;
+   let since = desk().live.as_ref().unwrap().since;
+   click(view::PEOPLE, 2);
+   assert!(!desk().is_draft_live() && desk().shown().1 >= 100);
+   click(view::ACTIVATE, 0);
+   assert_eq!((party(), desk().live.as_ref().unwrap().since), (Some([2, 5]), since));
+   let json = {
+      let desk = desk();
+      saved::to_json(&desk.own, desk.live.as_ref())
+   };
+   desk::load(&json);
+   assert_eq!(party(), Some([2, 5]));
+   // The matches have the same ones.
+   click(view::CHANGE, 1);
+   assert_eq!(desk().shown().0.activity.party, Some([2, 5]));
+   click(view::CHANGE, 0);
+   click(view::PEOPLE, 0);
+   click(view::ACTIVATE, 0);
+   assert_eq!(party(), None);
+
+   // Nobody knows how many that could be.
+   click(view::OPEN_GAME, index("Minecraft"));
+   click(view::PEOPLE, 2);
+   assert_eq!(desk().draft.party, None);
+   // It's always like this in games that only show their name.
+   click(view::OPEN_GAME, index("Counter-Strike 2"));
+   click(view::PEOPLE, 3);
+   assert_eq!(desk().shown().0.activity.party, Some([3, 5]));
+   click(view::STOP, 0);
+}
+
+#[test]
 fn turns_off_after_the_last_match() {
    let _fresh = Fresh::new();
    open("VALORANT");

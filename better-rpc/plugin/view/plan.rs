@@ -53,11 +53,14 @@ use crate::plugins::{
 const MATCHES_SHOWN: u32 = 5;
 
 pub(super) fn rows(desk: &Desk, width: f32) -> Vec<Row<'_>> {
-   let Some(team) = desk.draft.team() else {
+   let Some(team) = desk.draft.players() else {
       return Vec::new();
    };
    let plan = desk.draft.shown_plan();
-   let number = |key, number: u32, wanted: u32| chip(&number.to_string(), number == wanted, UiAction::new(key, u64::from(number)));
+   if desk.draft.team().is_none() {
+      let people = desk.draft.party.map_or(0, |[people, _]| people);
+      return vec![Row::new(ROW, move |_| people_of(team.most, "Not shown", people, width))];
+   }
    let mut rows = vec![
       Row::new(ROW, move |_| {
          let more = plan.matches.max(MATCHES_SHOWN) + 1;
@@ -68,10 +71,7 @@ pub(super) fn rows(desk: &Desk, width: f32) -> Vec<Row<'_>> {
          one("How many matches", row_of(chips), width)
       }),
       Row::new(ROW, move |_| {
-         let any = if team.is_shown { "Random" } else { "Not shown" };
-         let mut chips = vec![chip(say(any), plan.people == 0, UiAction::new(PEOPLE, 0))];
-         chips.extend((1..=team.most).map(|people| number(PEOPLE, people, plan.people)));
-         one("How many people are in your lobby", row_of(chips), width)
+         people_of(team.most, if team.is_shown { "Random" } else { "Not shown" }, plan.people, width)
       }),
    ];
    if plan.matches > 0 {
@@ -83,6 +83,17 @@ pub(super) fn rows(desk: &Desk, width: f32) -> Vec<Row<'_>> {
       }));
    }
    rows
+}
+
+fn number(key: u32, number: u32, chosen: u32) -> Ui {
+   chip(&number.to_string(), number == chosen, UiAction::new(key, u64::from(number)))
+}
+
+/// `any` is the name of the first one, that's 0.
+fn people_of(most: u32, any: &'static str, chosen: u32, width: f32) -> Ui {
+   let mut chips = vec![chip(say(any), chosen == 0, UiAction::new(PEOPLE, 0))];
+   chips.extend((1..=most).map(|people| number(PEOPLE, people, chosen)));
+   one("How many people are in your lobby", row_of(chips), width)
 }
 
 /// Which match it is, and how long it takes until all of them are over.
