@@ -59,6 +59,8 @@ pub(super) fn on_action(action: UiAction) -> bool {
       },
       view::BACK | view::FORWARD => {
          fields::type_or_not(false);
+         // Also if there is no other page.
+         library::leave_recent();
          library::travel(action.key == view::FORWARD);
       },
       view::LEAVE_RECENT => {

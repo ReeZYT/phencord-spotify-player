@@ -91,7 +91,7 @@ const SPACE: f32 = 6.0;
 const HIGHEST: f32 = 460.0;
 
 /// A window below the search field, over everything else. A click next to it closes
-/// it.
+/// it, `big` does the same for the rows at the top and at the bottom.
 pub(super) fn recent(scene: &Scene<'_>) -> [Ui; 2] {
    let behind = Panel {
       layer: Some(Layer::Clear),

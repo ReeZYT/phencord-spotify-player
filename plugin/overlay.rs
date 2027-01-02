@@ -244,7 +244,12 @@ pub(super) fn on_action(action: UiAction) -> bool {
       view::SORT_COLUMN => library::sort_column(action.arg),
       view::SHOW_SONGS => library::open_songs(),
       view::SHOW_SECTION => library::open_section(action.arg),
-      view::FULL => toggle_full(),
+      view::FULL => {
+         if library::leave_recent() {
+            fields::blur();
+         }
+         toggle_full();
+      },
       view::BIG_LYRICS => {
          fields::blur();
          library::show_lyrics();

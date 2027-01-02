@@ -36,6 +36,10 @@ use super::{
       on_key,
       fields,
       overlay,
+      parts::{
+         Layer,
+         Part as Drawn,
+      },
       preferences,
       scroll,
       state::Song,
@@ -55,7 +59,9 @@ use super::{
    playing,
    song,
    view::{
+      all,
       click_keys,
+      part,
       texts,
    },
 };
@@ -170,6 +176,40 @@ fn a_click_into_the_empty_search_shows_the_last_ones() {
    click(view::OPEN_ITEM, place(0, 0));
    let shelf = library::current().unwrap();
    assert!(shelf.query == "wann" && shelf.page() == Page::Found && fields::is_typing());
+   library::stop();
+}
+
+#[test]
+fn a_click_into_the_top_row_closes_the_recent_searches() {
+   let _lock = lock();
+   library::show_for_tests(Shelf {
+      history: vec![Item::List(list("Mix"))],
+      ..shelf()
+   });
+   // What a click on an empty place in the window does, next to the lists as well.
+   let press = || {
+      let window = window();
+      let layers = all(&window).into_iter().filter_map(|ui| {
+         match part(ui) {
+            Some(Drawn::Panel(panel)) if panel.layer == Some(Layer::Window) => Some(panel.press),
+            _ => None,
+         }
+      });
+      layers.collect::<Vec<_>>()
+   };
+   assert_eq!(press(), [None]);
+   click(view::FOCUS, 0);
+   let leave = UiAction::new(view::LEAVE_RECENT, 0);
+   assert_eq!(press(), [Some(leave), None], "not in the recent searches themselves");
+   click(view::FOCUS, 0);
+   assert!(has("Recent searches"), "the field is no empty place");
+   for key in [view::LEAVE_RECENT, view::BACK, view::FORWARD, view::FULL, view::FULL, view::HOME, view::PROFILE] {
+      click(view::FOCUS, 0);
+      assert!(has("Recent searches") && fields::is_typing());
+      click(key, 0);
+      assert!(!has("Recent searches") && !fields::is_typing(), "{key}");
+   }
+   assert_eq!(press(), [None]);
    library::stop();
 }
 

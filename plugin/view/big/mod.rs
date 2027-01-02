@@ -125,6 +125,7 @@ use super::{
       state::NowPlaying,
    },
    CLOSE,
+   LEAVE_RECENT,
    RESIZED,
    RESIZE_LISTS,
    RESIZE_SIDE,
@@ -272,6 +273,8 @@ pub(in super::super) fn big(scene: &Scene<'_>) -> Ui {
    };
    let window = Panel {
       layer: Some(Layer::Window),
+      // The rows at the top and at the bottom are next to the recent searches, too.
+      press: scene.shelf.shows_recent().then(|| UiAction::new(LEAVE_RECENT, 0)),
       ..panel(window, rows)
    };
    let shade = ElementStyle {
