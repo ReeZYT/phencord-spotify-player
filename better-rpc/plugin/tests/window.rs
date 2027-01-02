@@ -163,6 +163,7 @@ fn every_text_is_also_german() {
       include_str!("../view/change.rs"),
       include_str!("../view/fields.rs"),
       include_str!("../view/mod.rs"),
+      include_str!("../view/plan.rs"),
       include_str!("../view/presets.rs"),
       include_str!("../view/preview.rs"),
       include_str!("../activity.rs"),
@@ -198,4 +199,20 @@ fn everything_fits_into_the_window() {
          assert!(cut.iter().all(|text| text.starts_with("http") ), "{cut:?}");
       }
    }
+   // The longest texts of a game with matches.
+   click(view::OPEN_GAME, GAMES.iter().position(|game| game.title == "VALORANT").unwrap() as u64);
+   click(view::MATCHES, 12);
+   click(view::ACTIVATE, 0);
+   click(view::LAST_MATCH, 0);
+   for _ in 0..2 {
+      click(view::LAST_MATCH, 0);
+      for is_german in [false, true] {
+         set_german(is_german);
+         assert!(shown().iter().all(|text| !text.contains('…') || text.starts_with("http")));
+      }
+   }
+   while !desk().shown().0.is_over {
+      click(view::SKIP, 0);
+   }
+   assert!(shown().iter().all(|text| !text.contains('…') || text.starts_with("http")) && shown().iter().any(|text| text == "Nochmal"));
 }

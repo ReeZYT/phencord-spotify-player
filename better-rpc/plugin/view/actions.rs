@@ -31,6 +31,16 @@ pub(in super::super) const SKIP: u32 = 817;
 pub(in super::super) const DOTS: u32 = 818;
 /// The argument is the position in `Activity::modes` plus 1, and 0 is none of them.
 pub(in super::super) const MODE: u32 = 819;
+/// The argument is how many matches, 0 is without an end.
+pub(in super::super) const MATCHES: u32 = 820;
+/// The argument is how many people play together, 0 leaves it to the game.
+pub(in super::super) const PEOPLE: u32 = 821;
+/// The argument is 1 if nothing comes after the last match.
+pub(in super::super) const AFTER: u32 = 822;
+/// Plays all matches once more.
+pub(in super::super) const AGAIN: u32 = 823;
+/// Turns it off after the match that is going on, or not.
+pub(in super::super) const LAST_MATCH: u32 = 824;
 pub(in super::super) const ACTIVATE: u32 = 810;
 pub(in super::super) const STOP: u32 = 811;
 pub(in super::super) const SAVE: u32 = 812;

@@ -24,6 +24,7 @@ use super::{
       Change,
       Pace,
    },
+   plan::Plan,
 };
 
 pub(super) fn to_json(own: &[Own], live: Option<&Live>) -> Value {
@@ -39,6 +40,10 @@ pub(super) fn to_json(own: &[Own], live: Option<&Live>) -> Value {
          // The position can be another one after an update.
          Source::Game(index) => json["game"] = games::GAMES.get(index).map(|game| game.title).into(),
          Source::New => {},
+      }
+      if live.plan().matches > 0 {
+         // It goes on with the same match.
+         json["progress"] = json!({ "since": live.since, "luck": live.luck, "skipped": live.skipped, "last": live.last });
       }
       json
    });
@@ -62,12 +67,14 @@ pub(super) fn from_json(json: &Value, now: u64) -> (Vec<Own>, Option<Live>) {
          (None, Some(index)) => Source::Game(index),
          (None, None) => Source::New,
       };
+      let progress = &live["progress"];
       Live {
          activity: activity_from_json(live),
          source,
-         since: now,
-         luck: now,
-         skipped: 0,
+         since: progress["since"].as_u64().unwrap_or(now),
+         luck: progress["luck"].as_u64().unwrap_or(now),
+         skipped: progress["skipped"].as_u64().unwrap_or(0),
+         last: progress["last"].as_u64().and_then(|last| u32::try_from(last).ok()),
       }
    });
    (own, live)
@@ -102,6 +109,7 @@ fn activity_to_json(activity: &Activity) -> Value {
       "smallText": activity.small_text,
       "buttons": buttons_to_json(&activity.buttons),
       "change": change_to_json(activity.change),
+      "plan": activity.plan.to_json(),
       "app": activity.app.as_ref().map(|app| json!({ "id": app.id, "name": app.name })),
       "beforeMedal": before,
    })
@@ -170,6 +178,7 @@ fn activity_from_json(json: &Value) -> Activity {
       small_text:   text(&json["smallText"]),
       buttons:      buttons_from_json(&json["buttons"]),
       change:       change_from_json(&json["change"]),
+      plan:         Plan::from_json(&json["plan"]),
       app:          json["app"]["id"].as_u64().map(|id| App { id, name: text(&json["app"]["name"]) }),
       before_medal: before,
    }

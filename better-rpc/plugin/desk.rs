@@ -33,6 +33,7 @@ use super::{
       Change,
       Moment,
    },
+   plan::Plan,
    saved,
 };
 use crate::plugins::{
@@ -70,6 +71,8 @@ pub(super) struct Live {
    pub(super) luck:     u64,
    /// How far somebody has gone on in the preview before, in seconds.
    pub(super) skipped:  u64,
+   /// The number of the match that somebody wants to end it after, see `plan`.
+   pub(super) last:     Option<u32>,
 }
 
 pub(super) struct Desk {
@@ -93,6 +96,8 @@ pub(super) struct Desk {
    pub(super) since:       u64,
    /// How far the preview is ahead, in seconds.
    pub(super) ahead:       u64,
+   /// Whether the preview plays all matches again, while the live one is done with them.
+   pub(super) starts_over: bool,
    /// When others see the next thing, in ms since 1970. `None` if it stays the same.
    pub(super) next_at:     Option<u64>,
    /// Whether `clock` waits for that.
@@ -134,12 +139,14 @@ static DESK: Mutex<Desk> = Mutex::new(Desk {
       small_text:   String::new(),
       buttons:      [NO_BUTTON; 2],
       change:       Change::Never,
+      plan:         Plan { matches: 0, people: 0, is_off: false },
       app:          None,
       before_medal: None,
    },
    edited:      Vec::new(),
    since:       0,
    ahead:       0,
+   starts_over: false,
    next_at:     None,
    has_clock:   false,
    query:       String::new(),
@@ -176,7 +183,7 @@ impl Desk {
    pub(super) fn shown(&self) -> (Moment, u64) {
       let (since, luck, skipped) = self.start();
       let now = now();
-      let moment = moments::at(&self.draft, luck, now.saturating_sub(since) / 1000 + skipped);
+      let moment = moments::at(&self.draft, self.plan(), luck, now.saturating_sub(since) / 1000 + skipped);
       let time = now.saturating_sub(moment.timer_from(since, skipped)) / 1000;
       (moment, time)
    }
@@ -189,9 +196,8 @@ impl Desk {
 
    /// When the preview has started, its luck, and what was skipped. It counts from when it was
    /// activated, if that's the same.
-   fn start(&self) -> (u64, u64, u64) {
-      let live = self.live.as_ref().filter(|live| live.source == self.opened);
-      live.map_or((self.since, self.since, self.ahead), |live| (live.since, live.luck, live.skipped + self.ahead))
+   pub(super) fn start(&self) -> (u64, u64, u64) {
+      self.goes_on().map_or((self.since, self.since, self.ahead), |live| (live.since, live.luck, live.skipped + self.ahead))
    }
 
    /// The preview goes on to what comes next.
@@ -205,6 +211,7 @@ impl Desk {
    pub(super) fn restart(&mut self) {
       self.since = now();
       self.ahead = 0;
+      self.starts_over = false;
    }
 
    /// The application that Discord gets for it. `None` if somebody has to enter one first.
@@ -227,7 +234,7 @@ impl Desk {
 
    /// Whether the preview is exactly what others see.
    pub(super) fn is_draft_live(&self) -> bool {
-      self.live.as_ref().is_some_and(|live| live.source == self.opened && live.activity.looks_like(&self.draft)) && self.ahead == 0
+      self.live.as_ref().is_some_and(|live| live.source == self.opened && live.activity.looks_like(&self.draft)) && self.ahead == 0 && !self.starts_over
    }
 
    /// Your presets, and then the games. Only what fits to the search.
@@ -275,6 +282,7 @@ fn as_game(last: &Activity, index: usize) -> Activity {
       }
       game.change = last.change;
    }
+   game.plan = last.plan;
    if has_medal {
       medal::add(&mut game);
    }
@@ -288,6 +296,7 @@ pub(super) fn load(json: &Value) {
          live.activity = as_game(&live.activity, index);
       }
    }
+   let live = live.and_then(Live::after_restart);
    let mut desk = desk();
    desk.own = own;
    desk.live = live;

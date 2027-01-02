@@ -20,6 +20,7 @@ use super::{
       row_of,
       side_by_side,
    },
+   plan,
 };
 use crate::plugins::{
    api::{
@@ -50,6 +51,7 @@ pub(super) fn rows(desk: &Desk, width: f32) -> Vec<Row<'_>> {
    if rows.is_empty() || !desk.is_game() {
       rows.push(Row::new(ROW, move |_| one("Changes by itself", ways(desk), width)));
    }
+   rows.extend(plan::rows(desk, width));
    if let Change::Steps { is_random, pace } = desk.draft.change() {
       rows.push(Row::new(ROW, move |_| one("In which order", orders(is_random, pace), width)));
       rows.push(Row::new(ROW, move |_| one("How long one text stays", paces(is_random, pace), width)));
@@ -59,7 +61,7 @@ pub(super) fn rows(desk: &Desk, width: f32) -> Vec<Row<'_>> {
    rows
 }
 
-fn one(label: &'static str, chips: Ui, width: f32) -> Ui {
+pub(super) fn one(label: &'static str, chips: Ui, width: f32) -> Ui {
    side_by_side(vec![labeled(label, chips, width)])
 }
 

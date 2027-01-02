@@ -2,6 +2,7 @@
 
 mod moments;
 mod people;
+mod plan;
 mod presets;
 mod window;
 

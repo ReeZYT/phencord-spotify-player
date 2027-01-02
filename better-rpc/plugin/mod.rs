@@ -29,6 +29,7 @@ mod medal;
 mod moments;
 mod people;
 #[cfg_attr(test, allow(dead_code))] mod pictures;
+mod plan;
 mod saved;
 mod settings;
 #[cfg(test)] mod tests;
@@ -246,6 +247,11 @@ impl NativePlugin for BetterRpc {
          view::MEDAL => changes::set_medal(action.arg == 1),
          view::MODE => changes::set_mode(index),
          view::CHANGE => changes::set_change(action.arg),
+         view::MATCHES => plan::set_matches(action.arg),
+         view::PEOPLE => plan::set_people(action.arg),
+         view::AFTER => plan::set_off(action.arg == 1),
+         view::AGAIN => plan::again(),
+         view::LAST_MATCH => plan::end_after_match(),
          view::SKIP => desk::desk().skip(),
          view::TIMER => changes::set_timer(action.arg == 1),
          view::ACTIVATE => changes::activate(),

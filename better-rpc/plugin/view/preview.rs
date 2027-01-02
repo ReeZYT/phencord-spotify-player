@@ -30,6 +30,7 @@ use super::{
    SKIP,
    fields::chip,
    picture,
+   plan,
 };
 use crate::plugins::{
    api::{
@@ -105,12 +106,21 @@ pub(super) fn preview(desk: &Desk, width: f32) -> Ui {
          words(say("Live preview"), Font::HEADING, inside, UiColor::Strong),
          words(say(about), Font::SMALL, inside, color),
       ])),
-      card(desk, &moment.activity, seconds, inside),
-      words(say("In the list of members"), Font::TINY, inside, UiColor::Muted),
-      member(desk, inside),
    ];
+   if moment.is_over && desk.plan().is_off {
+      rows.push(paragraph(say("Others don't see anything after the last match"), Font::SMALL, inside, UiColor::Strong));
+   } else {
+      rows.extend([
+         card(desk, &moment.activity, seconds, inside),
+         words(say("In the list of members"), Font::TINY, inside, UiColor::Muted),
+         member(desk, inside),
+      ]);
+   }
    if let Some(until) = moment.until {
       rows.insert(2, next(until.saturating_sub(desk.reached()), inside));
+   }
+   if let Some(progress) = plan::of_preview(desk, inside) {
+      rows.insert(1, progress);
    }
    rows.extend(notes(desk).into_iter().map(|(text, color)| paragraph(text, Font::SMALL, inside, color)));
    pane(look, vec![boxed(panel(parts, rows))])

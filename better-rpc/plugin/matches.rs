@@ -29,12 +29,27 @@ pub(super) enum Basis {
 pub(super) struct Play {
    pub(super) script: fn(&mut Stage),
    pub(super) basis:  Basis,
+   /// Only if every script is a match with an end.
+   pub(super) team:   Option<Team>,
+}
+
+/// Who can play together.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Team {
+   pub(super) most:     u32,
+   /// Whether the script always shows how many there are.
+   pub(super) is_shown: bool,
 }
 
 const MINUTE: u64 = 60;
 
 fn picture_of(app: &str, id: &str) -> String {
    format!("https://cdn.discordapp.com/app-assets/{app}/{id}.png")
+}
+
+/// After the last match somebody only sits there.
+const fn before_match(stage: &Stage) -> &'static str {
+   if stage.is_over() { "In Lobby" } else { "In Queue" }
 }
 
 const PUBG: &str = "530196305138417685";
@@ -51,7 +66,14 @@ pub(super) fn pubg(stage: &mut Stage) {
       ("Deston", "994121184931229717"),
       ("Sanhok", "1313732945718284288"),
    ];
-   let (mode, size) = stage.usual(1, &[("solo", 1), ("duo", 2), ("squad", 4), ("squad", 4)]);
+   let (mode, size) = match stage.people() {
+      Some(1) => ("solo", 1),
+      Some(2) => ("duo", 2),
+      Some(people) => ("squad", people),
+      None => stage.usual(1, &[("solo", 1), ("duo", 2), ("squad", 4), ("squad", 4)]),
+   };
+   // It's in the text already.
+   stage.set_party(None);
    stage.set_picture(picture_of(PUBG, LOBBY), "");
    stage.restart_timer();
    stage.show("In Lobby", mode, [45, 3 * MINUTE]);
@@ -65,7 +87,7 @@ pub(super) fn pubg(stage: &mut Stage) {
       // Every fight can be the last one.
       if stage.happens(30) {
          alive -= 1;
-         if alive > 0 && stage.happens(100 / (alive + 1)) {
+         if alive > 0 && stage.happens(100 / u64::from(alive + 1)) {
             // You were the one, the others go on.
             stage.show(&format!("{map}, Watching, {alive}/{size}"), mode, [MINUTE, 6 * MINUTE]);
             return;
@@ -90,8 +112,11 @@ pub(super) fn league(stage: &mut Stage) {
       &[("Darius", "403244885798420480"), ("Garen", "403244908502056970"), ("Sett", "735207737180553246"), ("Teemo", "403245048877023232")],
       &[("Thresh", "403245050852802561"), ("Blitzcrank", "403244871323877386"), ("Morgana", "403244982036594688"), ("Pyke", "654851254463496202")],
    ];
-   let (mode, time) = stage.usual(2, &[("ARAM: Mayhem", [13, 24]), ("ARAM: Mayhem", [13, 24]), ("Swiftplay", [13, 27]), ("Ranked Flex", [19, 41])]);
-   stage.set_party(Some([stage.usual(3, &[1, 1, 2, 3, 5]), 5]));
+   const MODES: &[(&str, [u64; 2])] = &[("ARAM: Mayhem", [13, 24]), ("ARAM: Mayhem", [13, 24]), ("Swiftplay", [13, 27]), ("Ranked Flex", [19, 41])];
+   let people = stage.people().unwrap_or_else(|| stage.usual(3, &[1, 1, 2, 3, 5]));
+   // Four people can't play Ranked Flex together.
+   let (mode, time) = stage.usual(2, if people == 4 { &MODES[..3] } else { MODES });
+   stage.set_party(Some([people, 5]));
    stage.set_picture(picture_of(LOGO[0], LOGO[1]), "");
    stage.show_whole_time();
    stage.show(mode, "", [30, 3 * MINUTE]);
@@ -146,15 +171,20 @@ fn rounds(stage: &mut Stage, goal: u64, time: [u64; 2], line: &dyn Fn(u64, u64) 
 
 pub(super) fn valorant(stage: &mut Stage) {
    // Only how many are in the party.
-   stage.set_party(Some([stage.usual(1, &[1, 2, 2, 3, 5]), 5]));
+   let people = stage.people().unwrap_or_else(|| stage.usual(1, &[1, 2, 2, 3, 5]));
+   stage.set_party(Some([people, 5]));
+   // The same for Competitive.
+   let mode = if people == 4 { "Unrated" } else { "Competitive" };
+   stage.restart_timer();
    stage.show("", "", [3 * MINUTE, 8 * MINUTE]);
    let map = stage.any(&["Ascent", "Bind", "Haven", "Lotus", "Split", "Sunset", "Abyss", "Corrode"]);
    stage.restart_timer();
-   rounds(stage, 13, [75, 130], &|ours, theirs| [format!("Competitive ({map}) {ours} - {theirs}"), String::new()]);
+   rounds(stage, 13, [75, 130], &|ours, theirs| [format!("{mode} ({map}) {ours} - {theirs}"), String::new()]);
 }
 
 pub(super) fn rocket_league(stage: &mut Stage) {
-   let mode = stage.usual(1, &["Ranked Duos", "Ranked Duos", "Ranked Standard"]);
+   let modes = ["Ranked Duos", "Ranked Duos", "Ranked Standard"];
+   let mode = if stage.people() == Some(3) { modes[2] } else { stage.usual(1, &modes) };
    stage.restart_timer();
    stage.show("", "", [40, 3 * MINUTE]);
    stage.restart_timer();
@@ -222,7 +252,8 @@ pub(super) fn warzone(stage: &mut Stage) {
 }
 
 pub(super) fn counter_strike(stage: &mut Stage) {
-   stage.show("Premier", "In Queue", [MINUTE, 5 * MINUTE]);
+   let state = before_match(stage);
+   stage.show("Premier", state, [MINUTE, 5 * MINUTE]);
    let map = stage.any(&["Mirage", "Inferno", "Dust II", "Nuke", "Ancient", "Overpass", "Train"]);
    rounds(stage, 13, [70, 125], &|ours, theirs| [format!("Premier - {map}"), format!("{ours} : {theirs}")]);
 }
@@ -234,13 +265,15 @@ pub(super) fn siege(stage: &mut Stage) {
 }
 
 pub(super) fn overwatch(stage: &mut Stage) {
-   stage.show("Competitive", "In Queue", [2 * MINUTE, 6 * MINUTE]);
+   let state = before_match(stage);
+   stage.show("Competitive", state, [2 * MINUTE, 6 * MINUTE]);
    let map = stage.any(&["King's Row", "Ilios", "Lijiang Tower", "Dorado", "Hollywood", "Numbani", "Busan", "Rialto"]);
    stage.show("Competitive", map, [9 * MINUTE, 19 * MINUTE]);
 }
 
 pub(super) fn rivals(stage: &mut Stage) {
-   stage.show("Competitive", "In Queue", [MINUTE, 3 * MINUTE]);
+   let state = before_match(stage);
+   stage.show("Competitive", state, [MINUTE, 3 * MINUTE]);
    let map = stage.any(&["Tokyo 2099", "Yggsgard", "Klyntar", "Intergalactic Empire of Wakanda", "Hydra Charteris Base"]);
    stage.show("Competitive", map, [10 * MINUTE, 21 * MINUTE]);
 }

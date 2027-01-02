@@ -10,6 +10,7 @@ use super::{
    games,
    matches::Play,
    medal,
+   plan::Plan,
 };
 
 /// Whether the lines of a preset change by themselves.
@@ -95,6 +96,10 @@ pub(super) struct Moment {
    pub(super) until:       Option<u64>,
    /// Whether the picture changes as well.
    pub(super) has_picture: bool,
+   /// Which match it is, or the last one. 0 if it has none.
+   pub(super) number:      u32,
+   /// Whether all matches of the plan are over.
+   pub(super) is_over:     bool,
 }
 
 impl Moment {
@@ -106,12 +111,14 @@ impl Moment {
 }
 
 /// What `activity` shows `now` seconds after `start`, which also decides what comes.
-pub(super) fn at(activity: &Activity, start: u64, now: u64) -> Moment {
+pub(super) fn at(activity: &Activity, plan: Plan, start: u64, now: u64) -> Moment {
    let mut moment = Moment {
       activity:    activity.clone(),
       from:        0,
       until:       None,
       has_picture: false,
+      number:      0,
+      is_over:     false,
    };
    let shown = match activity.change() {
       Change::Never => return moment,
@@ -120,10 +127,15 @@ pub(super) fn at(activity: &Activity, start: u64, now: u64) -> Moment {
          let Some(play) = games::find(title).and_then(|game| game.play) else {
             return moment;
          };
-         let mut stage = Stage::new(start, now);
+         let mut stage = Stage::new(play, plan, start, now);
+         let mut number = 0;
          while stage.shown.is_none() {
+            stage.is_over = plan.matches > 0 && number == plan.matches;
+            number += u32::from(!stage.is_over);
             (play.script)(&mut stage);
          }
+         moment.is_over = stage.is_over;
+         moment.number = if play.team.is_some() { number } else { 0 };
          stage.shown.unwrap_or_default()
       },
    };
@@ -138,8 +150,21 @@ pub(super) fn at(activity: &Activity, start: u64, now: u64) -> Moment {
       moment.has_picture = true;
    }
    moment.from = shown.from;
-   moment.until = Some(shown.until);
+   moment.until = shown.until;
    moment
+}
+
+/// When the last match is over, in seconds after `start`. `None` if there's always another one.
+pub(super) fn end(activity: &Activity, plan: Plan, start: u64) -> Option<u64> {
+   let Change::LikeGame(title) = activity.change() else {
+      return None;
+   };
+   let play = games::find(title)?.play.filter(|_| plan.matches > 0)?;
+   let mut stage = Stage::new(play, plan, start, u64::MAX);
+   for _ in 0..plan.matches {
+      (play.script)(&mut stage);
+   }
+   Some(stage.now)
 }
 
 #[derive(Clone, Debug, Default)]
@@ -149,7 +174,8 @@ pub(super) struct Shown {
    party:   Option<[u32; 2]>,
    picture: Option<(String, String)>,
    from:    u64,
-   until:   u64,
+   /// `None` if nothing comes after it.
+   until:   Option<u64>,
 }
 
 /// Where the games of `matches` play. A script shows one thing after the other until it has
@@ -164,33 +190,43 @@ pub(super) struct Stage {
    party:   Option<[u32; 2]>,
    picture: Option<(String, String)>,
    shown:   Option<Shown>,
+   /// How many people somebody wants, 0 if that's up to the script.
+   people:  u32,
+   /// All matches were played. The first thing that the script shows stays then.
+   is_over: bool,
 }
 
 impl Stage {
-   pub(super) fn new(start: u64, wanted: u64) -> Self {
+   fn new(play: Play, plan: Plan, start: u64, wanted: u64) -> Self {
+      let most = play.team.map_or(0, |team| team.most);
+      let people = plan.people.min(most);
       Self {
          luck: Luck(start),
          start,
          now: 0,
          wanted,
          from: 0,
-         party: None,
+         party: Some([people, most]).filter(|_| people > 0),
          picture: None,
          shown: None,
+         people,
+         is_over: false,
       }
    }
 
    /// Shows both lines for some seconds.
    pub(super) fn show(&mut self, details: &str, state: &str, [least, most]: [u64; 2]) {
-      self.now += self.luck.between(least.max(1), most.max(1));
-      if self.shown.is_none() && self.now > self.wanted {
+      if !self.is_over {
+         self.now += self.luck.between(least.max(1), most.max(1));
+      }
+      if self.shown.is_none() && (self.is_over || self.now > self.wanted) {
          self.shown = Some(Shown {
             details: details.to_owned(),
             state:   state.to_owned(),
             party:   self.party,
             picture: self.picture.clone(),
             from:    self.from,
-            until:   self.now,
+            until:   Some(self.now).filter(|_| !self.is_over),
          });
       }
    }
@@ -203,6 +239,16 @@ impl Stage {
    /// The timer counts from the start of the game, not from the one of the match.
    pub(super) fn show_whole_time(&mut self) {
       self.from = 0;
+   }
+
+   /// Whether nobody wants to play another match.
+   pub(super) const fn is_over(&self) -> bool {
+      self.is_over
+   }
+
+   /// How many people somebody wants to play with. `None` if that's up to the script.
+   pub(super) fn people(&self) -> Option<u32> {
+      Some(self.people).filter(|people| *people > 0)
    }
 
    /// How many play together, and how many could.
@@ -278,7 +324,7 @@ fn steps(activity: &Activity, is_random: bool, pace: Pace, start: u64, now: u64)
          return Shown {
             details,
             state,
-            until,
+            until: Some(until),
             ..Shown::default()
          };
       }
@@ -329,7 +375,7 @@ impl Activity {
       }
       match input {
          Input::Details | Input::State => true,
-         Input::Large | Input::LargeText => at(self, 0, 0).has_picture,
+         Input::Large | Input::LargeText => at(self, Plan::default(), 0, 0).has_picture,
          _ => false,
       }
    }

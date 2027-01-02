@@ -27,6 +27,7 @@ use super::{
       Change,
       parts,
    },
+   redraw,
    saved::next_id,
 };
 
@@ -117,7 +118,9 @@ pub(super) fn set_change(number: u64) {
       desk.draft.party = moment.activity.party;
    } else if desk.is_game() {
       // Without what has stayed there from the last time.
+      let plan = desk.draft.plan;
       desk.draft = desk.original(desk.opened).unwrap_or_default();
+      desk.draft.plan = plan;
    }
    desk.draft.change = change;
    desk.restart();
@@ -174,11 +177,12 @@ pub(super) fn activate() {
       return;
    }
    // Changes don't start the timer again, another preset does.
-   let same = desk.live.as_ref().filter(|live| live.source == desk.opened).map(|live| (live.since, live.luck, live.skipped + desk.ahead));
+   let same = desk.goes_on().map(|live| (live.since, live.luck, live.skipped + desk.ahead));
    let (since, luck, skipped) = same.unwrap_or_else(|| {
       // Others begin with what the preview has reached, or with all of the first thing if it's
       // still there.
-      let has_gone_on = desk.shown().0.until != moments::at(&desk.draft, desk.since, 0).until;
+      let moment = desk.shown().0;
+      let has_gone_on = !moment.is_over && moment.until != moments::at(&desk.draft, desk.plan(), desk.since, 0).until;
       (now(), desk.since, if has_gone_on { desk.reached() } else { 0 })
    });
    desk.live = Some(Live {
@@ -187,8 +191,10 @@ pub(super) fn activate() {
       since,
       luck,
       skipped,
+      last: None,
    });
    desk.ahead = 0;
+   desk.starts_over = false;
    desk.say("Others see it now");
    drop(desk);
    publish();
@@ -219,18 +225,31 @@ fn sending() -> MutexGuard<'static, ()> {
 fn send() {
    let mut desk = desk();
    let live = desk.live.as_ref().and_then(|live| Some((live, desk.app_of(&live.activity)?)));
-   let (mut snapshot, mut party, mut next_at) = (None, None, None);
+   let (mut snapshot, mut party, mut next_at, mut ended) = (None, None, None, None);
    if let Some((live, app_id)) = live {
-      let moment = moments::at(&live.activity, live.luck, now().saturating_sub(live.since) / 1000 + live.skipped);
+      let moment = live.moment();
+      ended = Some(live.source).filter(|_| moment.is_over && live.plan().is_off);
       snapshot = Some(moment.activity.snapshot(&app_id, moment.timer_from(live.since, live.skipped)));
       party = moment.activity.shown_party();
       next_at = moment.until.map(|until| live.since + until.saturating_sub(live.skipped) * 1000);
+   }
+   if let Some(source) = ended {
+      (snapshot, party) = (None, None);
+      desk.live = None;
+      if desk.opened == source {
+         desk.restart();
+      }
+      desk.say("The last match is over, others don't see it anymore");
    }
    desk.next_at = next_at;
    clock::start(&mut desk);
    drop(desk);
    if !crate::wasm_bridge::show_better_rpc(snapshot.as_ref(), party) {
       self::desk().say("Phencord didn't take it");
+   }
+   if ended.is_some() {
+      save();
+      redraw();
    }
 }
 

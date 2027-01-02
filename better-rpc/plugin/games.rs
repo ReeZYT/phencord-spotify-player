@@ -52,7 +52,19 @@ impl Game {
    }
 
    const fn plays(mut self, script: fn(&mut Stage), basis: matches::Basis) -> Self {
-      self.play = Some(Play { script, basis });
+      self.play = Some(Play {
+         script,
+         basis,
+         team: None,
+      });
+      self
+   }
+
+   /// It's played in matches, with up to `most` people together.
+   const fn with_team(mut self, most: u32, is_shown: bool) -> Self {
+      if let Some(play) = &mut self.play {
+         play.team = Some(matches::Team { most, is_shown });
+      }
       self
    }
 
@@ -115,21 +127,21 @@ pub(super) fn named(name: &str) -> Option<&'static Game> {
 #[rustfmt::skip]
 pub(super) const GAMES: &[Game] = &[
    game("Roblox", "363445589247131668/f2b60e350a2097289b3b0b877495e55f").named("ROBLOX").with_modes(ROBLOX),
-   game("Counter-Strike 2", "1158877933042143272/558f5a26ecb3b17c3dea3d15c1df537a").plays(matches::counter_strike, OnlyName),
-   game("League of Legends", "1402418696126992445/7c99428541032ac02ec6981d88b78fb7").plays(matches::league, Similar),
+   game("Counter-Strike 2", "1158877933042143272/558f5a26ecb3b17c3dea3d15c1df537a").plays(matches::counter_strike, OnlyName).with_team(5, false),
+   game("League of Legends", "1402418696126992445/7c99428541032ac02ec6981d88b78fb7").plays(matches::league, Similar).with_team(5, true),
    game("Minecraft", "1402418491272986635/166fbad351ecdd02d11a3b464748f66b").with_modes(MINECRAFT),
-   game("Fortnite", "1402418703554842694/c1864b38910c209afd5bf6423b672022").plays(matches::fortnite, Similar),
-   game("VALORANT", "700136079562375258/11f81959f4fdd76ca6c39c59eac256c1").plays(matches::valorant, Known),
+   game("Fortnite", "1402418703554842694/c1864b38910c209afd5bf6423b672022").plays(matches::fortnite, Similar).with_team(4, false),
+   game("VALORANT", "700136079562375258/11f81959f4fdd76ca6c39c59eac256c1").plays(matches::valorant, Known).with_team(5, true),
    game("Grand Theft Auto V", "1421192030440263791/419a062fd532ffb5abff6ea227d7c003").named("Grand Theft Auto V Enhanced"),
-   game("Rocket League", "356877880938070016/a74899a5190c48a3e6ce9f8d2eaff348").plays(matches::rocket_league, Known),
-   game("Call of Duty", "1539812812854132867/532b24566a2cdde9646052b7e4d43bc0").plays(matches::warzone, OnlyName),
+   game("Rocket League", "356877880938070016/a74899a5190c48a3e6ce9f8d2eaff348").plays(matches::rocket_league, Known).with_team(3, false),
+   game("Call of Duty", "1539812812854132867/532b24566a2cdde9646052b7e4d43bc0").plays(matches::warzone, OnlyName).with_team(4, false),
    game("Call of Duty: MW4", "1554868854029811803/84f274b530d0eca2a8806a7c99e5956e").named("Call of Duty®: Modern Warfare 4"),
    game("EA Sports FC 26", "1421154726023532544/e9cd3aff85473f6d4e19ba9bf1b443f7"),
-   game("Overwatch", "356875221078245376/a60bb76ba4d4acafbd4cb9aad6e61739").plays(matches::overwatch, OnlyName),
-   game("Apex Legends", "542075586886107149/91fac0600c5b6527c1aea95a93c6a8e0").plays(matches::apex, Similar),
-   game("Rainbow Six Siege", "356876590342340608/01125e693db476e6f83f7d9769080fd0").plays(matches::siege, Similar),
+   game("Overwatch", "356875221078245376/a60bb76ba4d4acafbd4cb9aad6e61739").plays(matches::overwatch, OnlyName).with_team(5, false),
+   game("Apex Legends", "542075586886107149/91fac0600c5b6527c1aea95a93c6a8e0").plays(matches::apex, Similar).with_team(3, false),
+   game("Rainbow Six Siege", "356876590342340608/01125e693db476e6f83f7d9769080fd0").plays(matches::siege, Similar).with_team(5, false),
    game("Battlefield 6", "1425690433018925056/385864ebfdda22c76c0bd944c8722efd"),
-   game("Marvel Rivals", "1314395942253756416/2dd7882b887306ab5afad03452869ad8").plays(matches::rivals, Similar),
+   game("Marvel Rivals", "1314395942253756416/2dd7882b887306ab5afad03452869ad8").plays(matches::rivals, Similar).with_team(6, false),
    game("ARC Raiders", "1432419613165228174/7ce8aa26a0dd472740eebeb9c25e6577"),
    game("Among Us", "1402418440685486130/e6cf30ebdaf6e657f636f391b29f06f8"),
    game("BeamNG.drive", "363413743335374859/7cdf03d0914abf557c372f81182b4039"),
@@ -150,13 +162,13 @@ pub(super) const GAMES: &[Game] = &[
    game("Lethal Company", "1167674267748540516/4f1ee29121b9a0f4dfcc4ce6bb9bd5af"),
    game("osu!", "1402418239342120960/ea86f6c52576847a7cb81f1c1faa18a3").plays(matches::osu, Known),
    game("Palworld", "1197827812623650866/f2039761488809de552d44ebc6739ffe"),
-   game("PUBG", "1402418717781921935/9d616d0c960ff87c3bc6beb9475362f5").named("PUBG: BATTLEGROUNDS").plays(matches::pubg, Known),
+   game("PUBG", "1402418717781921935/9d616d0c960ff87c3bc6beb9475362f5").named("PUBG: BATTLEGROUNDS").plays(matches::pubg, Known).with_team(4, true),
    game("R.E.P.O.", "1344368447928401961/7ca82489f26e61746f10274de3929e47"),
    game("Red Dead Redemption 2", "1402418648332898466/86479a5f873535f5b432c738a0bb400c"),
    game("Rust", "1402418594532298837/9ab7e18473429b016307b867e6c924a4"),
    game("Sea of Thieves", "1402418082366095493/1a71e40399e3d8b311b9455dd8ca28d9"),
    game("Stardew Valley", "359509387670192128/1e84012079d438b46bbb3c3bf2a409bb"),
-   game("Teamfight Tactics", "1549082450502623313/da1e6670ec826300ad3dc50157a6ba16").plays(matches::tactics, OnlyName),
+   game("Teamfight Tactics", "1549082450502623313/da1e6670ec826300ad3dc50157a6ba16").plays(matches::tactics, OnlyName).with_team(3, false),
    game("Terraria", "1402418344912752671/4c3c185abc0dfb4cb1ec5612de4d7366"),
    game("THE FINALS", "1182713227491147776/b5e88216b2c5f93553c2d53bd859aff9"),
    game("The Sims 4", "359509007423242240/06273f5ee526b4ee9bd35ec60d707582"),

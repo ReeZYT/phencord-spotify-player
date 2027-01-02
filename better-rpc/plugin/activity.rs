@@ -7,6 +7,7 @@ use phencord_sdk::types_v2_system::{
 
 use super::{
    games,
+   matches::Team,
    medal::{
       self,
       Before,
@@ -15,6 +16,7 @@ use super::{
       self,
       Change,
    },
+   plan::Plan,
 };
 
 /// The most that Discord takes for a text, and the least if there is one.
@@ -156,6 +158,8 @@ pub(super) struct Activity {
    pub(super) buttons:      [Button; 2],
    /// Whether both lines change by themselves.
    pub(super) change:       Change,
+   /// How many matches, only if it changes like a game that has some.
+   pub(super) plan:         Plan,
    /// Only there if it was copied from somebody.
    pub(super) app:          Option<App>,
    /// Only there with the tick for Medal.
@@ -234,6 +238,22 @@ impl Activity {
       self.party.filter(|_| !medal::is_on(self))
    }
 
+   /// Who can play together, if it changes like a game that has matches.
+   pub(super) fn team(&self) -> Option<Team> {
+      if matches!(self.change(), Change::LikeGame(_)) { self.play()?.1.team } else { None }
+   }
+
+   /// Without what doesn't change anything.
+   pub(super) fn shown_plan(&self) -> Plan {
+      self.team().map_or_else(Plan::default, |team| {
+         Plan {
+            matches: self.plan.matches,
+            people:  self.plan.people.min(team.most),
+            is_off:  self.plan.is_off && self.plan.matches > 0,
+         }
+      })
+   }
+
    /// Whether others would see the same.
    pub(super) fn looks_like(&self, other: &Self) -> bool {
       let without_title = |activity: &Self| {
@@ -241,6 +261,7 @@ impl Activity {
             title: String::new(),
             app: None,
             change: activity.change(),
+            plan: activity.shown_plan(),
             before_medal: None,
             ..activity.clone()
          };

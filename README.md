@@ -68,7 +68,7 @@ Please don't abuse it. Others can only mute you as a whole, and there is no limi
 
 ### Better CustomRPC
 
-Shows others what you play. It has presets for 49 games, and you can make your own ones or save the activity of somebody else from their profile. You see a live preview before you turn it on. Games with rounds change by themselves, and with one tick it looks like you record clips with Medal. The button with the gamepad next to your name opens it. Turn off Phencord's own CustomRPC, or others could see that one instead.
+Shows others what you play. It has presets for 49 games, and you can make your own ones or save the activity of somebody else from their profile. You see a live preview before you turn it on. Games with rounds change by themselves. You choose how many rounds and how many people, and whether you stay in the lobby or it turns off after the last one. With one tick it looks like you record clips with Medal. The button with the gamepad next to your name opens it. Turn off Phencord's own CustomRPC, or others could see that one instead.
 
 ![Better CustomRPC with its presets and the live preview](docs/better-customrpc.png)
 

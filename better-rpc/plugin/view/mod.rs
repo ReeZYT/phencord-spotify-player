@@ -12,6 +12,7 @@ mod actions;
 mod bar;
 mod change;
 mod fields;
+mod plan;
 mod presets;
 mod preview;
 

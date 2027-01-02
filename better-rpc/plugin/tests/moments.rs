@@ -23,6 +23,7 @@ use super::{
          Pace,
          at,
       },
+      plan::Plan,
       typing,
       view,
    },
@@ -49,11 +50,11 @@ fn playing(title: &'static str) -> Activity {
 fn all(activity: &Activity, start: u64, time: u64) -> Vec<(Activity, u64)> {
    let (mut all, mut now) = (Vec::new(), 0);
    while now < time {
-      let moment = at(activity, start, now);
+      let moment = at(activity, activity.shown_plan(), start, now);
       let until = moment.until.unwrap();
       assert!(until > now && moment.from <= now);
       // The same for the whole time.
-      assert_eq!(moment, at(activity, start, until - 1));
+      assert_eq!(moment, at(activity, activity.shown_plan(), start, until - 1));
       all.push((moment.activity, until - now));
       now = until;
    }
@@ -144,7 +145,7 @@ fn goes_through_your_own_texts() {
 
    // Broken numbers stay as they are, and every text has to be long enough.
    activity.details = "{5} {a-b} {1-2".to_owned();
-   assert_eq!(at(&activity, 0, 0).activity.details, "{5} {a-b} {1-2");
+   assert_eq!(at(&activity, Plan::default(), 0, 0).activity.details, "{5} {a-b} {1-2");
    activity.details = "Lobby | x".to_owned();
    assert_eq!(activity.problems().first().map(|(input, _)| *input), Some(Input::Details));
    // Many short ones are fine, others never see them together.
@@ -193,7 +194,7 @@ fn others_see_what_the_preview_has_reached() {
    // What is sent right now.
    let live = || {
       let live = desk().live.clone().unwrap();
-      let moment = at(&live.activity, live.luck, now().saturating_sub(live.since) / 1000 + live.skipped);
+      let moment = live.moment();
       let time = now().saturating_sub(moment.timer_from(live.since, live.skipped)) / 1000;
       (moment, time)
    };

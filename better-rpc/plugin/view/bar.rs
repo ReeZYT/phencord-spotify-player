@@ -24,6 +24,7 @@ use super::{
    STOP,
    gray_button,
    green_button,
+   plan,
    text_button,
 };
 use crate::plugins::{
@@ -85,7 +86,16 @@ pub(super) fn bar(desk: &Desk, width: f32) -> Ui {
       width: FULL,
       ..ElementStyle::default()
    };
-   pane(around, vec![boxed(panel(look, parts))])
+   let mut rows = vec![boxed(panel(look, parts))];
+   if let Some(progress) = desk.live.as_ref().and_then(|live| plan::of_live(live, width + BUTTONS)) {
+      let look = ElementStyle {
+         padding: edges(0.0, 12.0, 12.0, SPACE),
+         width: FULL,
+         ..ElementStyle::default()
+      };
+      rows.push(boxed(panel(look, vec![progress])));
+   }
+   pane(around, rows)
 }
 
 fn buttons(desk: &Desk) -> Ui {
