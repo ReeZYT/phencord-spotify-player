@@ -251,7 +251,7 @@ Not every song is in there. If there are no lyrics with times, the player looks 
 
 ## More extensions
 
-The download has two more plugins in it. Both are off until you turn them on under User Settings > Phencord Settings > Plugins.
+The download has three more plugins in it. All of them are off until you turn them on under User Settings > Phencord Settings > Plugins.
 
 **Soundboard** plays your own sounds into your microphone, without a virtual audio cable and without Krisp cutting them off. It has folders, favorites, a search and shortcuts, and opens with the button with the nine pads next to your name. MP3, WAV, OGG, FLAC and M4A work.
 
@@ -260,6 +260,12 @@ Please don't abuse it. Others can't mute it like Discord's soundboard, only you 
 **Animations** makes Discord move. Messages, channels, members and friends glide in one after another when you open a chat or a server. New messages, right click menus, popups and the pages of the settings do that too. You can choose between smooth, bouncy and only fading, make it faster or slower, and turn off the parts that you don't want.
 
 Things only move when they open. When something closes, Discord takes it away at once, so there's nothing left to move. If animations are turned off in Windows, they are off here too.
+
+**BetterCustomRPC** shows others what you play. It has presets for 49 games with pictures, like Roblox, Counter-Strike 2, League of Legends and Minecraft, and you can save your own ones. The games stay as they are, **Edit a copy** makes one of them yours so that you can change everything in it. With the tick for Medal, any of them looks like you record clips of it. Games that show more than their name, like PUBG or League of Legends, change by themselves while they're live: lobby, match, map and score, one match after the other. In Roblox and Minecraft you choose what you play in it, others see the new one right away and the timer goes on. In your own presets you can write several texts into a line with `|` between them, they take turns. The menu behind the dots on an activity, in the profile of a person, can save it as a preset. The gear in the list of plugins opens everything, and so does the button with the gamepad next to your name.
+
+The preview on the right looks like your profile in Discord, with the timer and the buttons. Nobody else sees it until you click on **Activate**, and then they see exactly what it has reached. The timer counts from that click and never jumps, only games like PUBG and League of Legends start it again with every match, like the real ones. What is live stays live after a restart, the timer starts again then.
+
+The games use their own application at Discord, so that voice channels show their name and icon as well. For everything that Discord doesn't know it needs the ID of an application from the [Discord developer portal](https://discord.com/developers/applications), enter it at the top. Voice channels show the name that you gave it there. If you have used Phencord's own CustomRPC before, it takes the ID from there. Turn that one off, or others could see it instead. The pictures of the games come from Discord, and the one of Medal from Apple's App Store. Your PC loads them from there for the preview.
 
 ## Build it yourself
 
@@ -300,6 +306,7 @@ Then run `install.cmd` in `dist/`.
 | `soundboard/plugin/` | the soundboard: your sounds, the window and the shortcuts |
 | `soundboard/mixer/` | the library that adds the sounds to your voice |
 | `animations/plugin/` | the animations: `places.rs` finds what moves, `motion.rs` says how |
+| `better-rpc/plugin/` | Better CustomRPC: `games.rs` has the presets, `view/preview.rs` is the preview |
 | `hook.sh` | the few lines that change in Phencord itself |
 | `setup/` | installer and uninstaller |
 

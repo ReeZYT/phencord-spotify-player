@@ -52,7 +52,7 @@ fn width_of(c: char) -> f32 {
 }
 
 /// The most that the text needs in this size.
-pub(super) fn width(text: &str, font_size: f32) -> f32 {
+pub(crate) fn width(text: &str, font_size: f32) -> f32 {
    width_of_text(text) * font_size
 }
 

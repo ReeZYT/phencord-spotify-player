@@ -192,4 +192,6 @@ pub(crate) enum Glyph {
    /// Four corners, as large as Discord's window.
    Full,
    Picture,
+   /// Opens Better CustomRPC.
+   Gamepad,
 }

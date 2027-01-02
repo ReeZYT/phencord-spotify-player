@@ -78,6 +78,7 @@ const fn mask_of(glyph: Glyph) -> &'static [u8] {
       Glyph::Pin => include_bytes!("glyphs/pin.png"),
       Glyph::Full => include_bytes!("glyphs/full.png"),
       Glyph::Picture => include_bytes!("glyphs/picture.png"),
+      Glyph::Gamepad => include_bytes!("glyphs/gamepad.png"),
    }
 }
 
@@ -137,6 +138,7 @@ pub(crate) const fn id(glyph: Glyph) -> &'static str {
       Glyph::Pin => "phencord-glyph-pin",
       Glyph::Full => "phencord-glyph-full",
       Glyph::Picture => "phencord-glyph-picture",
+      Glyph::Gamepad => "phencord-glyph-gamepad",
    }
 }
 
@@ -237,6 +239,7 @@ mod tests {
          Glyph::Pin,
          Glyph::Full,
          Glyph::Picture,
+         Glyph::Gamepad,
       ] {
          let picture = decode_picture_bytes(&paint(glyph, 0x1ED7_60FF).unwrap()).unwrap();
          assert_eq!((picture.width, picture.height), (36, 36));

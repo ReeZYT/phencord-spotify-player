@@ -1,4 +1,4 @@
-//! Puts the big player and the soundboard over everything else in Discord. `hook.sh` adds this as a
+//! Puts the big player, the soundboard and Better CustomRPC over everything else in Discord. `hook.sh` adds this as a
 //! submodule of Phencord's `settings::detours`, so it can use the private
 //! helpers in there. Phencord shows its own windows the same way, but only while
 //! the settings are open.
@@ -25,6 +25,7 @@ use super::{
 };
 use crate::plugins::{
    api::Ui,
+   better_rpc,
    soundboard,
    spotify_player,
 };
@@ -32,6 +33,7 @@ use crate::plugins::{
 /// Places in Phencord's list of plugins, `hook.sh` puts us first.
 const PLAYER: usize = 0;
 const SOUNDBOARD: usize = 1;
+const BETTER_RPC: usize = 3;
 
 /// Adds our windows to the layers of this one. Returns whether there are any,
 /// Phencord doesn't have to look for its own windows then.
@@ -40,7 +42,8 @@ const SOUNDBOARD: usize = 1;
 /// `layers` must be the live list that Discord just made for `window`, or null.
 pub(super) unsafe fn add(layers: *mut RawVecAnyElement, window: *mut c_void) -> bool {
    let (has_player, has_soundboard) = (spotify_player::has_window(), soundboard::has_window());
-   if layers.is_null() || !(has_player || has_soundboard) {
+   let has_rpc = better_rpc::has_window();
+   if layers.is_null() || !(has_player || has_soundboard || has_rpc) {
       return false;
    }
    // Popped out calls and so on have layers as well.
@@ -60,6 +63,11 @@ pub(super) unsafe fn add(layers: *mut RawVecAnyElement, window: *mut c_void) -> 
    if has_soundboard && !unsafe { draw(layers, SOUNDBOARD, soundboard::draw_window) } {
       log::warn!("soundboard: could not draw it over Discord");
       soundboard::give_up();
+   }
+   // SAFETY: the same.
+   if has_rpc && !unsafe { draw(layers, BETTER_RPC, better_rpc::draw_window) } {
+      log::warn!("better rpc: could not draw it over Discord");
+      better_rpc::give_up();
    }
    true
 }

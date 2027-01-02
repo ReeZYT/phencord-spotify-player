@@ -114,6 +114,15 @@ pub(super) fn glow(path: &str) -> String {
    path.replace(".png", "-glow.png")
 }
 
+/// The middle of a picture as a PNG with this many pixels at each side, or fewer if it's
+/// smaller.
+pub(crate) fn square(bytes: &[u8], side: u32) -> Result<Vec<u8>> {
+   let picture = decode_picture_bytes(bytes)?;
+   let area = cover_area(&picture, Frame::None);
+   let side = area[2].min(side);
+   png_of(&shrink(&picture, area, side), [side, side])
+}
+
 fn path_for(dir: &Path, bytes: &[u8]) -> Result<String> {
    let mut hash = DefaultHasher::new();
    bytes.hash(&mut hash);
@@ -126,7 +135,7 @@ fn write_small(path: &str, picture: &DecodedImage, area: [u32; 3]) -> Result<()>
 }
 
 /// Writes to a temporary file first, so Discord never loads half an image.
-pub(super) fn write(path: &Path, bytes: &[u8]) -> Result<()> {
+pub(crate) fn write(path: &Path, bytes: &[u8]) -> Result<()> {
    let dir = path.parent().context("path has no folder")?;
    fs::create_dir_all(dir)?;
    let temp = path.with_extension("tmp");

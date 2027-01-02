@@ -19,7 +19,7 @@
 //! - `view` is the layout, `parts` and `host` draw what Phencord can't
 
 #[cfg_attr(test, allow(dead_code))] mod account;
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))] mod cover;
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))] pub(crate) mod cover;
 pub(crate) mod caret;
 mod dragging;
 pub(crate) mod effects;

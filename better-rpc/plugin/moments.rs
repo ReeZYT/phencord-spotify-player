@@ -1,0 +1,336 @@
+//! What others see at one moment, if the preset changes by itself. Everything comes from a
+//! start and the time since then, so the preview and the live one do the same, and nothing
+//! has to be remembered.
+
+use super::{
+   activity::{
+      Activity,
+      Input,
+   },
+   games,
+   matches::Play,
+   medal,
+};
+
+/// Whether the lines of a preset change by themselves.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Change {
+   #[default]
+   Never,
+   /// Like in the game with this title, see `matches`.
+   LikeGame(&'static str),
+   /// One after the other of what is between the `|` in both lines.
+   Steps { is_random: bool, pace: Pace },
+}
+
+impl Change {
+   /// For the click on it.
+   pub(super) fn number(self) -> u64 {
+      match self {
+         Self::Never => 0,
+         Self::LikeGame(_) => 1,
+         Self::Steps { is_random, pace } => STEPS + pace.number() as u64 + if is_random { RANDOM } else { 0 },
+      }
+   }
+
+   pub(super) fn from_number(number: u64, activity: &Activity) -> Self {
+      match number.checked_sub(STEPS) {
+         Some(number) => {
+            Self::Steps {
+               is_random: number >= RANDOM,
+               pace:      Pace::ALL[(number % RANDOM) as usize],
+            }
+         },
+         None => activity.play().filter(|_| number == 1).map_or(Self::Never, |(title, _)| Self::LikeGame(title)),
+      }
+   }
+}
+
+const STEPS: u64 = 2;
+const RANDOM: u64 = Pace::ALL.len() as u64;
+
+/// How long a step takes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Pace {
+   Quick,
+   #[default]
+   Normal,
+   Slow,
+   Long,
+}
+
+impl Pace {
+   pub(super) const ALL: [Self; 4] = [Self::Quick, Self::Normal, Self::Slow, Self::Long];
+
+   /// In minutes.
+   pub(super) const fn minutes(self) -> [u64; 2] {
+      match self {
+         Self::Quick => [1, 3],
+         Self::Normal => [5, 10],
+         Self::Slow => [15, 30],
+         Self::Long => [30, 60],
+      }
+   }
+
+   pub(super) const fn name(self) -> &'static str {
+      match self {
+         Self::Quick => "1–3 min",
+         Self::Normal => "5–10 min",
+         Self::Slow => "15–30 min",
+         Self::Long => "30–60 min",
+      }
+   }
+
+   pub(super) fn number(self) -> usize {
+      Self::ALL.iter().position(|pace| *pace == self).unwrap_or(0)
+   }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Moment {
+   pub(super) activity:    Activity,
+   /// The timer counts from here, in seconds since the start. 0 is when it was activated.
+   pub(super) from:        u64,
+   /// When the next one begins. `None` if it stays like this.
+   pub(super) until:       Option<u64>,
+   /// Whether the picture changes as well.
+   pub(super) has_picture: bool,
+}
+
+impl Moment {
+   /// Where the timer really counts from, in ms since 1970. What somebody has skipped only
+   /// counts for a match, its score has to fit to the time.
+   pub(super) const fn timer_from(&self, since: u64, skipped: u64) -> u64 {
+      if self.from == 0 { since } else { (since + self.from * 1000).saturating_sub(skipped * 1000) }
+   }
+}
+
+/// What `activity` shows `now` seconds after `start`, which also decides what comes.
+pub(super) fn at(activity: &Activity, start: u64, now: u64) -> Moment {
+   let mut moment = Moment {
+      activity:    activity.clone(),
+      from:        0,
+      until:       None,
+      has_picture: false,
+   };
+   let shown = match activity.change() {
+      Change::Never => return moment,
+      Change::Steps { is_random, pace } => steps(activity, is_random, pace, start, now),
+      Change::LikeGame(title) => {
+         let Some(play) = games::find(title).and_then(|game| game.play) else {
+            return moment;
+         };
+         let mut stage = Stage::new(start, now);
+         while stage.shown.is_none() {
+            (play.script)(&mut stage);
+         }
+         stage.shown.unwrap_or_default()
+      },
+   };
+   moment.activity.details = shown.details;
+   moment.activity.state = shown.state;
+   if matches!(activity.change(), Change::LikeGame(_)) {
+      moment.activity.party = shown.party;
+   }
+   if let Some((url, text)) = shown.picture {
+      moment.activity.large = url;
+      moment.activity.large_text = text;
+      moment.has_picture = true;
+   }
+   moment.from = shown.from;
+   moment.until = Some(shown.until);
+   moment
+}
+
+#[derive(Clone, Debug, Default)]
+pub(super) struct Shown {
+   details: String,
+   state:   String,
+   party:   Option<[u32; 2]>,
+   picture: Option<(String, String)>,
+   from:    u64,
+   until:   u64,
+}
+
+/// Where the games of `matches` play. A script shows one thing after the other until it has
+/// reached the time that somebody wants to know, and starts over if it ends before that.
+pub(super) struct Stage {
+   luck:    Luck,
+   /// The same for everything since the start.
+   start:   u64,
+   now:     u64,
+   wanted:  u64,
+   from:    u64,
+   party:   Option<[u32; 2]>,
+   picture: Option<(String, String)>,
+   shown:   Option<Shown>,
+}
+
+impl Stage {
+   pub(super) fn new(start: u64, wanted: u64) -> Self {
+      Self {
+         luck: Luck(start),
+         start,
+         now: 0,
+         wanted,
+         from: 0,
+         party: None,
+         picture: None,
+         shown: None,
+      }
+   }
+
+   /// Shows both lines for some seconds.
+   pub(super) fn show(&mut self, details: &str, state: &str, [least, most]: [u64; 2]) {
+      self.now += self.luck.between(least.max(1), most.max(1));
+      if self.shown.is_none() && self.now > self.wanted {
+         self.shown = Some(Shown {
+            details: details.to_owned(),
+            state:   state.to_owned(),
+            party:   self.party,
+            picture: self.picture.clone(),
+            from:    self.from,
+            until:   self.now,
+         });
+      }
+   }
+
+   /// The timer starts again with what comes next.
+   pub(super) fn restart_timer(&mut self) {
+      self.from = self.now;
+   }
+
+   /// The timer counts from the start of the game, not from the one of the match.
+   pub(super) fn show_whole_time(&mut self) {
+      self.from = 0;
+   }
+
+   /// How many play together, and how many could.
+   pub(super) fn set_party(&mut self, party: Option<[u32; 2]>) {
+      self.party = party;
+   }
+
+   pub(super) fn set_picture(&mut self, url: String, text: &str) {
+      self.picture = Some((url, text.to_owned()));
+   }
+
+   pub(super) fn between(&mut self, least: u64, most: u64) -> u64 {
+      self.luck.between(least, most)
+   }
+
+   /// Whether something happens that does so in this many of 100 times.
+   pub(super) fn happens(&mut self, percent: u64) -> bool {
+      self.luck.between(1, 100) <= percent
+   }
+
+   pub(super) fn any<T: Copy>(&mut self, all: &[T]) -> T {
+      all[self.luck.between(0, all.len() as u64 - 1) as usize]
+   }
+
+   /// The same one every time, somebody doesn't play another mode in every match.
+   /// `what` keeps different questions apart.
+   pub(super) fn usual<T: Copy>(&self, what: u64, all: &[T]) -> T {
+      all[Luck(self.start ^ what.wrapping_mul(0x9E37_79B9)).between(0, all.len() as u64 - 1) as usize]
+   }
+}
+
+/// Numbers that look random, but are the same for the same start (`SplitMix64`).
+struct Luck(u64);
+
+impl Luck {
+   fn next(&mut self) -> u64 {
+      self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+      let mut number = self.0;
+      number = (number ^ (number >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+      number = (number ^ (number >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+      number ^ (number >> 31)
+   }
+
+   fn between(&mut self, least: u64, most: u64) -> u64 {
+      let (least, most) = (least.min(most), least.max(most));
+      least + self.next() % (most - least + 1)
+   }
+}
+
+/// The steps in a line.
+pub(super) fn parts(line: &str) -> Vec<&str> {
+   line.split('|').map(str::trim).collect()
+}
+
+fn steps(activity: &Activity, is_random: bool, pace: Pace, start: u64, now: u64) -> Shown {
+   let (details, states) = (parts(&activity.details), parts(&activity.state));
+   let mut luck = Luck(start);
+   let [least, most] = pace.minutes().map(|minutes| minutes * 60);
+   let (mut until, mut step) = (0, 0);
+   let mut last = [0, 0];
+   loop {
+      let chosen = [details.len(), states.len()].map(|count| {
+         if is_random { luck.between(0, count as u64 - 1) as usize } else { step % count }
+      });
+      // The same one twice in a row would look like nothing has happened.
+      let is_again = is_random && step > 0 && chosen == last && details.len().max(states.len()) > 1;
+      let [detail, state] = if is_again { [(chosen[0] + 1) % details.len(), (chosen[1] + 1) % states.len()] } else { chosen };
+      last = [detail, state];
+      until += luck.between(least, most);
+      let texts = [details[detail], states[state]].map(|text| with_numbers(text, &mut luck));
+      if until > now {
+         let [details, state] = texts;
+         return Shown {
+            details,
+            state,
+            until,
+            ..Shown::default()
+         };
+      }
+      step += 1;
+   }
+}
+
+/// Puts a number into every `{1-20}`.
+fn with_numbers(text: &str, luck: &mut Luck) -> String {
+   let mut done = String::new();
+   let mut rest = text;
+   while let Some((before, after)) = rest.split_once('{') {
+      done.push_str(before);
+      let range = after.split_once('}').and_then(|(range, after)| {
+         let (least, most) = range.split_once('-')?;
+         Some((least.trim().parse().ok()?, most.trim().parse().ok()?, after))
+      });
+      if let Some((least, most, after)) = range {
+         done.push_str(&luck.between(least, most).to_string());
+         rest = after;
+      } else {
+         done.push('{');
+         rest = after;
+      }
+   }
+   done + rest
+}
+
+impl Activity {
+   /// Medal always shows the same.
+   pub(super) fn change(&self) -> Change {
+      if medal::is_on(self) { Change::Never } else { self.change }
+   }
+
+   /// The game that it can change like.
+   pub(super) fn play(&self) -> Option<(&'static str, Play)> {
+      let game = match self.change {
+         Change::LikeGame(title) => games::find(title),
+         _ => games::named(medal::name_of_game(self)),
+      };
+      game.and_then(|game| Some((game.title, game.play?)))
+   }
+
+   /// Whether nobody can type there, because it changes by itself.
+   pub(super) fn is_locked(&self, input: Input) -> bool {
+      if !matches!(self.change(), Change::LikeGame(_)) {
+         return false;
+      }
+      match input {
+         Input::Details | Input::State => true,
+         Input::Large | Input::LargeText => at(self, 0, 0).has_picture,
+         _ => false,
+      }
+   }
+}

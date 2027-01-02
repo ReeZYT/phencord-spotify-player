@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [plugin/**, soundboard/**, animations/**, setup/**, hook.sh, build.sh, package.sh, .github/workflows/build.yml]
+    paths: [plugin/**, soundboard/**, animations/**, better-rpc/**, setup/**, hook.sh, build.sh, package.sh, .github/workflows/build.yml]
   pull_request:
 
 permissions:

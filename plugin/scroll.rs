@@ -41,7 +41,10 @@ pub(crate) const BOARD_SOUNDS: usize = 7;
 pub(super) const WHOLE: usize = 8;
 /// The volume in the big player, for the mouse wheel.
 pub(super) const VOLUME: usize = 9;
-const COUNT: usize = 10;
+/// The presets and the text fields of Better CustomRPC.
+pub(crate) const RPC_PRESETS: usize = 10;
+pub(crate) const RPC_FIELDS: usize = 11;
+const COUNT: usize = 12;
 
 /// For one step of the mouse wheel.
 const WHEEL: f32 = 100.0;
@@ -330,18 +333,20 @@ pub(super) fn on_wheel(steps: f32, is_picking: bool) {
    scroll_one_of(candidates, steps);
 }
 
-/// The same while the soundboard is open. Returns whether we know its lists already.
-pub(super) fn on_board_wheel(steps: f32) -> bool {
-   if !knows_board() {
+/// The same while the soundboard or Better CustomRPC is open, `lists` are the ones in there.
+/// Returns whether we know them already.
+pub(super) fn on_other_wheel(lists: &[usize], steps: f32) -> bool {
+   if !knows(lists) {
       return false;
    }
-   scroll_one_of(&[BOARD_LISTS, BOARD_SOUNDS], steps);
+   scroll_one_of(lists, steps);
    worker::redraw(true);
    true
 }
 
-pub(super) fn knows_board() -> bool {
-   areas()[BOARD_LISTS].size.is_some()
+/// Whether we know the size of these lists, the first one is enough.
+pub(super) fn knows(lists: &[usize]) -> bool {
+   lists.first().is_some_and(|list| areas()[*list].size.is_some())
 }
 
 fn scroll_one_of(candidates: &[usize], steps: f32) {

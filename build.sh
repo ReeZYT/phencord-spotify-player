@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# builds phencord.dll with the player, the soundboard and the animations in it, result ends up in dist/
+# builds phencord.dll with the player, the soundboard, the animations and better customrpc in it, result ends up in dist/
 #
 #   ./build.sh            newest phencord release
 #   ./build.sh v0.3.13    exactly that one
@@ -35,6 +35,7 @@ if [ -n "${RUN_TESTS:-}" ]; then
   (cd "$src" && cargo test -p phencord-host --lib spotify_player)
   (cd "$src" && cargo test -p phencord-host --lib soundboard)
   (cd "$src" && cargo test -p phencord-host --lib animations)
+  (cd "$src" && cargo test -p phencord-host --lib better_rpc)
   (cd soundboard/mixer && cargo test)
 fi
 (cd "$src" && cargo build --release -p phencord-loader)
