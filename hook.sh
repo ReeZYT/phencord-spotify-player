@@ -228,11 +228,13 @@ impl UiText<'_> {
 EOF
 
 # what somebody plays can be saved as a preset, in the menu of that in their profile
+# and the player wants to know when you change your linked accounts
 swap $host/src/plugin_bus/presence.rs '      "GUILD_MEMBER_LIST_UPDATE" => return crate::plugins::is_active("memberCount"),' \
   '      "GUILD_MEMBER_LIST_UPDATE" => {
          return crate::plugins::is_active("memberCount") || crate::plugins::is_active("betterCustomRPC");
       },
-      "GUILD_MEMBERS_CHUNK" => return crate::plugins::is_active("betterCustomRPC"),'
+      "GUILD_MEMBERS_CHUNK" => return crate::plugins::is_active("betterCustomRPC"),
+      "USER_CONNECTIONS_UPDATE" => return crate::plugins::is_active("spotifyPlayer"),'
 swap $host/src/menus/targets.rs '   if !summary.has_named_item_ids {' \
   '   if !summary.has_named_item_ids && crate::plugins::better_rpc::is_card_menu(&summary.existing_labels) {
       let mut t = MenuTarget::new(MenuKind::Role);

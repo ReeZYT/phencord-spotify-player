@@ -14,6 +14,7 @@ A Vencord-style Spotify player for Discord Phoenix. It sits right above your nam
 - **Any device:** shows what plays on your phone too, and moves the music between your devices
 - **Without the Spotify app:** Discord can [play the music itself](#play-without-the-spotify-app)
 - **Friends:** see what they listen to, and listen along
+- **Your status:** the button with the eye decides whether others see what you listen to
 - **Your way:** shortcuts that also work in games, a progress bar that moves with the music, English and German, the colors of your Discord theme. Click your picture in the big player for that
 
 Most of it needs Spotify Premium, that's a limit of Spotify. Showing the song and the buttons for the Spotify app on your PC work without it.

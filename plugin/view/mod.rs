@@ -6,7 +6,7 @@
 //! lyrics   the current line and the next ones
 //! bar      ------o---------------------
 //! times    1:26                    3:42
-//! buttons  devices  shuffle  <<  ||  >>  repeat  volume
+//! buttons  devices, activity  shuffle  <<  ||  >>  repeat  volume
 //! ```
 //!
 //! If nothing is playing it's only the head and a play button. Folded it's only
@@ -284,6 +284,8 @@ pub(super) const OPEN_SOURCE: u32 = 120;
 /// Makes the big player as large as Discord.
 pub(super) const FULL: u32 = 121;
 pub(super) const BIG_LYRICS: u32 = 122;
+/// Its argument is 1 if others should see what you listen to.
+pub(super) const ACTIVITY: u32 = 123;
 
 const PADDING: f32 = 12.0;
 /// Thin line between the player and the name below it.
@@ -300,6 +302,8 @@ pub(super) struct Looks {
    /// Whether it's for the big player.
    pub(super) big:         bool,
    pub(super) bar:         BarStyle,
+   /// Whether others see what you listen to, `None` if we don't know it.
+   pub(super) activity:    Option<bool>,
    /// `None` if nobody is signed in.
    pub(super) saved:       Option<Saved>,
 }

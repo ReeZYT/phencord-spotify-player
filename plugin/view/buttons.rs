@@ -1,5 +1,6 @@
 //! Shuffle, previous, play/pause, next and repeat, with the volume on the right.
-//! Left of them is the button that moves the music to another device.
+//! Left of them is the button that moves the music to another device, and the one
+//! that hides it from others.
 
 use phencord_themes::{
    AlignVal,
@@ -21,6 +22,7 @@ use super::{
          Repeat,
       },
    },
+   ACTIVITY,
    DEVICES,
    Looks,
    NEXT,
@@ -102,6 +104,16 @@ pub(super) fn devices(now: &NowPlaying) -> Option<Ui> {
    })
 }
 
+/// An eye, green while others see in your status what you listen to.
+fn activity(is_shown: bool) -> Ui {
+   let (glyph, tooltip) = if is_shown {
+      (Glyph::Eye, "Others see what you listen to")
+   } else {
+      (Glyph::EyeOff, "Nobody sees what you listen to")
+   };
+   button(ACTIVITY, u64::from(!is_shown), glyph, tooltip, is_shown, BUTTON)
+}
+
 pub(super) fn buttons(now: &NowPlaying, looks: Looks) -> Ui {
    let look = ElementStyle {
       align_items: Some(AlignVal::Center),
@@ -113,14 +125,14 @@ pub(super) fn buttons(now: &NowPlaying, looks: Looks) -> Ui {
    };
    // Both sides are equally wide, that keeps the buttons in the middle.
    boxed(panel(look, vec![
-      side(devices(now)),
+      side(devices(now).into_iter().chain(looks.activity.map(activity))),
       controls(now, toggle(now), 4.0),
       side(volume(now, looks)),
    ]))
 }
 
 /// Half of the space that the buttons leave free.
-fn side(child: Option<Ui>) -> Ui {
+fn side(children: impl IntoIterator<Item = Ui>) -> Ui {
    let look = ElementStyle {
       align_items: Some(AlignVal::Center),
       width: ZERO,
@@ -128,7 +140,7 @@ fn side(child: Option<Ui>) -> Ui {
       flex_grow: Some(1.0),
       ..ElementStyle::default()
    };
-   boxed(panel(look, child.into_iter().collect()))
+   boxed(panel(look, children.into_iter().collect()))
 }
 
 /// Play or pause, the folded player has this one too.
@@ -187,6 +199,8 @@ const fn stand_in(glyph: Glyph) -> (&'static str, &'static str) {
       Glyph::Back => ("SkipBackward", "‹"),
       Glyph::Forward => ("SkipForward", "›"),
       Glyph::Full => ("Maximize", "⛶"),
+      Glyph::Eye => ("CheckmarkSmall", "◉"),
+      Glyph::EyeOff => ("CheckmarkSmall", "○"),
       _ => ("CheckmarkSmall", "✓"),
    }
 }

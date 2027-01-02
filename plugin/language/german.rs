@@ -17,6 +17,8 @@ pub(super) fn german(text: &str) -> Option<&'static str> {
       "Repeat is off" => "Wiederholen ist aus",
       "Repeats everything" => "Wiederholt alles",
       "Repeats this song" => "Wiederholt diesen Song",
+      "Others see what you listen to" => "Andere sehen, was du hörst",
+      "Nobody sees what you listen to" => "Niemand sieht, was du hörst",
       "Play on another device" => "Auf anderem Gerät abspielen",
       "Plays on {}" => "Läuft auf {}",
       "Mute ({}%)" => "Stummschalten ({} %)",
@@ -109,6 +111,10 @@ pub(super) fn german(text: &str) -> Option<&'static str> {
       "Your Spotify account" => "Dein Spotify-Konto",
       "Look" => "Aussehen",
       "Bar of the song" => "Songbalken",
+      "Show what you listen to" => "Zeigen, was du hörst",
+      "Others see it in your Discord status, no matter which device plays it" => {
+         "Andere sehen es in deinem Discord-Status, egal auf welchem Gerät es läuft"
+      },
       "Pulse and Spectrum move with the music that plays on this PC" => {
          "Puls und Spektrum bewegen sich zur Musik, die auf diesem PC läuft"
       },

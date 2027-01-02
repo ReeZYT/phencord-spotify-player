@@ -11,6 +11,7 @@ use super::{
    super::{
       super::{
          account::Status,
+         activity,
          effects::BarStyle,
          language::{
             Language,
@@ -27,6 +28,7 @@ use super::{
          },
          scroll,
       },
+      ACTIVITY,
       EXCLUSIVE,
       LANGUAGE,
       LOUDNESS,
@@ -148,6 +150,14 @@ pub(super) fn profile(scene: &Scene<'_>) -> Ui {
       }),
       title("Shortcuts"),
    ];
+   if let Some(is_shown) = activity::is_shown() {
+      // Above the sound.
+      rows.insert(3, Row::new(SETTING + 16.0, move |_| {
+         let buttons = choices(&["Off", "On"], Some(usize::from(is_shown)), ACTIVITY);
+         let about = "Others see it in your Discord status, no matter which device plays it";
+         setting("Show what you listen to", about, buttons, width)
+      }));
+   }
    rows.extend(shortcuts::rows(preferences.shortcuts, width));
    rows.push(title("Shortcuts in this window"));
    rows.extend(shortcuts::fixed(width));

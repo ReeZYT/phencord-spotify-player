@@ -6,6 +6,7 @@
 //! - `state` holds the current song and keeps the time running in between
 //! - `library` has your playlists and the search, for the big player
 //! - `account` is a login of our own, only for changing playlists
+//! - `activity` decides whether others see in your status what you listen to
 //! - `lyrics` finds the lyrics and knows which line is sung when
 //! - `friends` is what your friends in Discord listen to, `together` plays the same
 //! - `language` has the German texts, `preferences` is what you chose in the player
@@ -19,6 +20,7 @@
 //! - `view` is the layout, `parts` and `host` draw what Phencord can't
 
 #[cfg_attr(test, allow(dead_code))] mod account;
+#[cfg_attr(test, allow(dead_code))] mod activity;
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))] pub(crate) mod cover;
 pub(crate) mod caret;
 mod dragging;
@@ -141,6 +143,7 @@ impl NativePlugin for SpotifyPlayer {
 
    fn on_disable(&self, _ctx: &PluginContext<'_>) {
       overlay::give_up();
+      activity::stop();
       shortcuts::stop();
       worker::stop();
       library::stop();
@@ -162,7 +165,8 @@ impl NativePlugin for SpotifyPlayer {
 
    /// Everything that happens in Discord, also when your own status changes.
    fn on_gateway_event(&self, event: &str, data: &Value, _ctx: &PluginContext<'_>) {
-      if source::on_event(event, data) {
+      let has_song = source::on_event(event, data);
+      if activity::on_event(event) || has_song {
          worker::hurry();
       }
       if friends::on_event(event, data) {
@@ -191,6 +195,7 @@ impl NativePlugin for SpotifyPlayer {
          volume_open: volume::is_open(),
          big:         false,
          bar:         preferences::current().bar,
+         activity:    activity::is_shown(),
          saved:       library::saved(now.song()),
       };
       if node.insert(0, &view::spacer(&now, looks)) {
@@ -214,6 +219,7 @@ impl NativePlugin for SpotifyPlayer {
             soloist::configure(soloist_key(ctx), preferences::current().sound);
             worker::redraw(true);
          },
+         view::ACTIVITY => activity::show(action.arg != 0),
          view::VOLUME_HOVER => {
             volume::hover(action.arg != 0);
             worker::redraw(false);

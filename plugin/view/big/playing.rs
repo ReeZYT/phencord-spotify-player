@@ -239,6 +239,7 @@ fn right(scene: &Scene<'_>, now: &NowPlaying) -> Ui {
       volume_open: !is_narrow,
       big:         true,
       bar:         BarStyle::Normal,
+      activity:    None,
       saved:       None,
    };
    if let Some(volume) = volume(now, looks) {

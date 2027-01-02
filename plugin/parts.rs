@@ -194,4 +194,7 @@ pub(crate) enum Glyph {
    Picture,
    /// Opens Better CustomRPC.
    Gamepad,
+   /// Others see what you listen to, or they don't.
+   Eye,
+   EyeOff,
 }

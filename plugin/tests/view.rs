@@ -37,6 +37,7 @@ pub(super) const OPEN: Looks = Looks {
    volume_open: false,
    big:         false,
    bar:         BarStyle::Normal,
+   activity:    None,
    saved:       None,
 };
 const FOLDED: Looks = Looks {
@@ -46,6 +47,7 @@ const FOLDED: Looks = Looks {
    volume_open: false,
    big:         false,
    bar:         BarStyle::Normal,
+   activity:    None,
    saved:       None,
 };
 
@@ -358,4 +360,22 @@ fn has_a_button_for_your_devices() {
    assert_eq!(icons(&on_phone)[0], (Glyph::Devices, UiColor::Rgb(0x001E_D760)));
    assert!(!click_keys(&view::player(&on_phone, T, FOLDED)).contains(&view::DEVICES));
    assert!(!click_keys(&view::player(&playing(song()), T, OPEN)).contains(&view::DEVICES));
+}
+
+#[test]
+fn has_a_button_that_hides_what_you_listen_to() {
+   let eye = |activity| {
+      let ui = view::player(&playing(song()), T, Looks { activity, ..OPEN });
+      all(&ui).into_iter().find_map(|ui| {
+         match part(ui) {
+            Some(Part::GlyphButton(button)) if button.action.key == view::ACTIVITY => {
+               Some((button.glyph, button.color, button.action.arg))
+            },
+            _ => None,
+         }
+      })
+   };
+   assert_eq!(eye(Some(true)), Some((Glyph::Eye, UiColor::Rgb(0x001E_D760), 0)));
+   assert_eq!(eye(Some(false)), Some((Glyph::EyeOff, UiColor::Muted, 1)));
+   assert_eq!(eye(None), None);
 }

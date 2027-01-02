@@ -40,7 +40,13 @@ pub(super) use connect::agent;
 use covers::Covers;
 use creators::Creators;
 pub(super) use covers::download;
-pub(super) use login::Login;
+pub(super) use login::{
+   Login,
+   describe,
+   linked_account,
+   path_of_account,
+   pause_after,
+};
 pub(super) use moving::music_moves;
 pub(super) use playback::{
    artists,

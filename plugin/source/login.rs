@@ -98,15 +98,14 @@ impl Login {
    }
 }
 
-fn pause_after(failures: u32) -> u64 {
+pub(in super::super) fn pause_after(failures: u32) -> u64 {
    (FIRST_RETRY_MS << failures.min(10)).min(MAX_RETRY_MS)
 }
 
 fn ask_discord() -> Result<String, Problem> {
    let connections = get("/users/@me/connections").map_err(|e| e.during("connections"))?;
    let id = spotify_account(&connections).ok_or(Problem::NotLinked)?;
-   let path = format!("/users/@me/connections/spotify/{}/access-token", url_encode(id));
-   let answer = get(&path).map_err(|e| e.during("access token"))?;
+   let answer = get(&format!("{}/access-token", path_of_account(id))).map_err(|e| e.during("access token"))?;
    answer["access_token"]
       .as_str()
       .map(str::to_owned)
@@ -114,11 +113,17 @@ fn ask_discord() -> Result<String, Problem> {
 }
 
 fn spotify_account(connections: &Value) -> Option<&str> {
-   connections
-      .as_array()?
-      .iter()
-      .find(|c| c["type"] == "spotify" && c["revoked"] != true)?["id"]
-      .as_str()
+   linked_account(connections)?["id"].as_str()
+}
+
+/// Everything Discord knows about the Spotify account in `connections`.
+pub(in super::super) fn linked_account(connections: &Value) -> Option<&Value> {
+   connections.as_array()?.iter().find(|c| c["type"] == "spotify" && c["revoked"] != true)
+}
+
+/// Where Discord has the Spotify account with this id.
+pub(in super::super) fn path_of_account(id: &str) -> String {
+   format!("/users/@me/connections/spotify/{}", url_encode(id))
 }
 
 /// Sends a request through Discord's own client and waits for the answer.
@@ -138,7 +143,7 @@ fn get(path: &str) -> Result<Value, Problem> {
       .map_err(|_| Problem::NoAnswer("the answer is not JSON".to_owned()))
 }
 
-fn describe(error: &RestError) -> String {
+pub(in super::super) fn describe(error: &RestError) -> String {
    match error {
       RestError::Api {
          code,
