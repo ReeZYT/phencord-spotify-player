@@ -78,6 +78,17 @@ fn click(key: u32, arg: u64) {
    BetterRpc.on_ui_action(UiAction::new(key, arg), &PluginContext::new(&SPEC, &config()));
 }
 
+/// As if this much time was over, for what is live.
+fn wait(seconds: u64) {
+   let mut desk = desk();
+   let start = &mut desk.live.as_mut().unwrap().start;
+   start.since -= seconds * 1000;
+   start.began -= seconds * 1000;
+   desk.next_at = Some(desk::now());
+   drop(desk);
+   super::changes::go_on();
+}
+
 /// Whether there is a button in this part of Discord.
 fn has_button(target: UiTarget, config: &PhencordConfig) -> bool {
    let node = TestNodeSpec {

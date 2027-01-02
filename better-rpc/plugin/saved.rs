@@ -23,6 +23,7 @@ use super::{
    moments::{
       Change,
       Pace,
+      Start,
    },
    plan::Plan,
 };
@@ -43,7 +44,7 @@ pub(super) fn to_json(own: &[Own], live: Option<&Live>) -> Value {
       }
       if live.plan().matches > 0 {
          // It goes on with the same match.
-         json["progress"] = json!({ "since": live.since, "luck": live.luck, "skipped": live.skipped, "last": live.last });
+         json["progress"] = json!({ "since": live.start.since, "began": live.start.began, "luck": live.start.luck, "last": live.last });
       }
       json
    });
@@ -71,9 +72,11 @@ pub(super) fn from_json(json: &Value, now: u64) -> (Vec<Own>, Option<Live>) {
       Live {
          activity: activity_from_json(live),
          source,
-         since: progress["since"].as_u64().unwrap_or(now),
-         luck: progress["luck"].as_u64().unwrap_or(now),
-         skipped: progress["skipped"].as_u64().unwrap_or(0),
+         start: Start {
+            since: progress["since"].as_u64().unwrap_or(now),
+            began: progress["began"].as_u64().unwrap_or(now),
+            luck:  progress["luck"].as_u64().unwrap_or(now),
+         },
          last: progress["last"].as_u64().and_then(|last| u32::try_from(last).ok()),
       }
    });

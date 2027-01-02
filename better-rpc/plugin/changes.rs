@@ -20,6 +20,7 @@ use super::{
       desk,
       now,
       save,
+      stay,
    },
    medal,
    moments::{
@@ -80,8 +81,7 @@ pub(super) fn set_timer(has_timer: bool) {
 /// Makes it look like it's recorded with Medal, or like before.
 pub(super) fn set_medal(has_medal: bool) {
    let mut desk = desk();
-   // With it there's nothing to go on to.
-   desk.ahead = 0;
+   desk.restart();
    if !has_medal {
       medal::remove(&mut desk.draft);
    } else if desk.draft.name.trim().is_empty() {
@@ -106,21 +106,25 @@ pub(super) fn set_change(number: u64) {
    if last == change {
       return;
    }
-   if matches!(last, Change::LikeGame(_)) && desk.draft.details.is_empty() && desk.draft.state.is_empty() {
+   let people = desk.shown().0.activity.party.map_or(desk.draft.plan.people, |[people, _]| people);
+   if desk.is_game() {
+      // Without what has stayed there from the last time.
+      let plan = desk.draft.plan;
+      desk.draft = desk.original(desk.opened).unwrap_or_default();
+      if change == Change::Never {
+         desk.draft = stay(&desk.draft, people);
+      }
+      desk.draft.plan = plan;
+   } else if matches!(last, Change::LikeGame(_)) && desk.draft.details.is_empty() && desk.draft.state.is_empty() {
       // Something to start with.
-      let (moment, _) = desk.shown();
+      let moment = moments::lobby(&desk.draft, people);
       if moment.has_picture {
          desk.draft.large = moment.activity.large;
          desk.draft.large_text = moment.activity.large_text;
       }
       desk.draft.details = moment.activity.details;
       desk.draft.state = moment.activity.state;
-      desk.draft.party = moment.activity.party;
-   } else if desk.is_game() {
-      // Without what has stayed there from the last time.
-      let plan = desk.draft.plan;
-      desk.draft = desk.original(desk.opened).unwrap_or_default();
-      desk.draft.plan = plan;
+      desk.draft.party = desk.draft.players().map(|team| [people.min(team.most), team.most]).filter(|[people, _]| *people > 0);
    }
    desk.draft.change = change;
    desk.restart();
@@ -162,6 +166,7 @@ pub(super) fn reset() {
    let mut desk = desk();
    if let Some(original) = desk.original(desk.opened) {
       desk.draft = original;
+      desk.restart();
    }
 }
 
@@ -176,21 +181,23 @@ pub(super) fn activate() {
       desk.say(problem);
       return;
    }
-   // Changes don't start the timer again, another preset does.
-   let same = desk.goes_on().map(|live| (live.since, live.luck, live.skipped + desk.ahead));
-   let (since, luck, skipped) = same.unwrap_or_else(|| {
+   let mut start = desk.start();
+   if desk.goes_on().is_none() {
       // Others begin with what the preview has reached, or with all of the first thing if it's
       // still there.
       let moment = desk.shown().0;
-      let has_gone_on = !moment.is_over && moment.until != moments::at(&desk.draft, desk.plan(), desk.since, 0).until;
-      (now(), desk.since, if has_gone_on { desk.reached() } else { 0 })
-   });
+      if moment.is_over || moment.until == moments::at(&desk.draft, desk.plan(), start.luck, 0).until {
+         start.began = now();
+      }
+      // Changes don't start the timer again, another preset does.
+      if desk.live.as_ref().is_none_or(|live| live.source != desk.opened) {
+         start.since = now();
+      }
+   }
    desk.live = Some(Live {
       activity: desk.draft.clone(),
       source: desk.opened,
-      since,
-      luck,
-      skipped,
+      start,
       last: None,
    });
    desk.ahead = 0;
@@ -229,9 +236,9 @@ fn send() {
    if let Some((live, app_id)) = live {
       let moment = live.moment();
       ended = Some(live.source).filter(|_| moment.is_over && live.plan().is_off);
-      snapshot = Some(moment.activity.snapshot(&app_id, moment.timer_from(live.since, live.skipped)));
+      snapshot = Some(moment.activity.snapshot(&app_id, moment.timer_from(live.start)));
       party = moment.activity.shown_party();
-      next_at = moment.until.map(|until| live.since + until.saturating_sub(live.skipped) * 1000);
+      next_at = moment.until.map(|until| live.start.began + until * 1000);
    }
    if let Some(source) = ended {
       (snapshot, party) = (None, None);
@@ -262,7 +269,9 @@ pub(super) fn hide() {
 
 pub(super) fn stop() {
    let mut desk = desk();
-   desk.live = None;
+   if desk.live.take().is_some_and(|live| live.source == desk.opened) {
+      desk.restart();
+   }
    desk.say("Others don't see it anymore");
    drop(desk);
    publish();
@@ -297,7 +306,9 @@ pub(super) fn save_preset() {
 /// new one.
 pub(super) fn keep(activity: Activity) -> bool {
    let mut desk = desk();
-   let same = desk.own.iter().find(|own| own.activity.looks_like(&activity)).map(|own| own.id);
+   // What is locked doesn't count for `looks_like`, but it comes back without `Change`.
+   let is_same = |other: &Activity| other.looks_like(&activity) && other.details == activity.details && other.state == activity.state;
+   let same = desk.own.iter().find(|own| is_same(&own.activity)).map(|own| own.id);
    let id = same.unwrap_or_else(|| next_id(&desk.own));
    if same.is_none() {
       desk.own.push(Own { id, activity });

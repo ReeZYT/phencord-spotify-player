@@ -8,7 +8,10 @@ use super::{
       Input,
    },
    games,
-   matches::Play,
+   matches::{
+      Basis,
+      Play,
+   },
    medal,
    plan::Plan,
 };
@@ -87,6 +90,29 @@ impl Pace {
    }
 }
 
+/// When something was activated.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Start {
+   /// The timer counts from here, in ms since 1970.
+   pub(super) since: u64,
+   /// The first match has begun here. That's earlier if somebody has gone on in the preview, and
+   /// later if there are other matches now.
+   pub(super) began: u64,
+   /// What comes depends on this.
+   pub(super) luck:  u64,
+}
+
+impl Start {
+   pub(super) const fn new(now: u64) -> Self {
+      Self { since: now, began: now, luck: now }
+   }
+
+   /// How far it is, in seconds.
+   pub(super) const fn reached(self, now: u64) -> u64 {
+      now.saturating_sub(self.began) / 1000
+   }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Moment {
    pub(super) activity:    Activity,
@@ -103,15 +129,28 @@ pub(super) struct Moment {
 }
 
 impl Moment {
-   /// Where the timer really counts from, in ms since 1970. What somebody has skipped only
-   /// counts for a match, its score has to fit to the time.
-   pub(super) const fn timer_from(&self, since: u64, skipped: u64) -> u64 {
-      if self.from == 0 { since } else { (since + self.from * 1000).saturating_sub(skipped * 1000) }
+   /// Where the timer really counts from, in ms since 1970. A match has its own one, because the
+   /// score has to fit to the time.
+   pub(super) const fn timer_from(&self, start: Start) -> u64 {
+      if self.from == 0 { start.since } else { start.began + self.from * 1000 }
    }
 }
 
 /// What `activity` shows `now` seconds after `start`, which also decides what comes.
 pub(super) fn at(activity: &Activity, plan: Plan, start: u64, now: u64) -> Moment {
+   play(activity, plan, start, now, false)
+}
+
+/// What can stay like this for hours, and not the middle of a match. It's only the name of the
+/// game if the real one doesn't show more.
+pub(super) fn lobby(activity: &Activity, people: u32) -> Moment {
+   let plan = Plan { people, ..Plan::default() };
+   let shows_more = activity.play().is_some_and(|(_, play)| play.basis != Basis::OnlyName);
+   let quiet = Activity { change: Change::Never, ..activity.clone() };
+   play(if shows_more { activity } else { &quiet }, plan, 0, 0, true)
+}
+
+fn play(activity: &Activity, plan: Plan, start: u64, now: u64, is_lobby: bool) -> Moment {
    let mut moment = Moment {
       activity:    activity.clone(),
       from:        0,
@@ -124,19 +163,24 @@ pub(super) fn at(activity: &Activity, plan: Plan, start: u64, now: u64) -> Momen
       Change::Never => return moment,
       Change::Steps { is_random, pace } => steps(activity, is_random, pace, start, now),
       Change::LikeGame(title) => {
-         let Some(play) = games::find(title).and_then(|game| game.play) else {
+         let Some((game, play)) = games::find(title).and_then(|game| Some((game, game.play?))) else {
             return moment;
          };
          let mut stage = Stage::new(play, plan, start, now);
          let mut number = 0;
          while stage.shown.is_none() {
-            stage.is_over = plan.matches > 0 && number == plan.matches;
+            stage.is_over = is_lobby || plan.matches > 0 && number == plan.matches;
             number += u32::from(!stage.is_over);
             (play.script)(&mut stage);
          }
          moment.is_over = stage.is_over;
          moment.number = if play.team.is_some() { number } else { 0 };
-         stage.shown.unwrap_or_default()
+         let mut shown = stage.shown.unwrap_or_default();
+         if activity.app.is_some() {
+            // The picture of somebody else can be from another match.
+            shown.picture = shown.picture.or_else(|| Some((game.picture(), String::new())));
+         }
+         shown
       },
    };
    moment.activity.details = shown.details;
@@ -239,6 +283,11 @@ impl Stage {
    /// The timer counts from the start of the game, not from the one of the match.
    pub(super) fn show_whole_time(&mut self) {
       self.from = 0;
+   }
+
+   /// In seconds since the start.
+   pub(super) const fn now(&self) -> u64 {
+      self.now
    }
 
    /// Whether nobody wants to play another match.

@@ -63,19 +63,19 @@ fn others_only_see_what_was_activated() {
    assert!(desk().is_draft_live());
 
    // Neither changes nor another preset are live before the next click.
-   desk().live.as_mut().unwrap().since = 5;
+   desk().live.as_mut().unwrap().start.since = 5;
    desk().draft.details = "Mining".to_owned();
    assert!(!desk().is_draft_live());
    assert_eq!(desk().live.as_ref().unwrap().activity.details, "Building a castle");
    click(view::ACTIVATE, 0);
    assert_eq!(desk().live.as_ref().unwrap().activity.details, "Mining");
-   assert_eq!(desk().live.as_ref().unwrap().since, 5);
+   assert_eq!(desk().live.as_ref().unwrap().start.since, 5);
    click(view::OPEN_GAME, game("Rust"));
    assert_eq!(live_name().as_deref(), Some("Minecraft"));
    // The timer starts again with something else.
    click(view::ACTIVATE, 0);
    assert_eq!(live_name().as_deref(), Some("Rust"));
-   assert!(desk().live.as_ref().unwrap().since > 5);
+   assert!(desk().live.as_ref().unwrap().start.since > 5);
    click(view::STOP, 0);
    assert_eq!(live_name(), None);
 }
@@ -146,12 +146,12 @@ fn modes_change_without_a_new_timer() {
    let _fresh = Fresh::new();
    click(view::OPEN_GAME, game("Roblox"));
    let modes = desk().draft.modes();
-   let live = || desk().live.as_ref().map(|live| (live.activity.details.clone(), live.since));
+   let live = || desk().live.as_ref().map(|live| (live.activity.details.clone(), live.start.since));
    let details = || desk().draft.details.clone();
    click(view::MODE, 1);
    assert_eq!((details().as_str(), live()), (modes[0], None));
    click(view::ACTIVATE, 0);
-   desk().live.as_mut().unwrap().since = 5;
+   desk().live.as_mut().unwrap().start.since = 5;
    // Nothing happens by itself.
    assert_eq!(desk().next_at, None);
    click(view::MODE, 2);
@@ -181,7 +181,7 @@ fn modes_change_without_a_new_timer() {
    // In your own preset as well.
    click(view::SAVE, 0);
    click(view::ACTIVATE, 0);
-   desk().live.as_mut().unwrap().since = 7;
+   desk().live.as_mut().unwrap().start.since = 7;
    click(view::MODE, 1);
    assert_eq!(live(), Some((modes[0].to_owned(), 7)));
    click(view::OPEN_GAME, game("Rust"));
@@ -235,7 +235,7 @@ fn saves_own_presets() {
    assert_eq!(own.iter().map(|own| (own.id, own.activity.title.as_str())).collect::<Vec<_>>(), [(1, "CS with friends"), (2, "Second one")]);
    assert_eq!((own[0].activity.state.as_str(), own[0].activity.kind), ("Inferno", Kind::Competing));
    let live = live.unwrap();
-   assert_eq!((live.source, live.since, live.activity.state.as_str()), (Source::Own(1), 77, "Inferno"));
+   assert_eq!((live.source, live.start.since, live.activity.state.as_str()), (Source::Own(1), 77, "Inferno"));
 
    // Only the second click deletes it.
    click(view::OPEN_OWN, 1);

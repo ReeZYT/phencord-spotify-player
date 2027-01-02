@@ -29,6 +29,7 @@ use super::{
    },
    Fresh,
    click,
+   wait,
 };
 
 const HOUR: u64 = 60 * 60;
@@ -176,10 +177,10 @@ fn locks_what_changes() {
    assert_ne!(first.activity, second.activity);
    assert!(time <= 1 && !desk().is_draft_live());
 
-   // Without it, somebody can type again and begins with the same texts.
+   // Without it, somebody can type again and begins in the lobby.
    click(view::CHANGE, Change::Never.number());
    let draft = desk().draft.clone();
-   assert_eq!(draft.details, second.activity.details);
+   assert_eq!(draft.details, "In Lobby");
    assert!(!draft.is_locked(Input::Details) && !draft.details.is_empty());
    typing::focus(Some(Input::Details));
    assert_eq!(desk().typing, Some(Input::Details));
@@ -195,7 +196,7 @@ fn others_see_what_the_preview_has_reached() {
    let live = || {
       let live = desk().live.clone().unwrap();
       let moment = live.moment();
-      let time = now().saturating_sub(moment.timer_from(live.since, live.skipped)) / 1000;
+      let time = now().saturating_sub(moment.timer_from(live.start)) / 1000;
       (moment, time)
    };
    for title in ["VRChat", "PUBG"] {
@@ -214,8 +215,8 @@ fn others_see_what_the_preview_has_reached() {
          assert!(desk().is_draft_live());
       }
       let next_at = desk().next_at.unwrap();
-      let (since, skipped) = desk().live.as_ref().map(|live| (live.since, live.skipped)).unwrap();
-      assert_eq!(next_at, (live().0.until.unwrap() - skipped) * 1000 + since);
+      let began = desk().live.as_ref().unwrap().start.began;
+      assert_eq!(next_at, live().0.until.unwrap() * 1000 + began);
    }
    // Without that the timer starts with the click.
    click(view::OPEN_GAME, index("VRChat"));
@@ -232,7 +233,7 @@ fn others_see_what_the_preview_has_reached() {
 fn the_timer_counts_from_when_it_was_activated() {
    let _fresh = Fresh::new();
    let time = || desk().shown().1;
-   let since = || desk().live.as_ref().unwrap().since;
+   let since = || desk().live.as_ref().unwrap().start.since;
    for title in ["VRChat", "Counter-Strike 2", "osu!"] {
       click(view::OPEN_GAME, index(title));
       click(view::CHANGE, 1);
@@ -240,7 +241,7 @@ fn the_timer_counts_from_when_it_was_activated() {
       desk().since -= 50_000;
       click(view::ACTIVATE, 0);
       assert!(time() <= 1, "{title}");
-      desk().live.as_mut().unwrap().since -= 100_000;
+      wait(100);
       let first = since();
       for _ in 0..20 {
          click(view::SKIP, 0);
@@ -252,7 +253,7 @@ fn the_timer_counts_from_when_it_was_activated() {
    // A match has its own one, and the lobby before the first one doesn't.
    click(view::OPEN_GAME, index("PUBG"));
    click(view::ACTIVATE, 0);
-   desk().live.as_mut().unwrap().since -= 10_000;
+   wait(10);
    assert!((10..=11).contains(&time()));
    click(view::SKIP, 0);
    click(view::ACTIVATE, 0);

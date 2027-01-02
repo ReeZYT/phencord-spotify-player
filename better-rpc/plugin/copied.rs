@@ -11,6 +11,8 @@ use super::{
       is_link,
    },
    games,
+   matches::Basis,
+   moments::Change,
 };
 
 /// The most that `Activity::problems` takes for a link.
@@ -56,6 +58,13 @@ pub(super) fn from_json(json: &Value) -> Option<Copied> {
       name,
       ..Activity::default()
    };
+   let mut activity = activity;
+   if let Some((title, play)) = activity.play().filter(|(_, play)| play.team.is_some() && play.basis != Basis::OnlyName) {
+      // Nobody is in the same round forever. What was there comes back without that.
+      let people = activity.party.map_or(0, |[people, _]| people);
+      activity.plan.people = play.team.map_or(0, |team| people.min(team.most));
+      activity.change = Change::LikeGame(title);
+   }
    Some(Copied { activity, app_id, started })
 }
 

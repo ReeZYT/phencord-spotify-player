@@ -14,9 +14,11 @@ use super::{
       desk,
       now,
       save,
+      stay,
    },
    moments::{
       self,
+      Change,
       Moment,
    },
 };
@@ -69,9 +71,13 @@ pub(super) fn set_people(people: u64) {
    let mut desk = desk();
    if let Some(team) = desk.draft.players().filter(|_| desk.draft.team().is_none()) {
       // It always shows the same ones then. They are still there if it changes by itself again.
-      let people = people.min(team.most);
-      desk.draft.plan.people = people;
-      desk.draft.party = Some([people, team.most]).filter(|_| people > 0);
+      if desk.is_game() {
+         desk.draft = stay(&desk.draft, people);
+      } else {
+         let people = people.min(team.most);
+         desk.draft.plan.people = people;
+         desk.draft.party = Some([people, team.most]).filter(|_| people > 0);
+      }
    }
 }
 
@@ -108,7 +114,7 @@ pub(super) fn end_after_match() {
 impl Live {
    /// How far it is, in seconds since the start.
    pub(super) fn reached(&self) -> u64 {
-      now().saturating_sub(self.since) / 1000 + self.skipped
+      self.start.reached(now())
    }
 
    /// The plan that counts, `last` is more important than what the preset says.
@@ -119,12 +125,12 @@ impl Live {
 
    /// What others see right now.
    pub(super) fn moment(&self) -> Moment {
-      moments::at(&self.activity, self.plan(), self.luck, self.reached())
+      moments::at(&self.activity, self.plan(), self.start.luck, self.reached())
    }
 
    /// In how many seconds the last match is over. `None` if there's always another one.
    pub(super) fn left(&self) -> Option<u64> {
-      moments::end(&self.activity, self.plan(), self.luck).map(|end| end.saturating_sub(self.reached()))
+      moments::end(&self.activity, self.plan(), self.start.luck).map(|end| end.saturating_sub(self.reached()))
    }
 
    /// Discord was closed in between. `None` if the last match has ended, and nothing comes after
@@ -135,23 +141,28 @@ impl Live {
             return None;
          }
          // Nobody sits in the lobby for the whole night.
-         self.skipped = moments::end(&self.activity, self.plan(), self.luck)?;
-         self.since = now();
+         let end = moments::end(&self.activity, self.plan(), self.start.luck)?;
+         self.start.since = now();
+         self.start.began = now().saturating_sub(end * 1000);
       }
       Some(self)
    }
 }
 
 impl Desk {
-   /// The live one, if the preview goes on with it.
+   /// The live one, if the preview goes on with it. Other matches begin in the lobby, and not
+   /// somewhere in between: nobody can join in the middle of one.
    pub(super) fn goes_on(&self) -> Option<&Live> {
       let live = self.live.as_ref().filter(|live| live.source == self.opened && !self.starts_over)?;
-      // More matches than the ones that are over begin in the lobby, not somewhere in between.
-      let plan = self.draft.shown_plan();
-      let has_more = self.draft.team().is_some()
-         && live.moment().is_over
-         && !moments::at(&self.draft, plan, live.luck, live.reached()).is_over;
-      (!has_more).then_some(live)
+      let (change, plan) = (self.draft.change(), self.draft.shown_plan());
+      if matches!(change, Change::LikeGame(_)) {
+         let is_same = live.activity.change() == change && live.plan().people == plan.people;
+         let has_more = || live.moment().is_over && !moments::at(&self.draft, plan, live.start.luck, live.reached()).is_over;
+         if !is_same || has_more() {
+            return None;
+         }
+      }
+      Some(live)
    }
 
    /// The plan of what the preview shows.
@@ -162,7 +173,6 @@ impl Desk {
 
    /// In how many seconds the last match of the preview is over.
    pub(super) fn left(&self) -> Option<u64> {
-      let (_, luck, _) = self.start();
-      moments::end(&self.draft, self.plan(), luck).map(|end| end.saturating_sub(self.reached()))
+      moments::end(&self.draft, self.plan(), self.start().luck).map(|end| end.saturating_sub(self.reached()))
    }
 }

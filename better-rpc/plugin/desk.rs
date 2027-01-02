@@ -32,6 +32,7 @@ use super::{
       self,
       Change,
       Moment,
+      Start,
    },
    plan::Plan,
    saved,
@@ -65,12 +66,7 @@ pub(super) struct Own {
 pub(super) struct Live {
    pub(super) activity: Activity,
    pub(super) source:   Source,
-   /// In ms since 1970.
-   pub(super) since:    u64,
-   /// What changes by itself depends on this, see `moments`.
-   pub(super) luck:     u64,
-   /// How far somebody has gone on in the preview before, in seconds.
-   pub(super) skipped:  u64,
+   pub(super) start:    Start,
    /// The number of the match that somebody wants to end it after, see `plan`.
    pub(super) last:     Option<u32>,
 }
@@ -181,23 +177,28 @@ impl Desk {
 
    /// What the preview shows, and how long its timer counts, in seconds.
    pub(super) fn shown(&self) -> (Moment, u64) {
-      let (since, luck, skipped) = self.start();
-      let now = now();
-      let moment = moments::at(&self.draft, self.plan(), luck, now.saturating_sub(since) / 1000 + skipped);
-      let time = now.saturating_sub(moment.timer_from(since, skipped)) / 1000;
+      let (start, now) = (self.start(), now());
+      let moment = moments::at(&self.draft, self.plan(), start.luck, start.reached(now));
+      let time = now.saturating_sub(moment.timer_from(start)) / 1000;
       (moment, time)
    }
 
    /// How far the preview is, in seconds since the start.
    pub(super) fn reached(&self) -> u64 {
-      let (since, _, skipped) = self.start();
-      now().saturating_sub(since) / 1000 + skipped
+      self.start().reached(now())
    }
 
-   /// When the preview has started, its luck, and what was skipped. It counts from when it was
-   /// activated, if that's the same.
-   pub(super) fn start(&self) -> (u64, u64, u64) {
-      self.goes_on().map_or((self.since, self.since, self.ahead), |live| (live.since, live.luck, live.skipped + self.ahead))
+   /// When the preview has started. The timer counts from when it was activated, if that's the
+   /// same preset, and so do the matches if they are still the same ones.
+   pub(super) fn start(&self) -> Start {
+      let mut start = Start::new(self.since);
+      if let Some(live) = self.goes_on() {
+         start = live.start;
+      } else if let Some(live) = self.live.as_ref().filter(|live| live.source == self.opened) {
+         start.since = live.start.since;
+      }
+      start.began = start.began.saturating_sub(self.ahead * 1000);
+      start
    }
 
    /// The preview goes on to what comes next.
@@ -258,6 +259,22 @@ pub(crate) fn is_open() -> bool {
    desk().is_open
 }
 
+/// The preset of a game, but it always shows the same: the lobby with this many people.
+pub(super) fn stay(game: &Activity, people: u32) -> Activity {
+   let game = Activity {
+      change: game.play().map_or(Change::Never, |(title, _)| Change::LikeGame(title)),
+      ..game.clone()
+   };
+   let most = game.players().map_or(0, |team| team.most);
+   let people = people.min(most);
+   Activity {
+      change: Change::Never,
+      party: Some([people, most]).filter(|_| people > 0),
+      plan: Plan { people, ..game.plan },
+      ..moments::lobby(&game, people).activity
+   }
+}
+
 /// The preset of the game with what was chosen in `last`. The names and the pictures can be
 /// other ones after an update.
 fn as_game(last: &Activity, index: usize) -> Activity {
@@ -271,14 +288,7 @@ fn as_game(last: &Activity, index: usize) -> Activity {
       game.details = last.details;
    } else if GAMES[index].play.is_some() && !matches!(last.change, Change::Steps { .. }) {
       if last.change == Change::Never {
-         // It has stopped somewhere in a match.
-         game.details = last.details;
-         game.state = last.state;
-         game.party = last.party;
-         if !last.large_text.is_empty() {
-            game.large = last.large;
-            game.large_text = last.large_text;
-         }
+         game = stay(&game, last.party.map_or(0, |[people, _]| people));
       }
       game.change = last.change;
    }

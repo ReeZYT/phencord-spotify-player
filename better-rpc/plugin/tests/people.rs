@@ -26,6 +26,8 @@ use super::{
          now,
       },
       people,
+      moments::Change,
+      plan::Plan,
       view,
    },
    Fresh,
@@ -124,8 +126,15 @@ fn saves_what_somebody_plays() {
       large_text: "Erangel".to_owned(),
       app: Some(App { id: 530_196_305_138_417_685, name: "PUBG: BATTLEGROUNDS".to_owned() }),
       small: "https://media.discordapp.net/external/abc/https/a.de/b.png".to_owned(),
+      // Nobody is in the same round forever.
+      change: Change::LikeGame("PUBG"),
+      plan: Plan { people: 2, ..Plan::default() },
       ..Activity::default()
    });
+   assert_eq!(desk().shown().0.activity.details, "In Lobby");
+   // The exact texts are still there.
+   click(view::CHANGE, 0);
+   assert_eq!(desk().shown().0.activity.details, "Erangel, 2/2");
    // Without an own picture it gets the one of the game.
    people::keep(all[1].clone());
    assert!(desk().draft.large.contains("/app-icons/"));

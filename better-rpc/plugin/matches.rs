@@ -82,8 +82,8 @@ pub(super) fn pubg(stage: &mut Stage) {
    stage.restart_timer();
    // Waiting, the plane, and looking for weapons.
    stage.show(&format!("{map}, {size}/{size}"), mode, [4 * MINUTE, 9 * MINUTE]);
-   let mut alive = size;
-   loop {
+   let (mut alive, end) = (size, stage.now() + stage.between(14, 24) * MINUTE);
+   while stage.now() < end {
       // Every fight can be the last one.
       if stage.happens(30) {
          alive -= 1;
@@ -112,10 +112,17 @@ pub(super) fn league(stage: &mut Stage) {
       &[("Darius", "403244885798420480"), ("Garen", "403244908502056970"), ("Sett", "735207737180553246"), ("Teemo", "403245048877023232")],
       &[("Thresh", "403245050852802561"), ("Blitzcrank", "403244871323877386"), ("Morgana", "403244982036594688"), ("Pyke", "654851254463496202")],
    ];
-   const MODES: &[(&str, [u64; 2])] = &[("ARAM: Mayhem", [13, 24]), ("ARAM: Mayhem", [13, 24]), ("Swiftplay", [13, 27]), ("Ranked Flex", [19, 41])];
+   /// How many seconds it takes to choose a champion, and how many minutes the match takes. In
+   /// Swiftplay everybody has chosen one before the queue.
+   const MODES: &[(&str, [u64; 2], [u64; 2])] = &[
+      ("ARAM: Mayhem", [70, 110], [13, 24]),
+      ("ARAM: Mayhem", [70, 110], [13, 24]),
+      ("Swiftplay", [0, 0], [13, 27]),
+      ("Ranked Flex", [4 * MINUTE, 6 * MINUTE], [19, 41]),
+   ];
    let people = stage.people().unwrap_or_else(|| stage.usual(3, &[1, 1, 2, 3, 5]));
    // Four people can't play Ranked Flex together.
-   let (mode, time) = stage.usual(2, if people == 4 { &MODES[..3] } else { MODES });
+   let (mode, [least, most], time) = stage.usual(2, if people == 4 { &MODES[..3] } else { MODES });
    stage.set_party(Some([people, 5]));
    stage.set_picture(picture_of(LOGO[0], LOGO[1]), "");
    stage.show_whole_time();
@@ -123,14 +130,16 @@ pub(super) fn league(stage: &mut Stage) {
    loop {
       stage.show_whole_time();
       stage.show(mode, "In Queue", [MINUTE, 5 * MINUTE]);
-      stage.restart_timer();
-      // Sometimes somebody leaves, and everybody has to wait again.
-      if stage.happens(12) {
-         stage.show(mode, "In Champion Select", [MINUTE, 4 * MINUTE]);
-      } else {
-         stage.show(mode, "In Champion Select", [5 * MINUTE, 7 * MINUTE]);
+      if most == 0 {
          break;
       }
+      stage.restart_timer();
+      // Sometimes somebody leaves, and everybody has to wait again.
+      if !stage.happens(12) {
+         stage.show(mode, "In Champion Select", [least, most]);
+         break;
+      }
+      stage.show(mode, "In Champion Select", [30, least]);
    }
    let role = stage.usual(1, &CHAMPIONS);
    let (champion, picture) = stage.any(role);
@@ -150,9 +159,9 @@ pub(super) fn tactics(stage: &mut Stage) {
 
 const TACTICS_LOGO: &str = concat!("653758", "171525", "021696");
 
-/// The score of a match that is over when one side has `goal` points, and two more than the
-/// other one.
-fn rounds(stage: &mut Stage, goal: u64, time: [u64; 2], line: &dyn Fn(u64, u64) -> [String; 2]) {
+/// The score of a match, until `is_done` says that it's over. That gets the better and the worse
+/// side.
+fn rounds(stage: &mut Stage, is_done: fn(u64, u64) -> bool, time: [u64; 2], line: &dyn Fn(u64, u64) -> [String; 2]) {
    let (mut ours, mut theirs) = (0, 0);
    let strength = stage.between(38, 62);
    loop {
@@ -163,7 +172,7 @@ fn rounds(stage: &mut Stage, goal: u64, time: [u64; 2], line: &dyn Fn(u64, u64) 
       } else {
          theirs += 1;
       }
-      if ours.max(theirs) >= goal && ours.abs_diff(theirs) >= 2 {
+      if is_done(ours.max(theirs), ours.min(theirs)) {
          return;
       }
    }
@@ -179,7 +188,9 @@ pub(super) fn valorant(stage: &mut Stage) {
    stage.show("", "", [3 * MINUTE, 8 * MINUTE]);
    let map = stage.any(&["Ascent", "Bind", "Haven", "Lotus", "Split", "Sunset", "Abyss", "Corrode"]);
    stage.restart_timer();
-   rounds(stage, 13, [75, 130], &|ours, theirs| [format!("{mode} ({map}) {ours} - {theirs}"), String::new()]);
+   // Only Competitive goes on until somebody is two rounds ahead.
+   let is_done = if people == 4 { |most, _| most == 13 } else { |most, least| most >= 13 && most - least >= 2 };
+   rounds(stage, is_done, [75, 130], &|ours, theirs| [format!("{mode} ({map}) {ours} - {theirs}"), String::new()]);
 }
 
 pub(super) fn rocket_league(stage: &mut Stage) {
@@ -188,17 +199,18 @@ pub(super) fn rocket_league(stage: &mut Stage) {
    stage.restart_timer();
    stage.show("", "", [40, 3 * MINUTE]);
    stage.restart_timer();
-   let (mut ours, mut theirs) = (0, 0);
-   for _ in 0..stage.between(3, 8) {
-      stage.show(&format!("{mode}: {ours}-{theirs}"), "In a Match", [30, 105]);
+   // Five minutes, and the time after every goal.
+   let end = stage.between(330, 480);
+   let (mut ours, mut theirs, mut now) = (0, 0, 0);
+   while now < end {
+      let time = stage.between(25, 110);
+      stage.show(&format!("{mode}: {ours}-{theirs}"), "In a Match", [time, time]);
+      now += time;
       if stage.happens(50) {
          ours += 1;
       } else {
          theirs += 1;
       }
-   }
-   if ours != theirs {
-      stage.show(&format!("{mode}: {ours}-{theirs}"), "In a Match", [15, 60]);
    }
 }
 
@@ -224,44 +236,55 @@ pub(super) fn osu(stage: &mut Stage) {
    }
 }
 
-/// Less and less are left, until you are out.
-fn remaining(stage: &mut Stage, details: &str, [most, least]: [u64; 2], time: [u64; 2], unit: &str) {
-   let mut left = most;
-   while left > least && !stage.happens(9) {
-      stage.show(details, &format!("In Match - {left} {unit}"), time);
-      left -= stage.between(1, (left / 4).max(1)).min(left - 1);
+/// Less and less are left, until you are out. The whole match takes this many minutes.
+fn remaining(stage: &mut Stage, details: &str, all: u64, [least, most]: [u64; 2], unit: &str) {
+   let whole = stage.between(least * MINUTE, most * MINUTE);
+   // Most of the time others are better.
+   let end = if stage.happens(15) { whole } else { stage.between(3 * MINUTE, whole) };
+   let (mut left, mut now) = (all, 0);
+   while left > 1 && now < end {
+      let time = stage.between(50, 120);
+      stage.show(details, &format!("In Match - {left} {unit}"), [time, time]);
+      now += time;
+      // Many are out at the beginning.
+      let share = 100 - (now * 100 / whole).min(100);
+      left = (all * share * share / 10_000 + stage.between(0, 2)).clamp(1, left - 1);
    }
 }
 
 pub(super) fn fortnite(stage: &mut Stage) {
    let mode = stage.usual(1, &["Battle Royale", "Battle Royale", "Zero Build"]);
    stage.show(mode, "In Lobby", [MINUTE, 4 * MINUTE]);
-   remaining(stage, mode, [100, 1], [50, 130], "Remaining");
+   remaining(stage, mode, 100, [18, 24], "Remaining");
 }
 
 pub(super) fn apex(stage: &mut Stage) {
    let map = stage.any(&["Kings Canyon", "World's Edge", "Olympus", "Storm Point", "Broken Moon", "E-District"]);
    stage.show("Ranked Leagues", "In Lobby", [MINUTE, 4 * MINUTE]);
-   remaining(stage, &format!("Ranked Leagues - {map}"), [20, 1], [60, 170], "Squads Left");
+   remaining(stage, &format!("Ranked Leagues - {map}"), 20, [16, 22], "Squads Left");
 }
 
 pub(super) fn warzone(stage: &mut Stage) {
    stage.show("Warzone", "In Lobby", [MINUTE, 5 * MINUTE]);
-   let map = stage.any(&["Verdansk", "Verdansk", "Rebirth Island", "Haven's Hollow"]);
-   remaining(stage, &format!("Warzone - {map}"), [100, 1], [50, 130], "Alive");
+   // The small maps have less people and are over sooner.
+   let (map, all, time) = stage.any(&[("Verdansk", 150, [21, 27]), ("Verdansk", 150, [21, 27]), ("Rebirth Island", 48, [12, 16]), ("Haven's Hollow", 48, [12, 16])]);
+   remaining(stage, &format!("Warzone - {map}"), all, time, "Alive");
 }
 
 pub(super) fn counter_strike(stage: &mut Stage) {
    let state = before_match(stage);
    stage.show("Premier", state, [MINUTE, 5 * MINUTE]);
    let map = stage.any(&["Mirage", "Inferno", "Dust II", "Nuke", "Ancient", "Overpass", "Train"]);
-   rounds(stage, 13, [70, 125], &|ours, theirs| [format!("Premier - {map}"), format!("{ours} : {theirs}")]);
+   // After 12 : 12 they play six more rounds, and then again if nobody has won four of them.
+   let is_done = |most, least| if least < 12 { most == 13 } else { most == 16 + (least - 12) / 3 * 3 };
+   rounds(stage, is_done, [70, 125], &|ours, theirs| [format!("Premier - {map}"), format!("{ours} : {theirs}")]);
 }
 
 pub(super) fn siege(stage: &mut Stage) {
    stage.show("In Menu", "", [MINUTE, 5 * MINUTE]);
    let map = stage.any(&["Oregon", "Clubhouse", "Bank", "Border", "Chalet", "Kafe Dostoyevsky", "Consulate", "Villa"]);
-   rounds(stage, 4, [3 * MINUTE, 5 * MINUTE], &|ours, theirs| [format!("Ranked - {map}"), format!("{ours} - {theirs}")]);
+   // The fifth one always decides.
+   rounds(stage, |most, least| most == 5 || most == 4 && least < 3, [3 * MINUTE, 5 * MINUTE], &|ours, theirs| [format!("Ranked - {map}"), format!("{ours} - {theirs}")]);
 }
 
 pub(super) fn overwatch(stage: &mut Stage) {
@@ -280,7 +303,7 @@ pub(super) fn rivals(stage: &mut Stage) {
 
 pub(super) fn vrchat(stage: &mut Stage) {
    let status = stage.usual(1, &["Online", "Join Me", "Ask Me"]);
-   if stage.happens(35) {
+   if stage.is_over() || stage.happens(35) {
          stage.set_party(None);
       stage.show(status, "In a Private World", [12 * MINUTE, 45 * MINUTE]);
       return;
